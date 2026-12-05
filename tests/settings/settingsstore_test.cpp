@@ -1,0 +1,108 @@
+#include "resinforge/settings/settingsstore.hpp"
+
+#include <QFile>
+#include <QSettings>
+#include <QTemporaryDir>
+
+#include <gtest/gtest.h>
+
+using namespace resinforge;
+using settings::SettingsStore;
+
+namespace {
+class SettingsStoreTest : public ::testing::Test
+{
+protected:
+    QString path() const { return m_dir.filePath(QStringLiteral("test.conf")); }
+
+    void writeRaw(const QString& content) const
+    {
+        QFile f(path());
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(content.toUtf8());
+    }
+
+    QTemporaryDir m_dir;
+};
+} // namespace
+
+TEST_F(SettingsStoreTest, MissingFileGivesDefaults)
+{
+    SettingsStore store(path());
+    EXPECT_EQ(store.loadSpaceMouse(), core::SpaceMouseSettings{});
+    EXPECT_EQ(store.loadMouse(), core::MouseSettings{});
+}
+
+TEST_F(SettingsStoreTest, RoundTrip)
+{
+    core::SpaceMouseSettings sm;
+    sm.mode = core::SpaceMouseMode::Camera;
+    sm.roll = true;
+    sm.invert[core::kAxisTz] = true;
+    sm.invert[core::kAxisRy] = true;
+    sm.sensitivity = 2.5f;
+    sm.translationSpeed = 0.5f;
+    sm.rotationSpeed = 1.75f;
+    sm.deadZone = 0.1f;
+    core::MouseSettings m;
+    m.orbitButton = core::OrbitButton::Middle;
+    m.invertWheel = true;
+    m.zoomToCursor = false;
+    m.orbitSpeed = 3.0f;
+    {
+        SettingsStore store(path());
+        store.save(sm);
+        store.save(m);
+    }
+    SettingsStore store(path());
+    EXPECT_EQ(store.loadSpaceMouse(), sm);
+    EXPECT_EQ(store.loadMouse(), m);
+    EXPECT_EQ(store.fileName(), path());
+    EXPECT_EQ(QSettings(path(), QSettings::IniFormat).value(QStringLiteral("meta/schemaVersion")).toInt(),
+              SettingsStore::kSchemaVersion);
+}
+
+TEST_F(SettingsStoreTest, CorruptValuesFallBackToDefaults)
+{
+    writeRaw(QStringLiteral("[spacemouse]\nsensitivity=abc\nmode=sideways\nroll=maybe\ndeadZone=\n"
+                            "[mouse]\norbitButton=thumb\norbitSpeed=fast\nzoomToCursor=yes please\n"));
+    SettingsStore store(path());
+    EXPECT_EQ(store.loadSpaceMouse(), core::SpaceMouseSettings{});
+    EXPECT_EQ(store.loadMouse(), core::MouseSettings{});
+}
+
+TEST_F(SettingsStoreTest, OutOfRangeValuesAreClamped)
+{
+    writeRaw(QStringLiteral("[spacemouse]\ndeadZone=0.9\nsensitivity=50\nrotationSpeed=0.001\n"
+                            "[mouse]\norbitSpeed=-2\n"));
+    SettingsStore store(path());
+    const auto sm = store.loadSpaceMouse();
+    EXPECT_FLOAT_EQ(sm.deadZone, core::SpaceMouseSettings::kMaxDeadZone);
+    EXPECT_FLOAT_EQ(sm.sensitivity, core::SpaceMouseSettings::kMaxFactor);
+    EXPECT_FLOAT_EQ(sm.rotationSpeed, core::SpaceMouseSettings::kMinFactor);
+    EXPECT_FLOAT_EQ(store.loadMouse().orbitSpeed, core::SpaceMouseSettings::kMinFactor);
+}
+
+TEST_F(SettingsStoreTest, UnknownKeysArePreserved)
+{
+    writeRaw(QStringLiteral("[future]\nprinterProfile=elegoo-mars-5\n[spacemouse]\nfancyNewThing=42\n"));
+    {
+        SettingsStore store(path());
+        auto sm = store.loadSpaceMouse();
+        sm.sensitivity = 2.0f;
+        store.save(sm);
+    }
+    QSettings raw(path(), QSettings::IniFormat);
+    EXPECT_EQ(raw.value(QStringLiteral("future/printerProfile")).toString(), QStringLiteral("elegoo-mars-5"));
+    EXPECT_EQ(raw.value(QStringLiteral("spacemouse/fancyNewThing")).toInt(), 42);
+    EXPECT_DOUBLE_EQ(raw.value(QStringLiteral("spacemouse/sensitivity")).toDouble(), 2.0);
+}
+
+TEST_F(SettingsStoreTest, EnumsAreCaseInsensitiveStrings)
+{
+    writeRaw(QStringLiteral("[spacemouse]\nmode=Camera\n[mouse]\norbitButton=MIDDLE\ninvertWheel=1\n"));
+    SettingsStore store(path());
+    EXPECT_EQ(store.loadSpaceMouse().mode, core::SpaceMouseMode::Camera);
+    EXPECT_EQ(store.loadMouse().orbitButton, core::OrbitButton::Middle);
+    EXPECT_TRUE(store.loadMouse().invertWheel);
+}

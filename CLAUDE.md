@@ -40,6 +40,9 @@ Development options of the app (also usable for automated checks):
 - `--grab <png>`: screenshot once the model is shown, then quit.
 - `--bench-orbit <seconds>`: orbit continuously, print load time and frame statistics, quit.
 - `--self-test-zoom`: send wheel events over the model and empty space, log the picks, quit.
+- `--self-test-preferences <png>`: open the Preferences window, apply one change and revert another, screenshot it, quit.
+- `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`
+  (GUI tests always pass an isolated one; use it for manual experiments too).
 
 ## CI
 
@@ -66,5 +69,7 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 
 - `src/core` — geometry, mesh, STL I/O, camera math. No Qt. Unit-tested in `tests/core`.
 - `src/input` — SpaceMouse abstraction (libspnav backend on Linux). Qt Core only.
+- `src/settings` — `SettingsStore`: typed load/save/validation over QSettings. Qt Core only. Tests in `tests/settings`.
+  Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
 - `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML.
 - `tests/app` — GUI smoke tests (CTest, opt-in via `RESINFORGE_GUI_TESTS`).

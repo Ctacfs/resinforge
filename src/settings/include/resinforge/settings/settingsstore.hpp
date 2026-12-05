@@ -1,0 +1,43 @@
+#pragma once
+
+#include "resinforge/core/navigation.hpp"
+
+#include <QString>
+
+#include <memory>
+
+class QSettings;
+
+namespace resinforge::settings {
+
+// Loads and saves typed settings. Invalid stored values fall back to defaults or are clamped;
+// keys this version does not know are left untouched. No network access.
+class SettingsStore
+{
+public:
+    static constexpr int kSchemaVersion = 1;
+
+    // Platform's native per-user location (Linux: ~/.config/ResinForge/ResinForge.conf).
+    SettingsStore();
+    // Explicit INI file (used by --config and tests).
+    explicit SettingsStore(const QString& iniFile);
+    ~SettingsStore();
+
+    SettingsStore(const SettingsStore&) = delete;
+    SettingsStore& operator=(const SettingsStore&) = delete;
+
+    [[nodiscard]] core::SpaceMouseSettings loadSpaceMouse() const;
+    [[nodiscard]] core::MouseSettings loadMouse() const;
+    void save(const core::SpaceMouseSettings& s);
+    void save(const core::MouseSettings& s);
+
+    void sync();
+    [[nodiscard]] QString fileName() const;
+
+private:
+    void writeSchemaVersion();
+
+    std::unique_ptr<QSettings> m_settings;
+};
+
+} // namespace resinforge::settings

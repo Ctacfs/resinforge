@@ -1,10 +1,11 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | bad-file), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
 
 function(run_app)
-    execute_process(COMMAND "${APP}" ${ARGN}
+    # Always use an isolated settings file so the user's own preferences never affect (or get touched by) tests.
+    execute_process(COMMAND "${APP}" --config "${WORKDIR}/settings.conf" ${ARGN}
         WORKING_DIRECTORY "${WORKDIR}"
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE out
@@ -44,6 +45,14 @@ elseif(MODE STREQUAL "zoom")
     if(NOT app_rc EQUAL 0)
         message(FATAL_ERROR "zoom self-test failed (exit ${app_rc})")
     endif()
+elseif(MODE STREQUAL "zoom-center")
+    # A navigation setting from the settings file must reach the viewport: no picks when zoom to cursor is off.
+    make_sphere("${WORKDIR}/sphere.stl")
+    file(WRITE "${WORKDIR}/settings.conf" "[mouse]\nzoomToCursor=false\n")
+    run_app(--self-test-zoom "${WORKDIR}/sphere.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "zoom-to-center self-test failed (exit ${app_rc})")
+    endif()
 elseif(MODE STREQUAL "bad-file")
     string(REPEAT "this is definitely not an STL file\n" 20 garbage)
     file(WRITE "${WORKDIR}/bad.stl" "${garbage}")
@@ -52,6 +61,21 @@ elseif(MODE STREQUAL "bad-file")
         message(FATAL_ERROR "app did not survive a bad file (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/shot.png")
+elseif(MODE STREQUAL "prefs")
+    # Preferences window opens, a changed setting is persisted, keys from newer versions survive.
+    file(WRITE "${WORKDIR}/settings.conf" "[future]\nkeep=me\n[spacemouse]\ndeadZone=0.9\n")
+    run_app(--self-test-preferences "${WORKDIR}/prefs.png")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "preferences self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/prefs.png")
+    file(READ "${WORKDIR}/settings.conf" conf)
+    foreach(expected "invertWheel=true" "orbitButton=left" "keep=me")
+        string(FIND "${conf}" "${expected}" pos)
+        if(pos EQUAL -1)
+            message(FATAL_ERROR "settings file lacks '${expected}':\n${conf}")
+        endif()
+    endforeach()
 else()
     message(FATAL_ERROR "unknown MODE '${MODE}'")
 endif()

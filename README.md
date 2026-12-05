@@ -42,6 +42,18 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Fit to view | `F` | button 1 |
 | Reset view | `Home` | button 2 |
 | Performance overlay | `F12` | |
+| Preferences | `Ctrl+,` | |
+
+Navigation is configurable in *Edit → Preferences…*: SpaceMouse mode (object / camera), roll,
+per-axis inversion, speeds and dead zone (with a live view of the device input), and for the mouse
+the orbit button, wheel direction, zoom to cursor and orbit speed. The defaults are shown above.
+
+## Settings
+
+Changes are previewed immediately; OK or Apply saves them (Cancel reverts) to the platform's standard location
+(Linux: `~/.config/ResinForge/ResinForge.conf`, macOS: `~/Library/Preferences/`, Windows: the
+registry under `HKEY_CURRENT_USER\Software\ResinForge`). Use `--config <file>` to work with a separate
+settings file instead. Invalid values fall back to defaults; settings never leave your machine.
 
 ## License
 

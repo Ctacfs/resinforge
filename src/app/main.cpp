@@ -1,4 +1,7 @@
+#include "preferences.h"
 #include "viewportitem.h"
+
+#include "resinforge/settings/settingsstore.hpp"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -67,6 +70,16 @@ int main(int argc, char* argv[])
                                       QStringLiteral("Development: once the model is shown, send wheel events over "
                                                      "the model and over empty space, log the picks and quit."));
     parser.addOption(zoomTestOption);
+    QCommandLineOption prefsTestOption(QStringLiteral("self-test-preferences"),
+                                       QStringLiteral("Development: open the Preferences window, apply one change "
+                                                      "and revert another, save a screenshot to <png> and quit."),
+                                       QStringLiteral("png"));
+    parser.addOption(prefsTestOption);
+    QCommandLineOption configOption(QStringLiteral("config"),
+                                    QStringLiteral("Read and write settings from <file> instead of the default "
+                                                   "location."),
+                                    QStringLiteral("file"));
+    parser.addOption(configOption);
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Model to open (STL)."), QStringLiteral("[file]"));
     parser.process(app);
 
@@ -75,13 +88,21 @@ int main(int argc, char* argv[])
     qInfo("ResinForge %s, Qt %s, platform: %s", RESINFORGE_VERSION, qVersion(),
           qPrintable(QGuiApplication::platformName()));
 
+    auto store = parser.isSet(configOption)
+                     ? std::make_unique<resinforge::settings::SettingsStore>(parser.value(configOption))
+                     : std::make_unique<resinforge::settings::SettingsStore>();
+    qInfo("settings: %s", qPrintable(store->fileName()));
+    Preferences preferences(std::move(store));
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &preferences, &Preferences::sync);
+
     QQmlApplicationEngine engine;
     QUrl initialFile;
     if (!parser.positionalArguments().isEmpty()) {
         initialFile = QUrl::fromUserInput(parser.positionalArguments().constFirst(), QDir::currentPath(),
                                           QUrl::AssumeLocalFile);
     }
-    engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile}});
+    engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile},
+                                 {QStringLiteral("openPreferencesOnStart"), parser.isSet(prefsTestOption)}});
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule("ResinForge", "Main");
@@ -141,8 +162,13 @@ int main(int argc, char* argv[])
             auto sources = std::make_shared<QStringList>();
             QObject::connect(viewport, &ViewportItem::pickApplied, &app,
                              [sources](const QString& source) { sources->append(source); });
-            auto finish = [sources] {
-                const bool ok = sources->size() == 3 && sources->constFirst() == QLatin1String("model");
+            // With "zoom to cursor" disabled in the settings, the wheel zooms to the view center: no picks.
+            const bool zoomToCursor = preferences.mouse().zoomToCursor;
+            qInfo("self-test-zoom: zoom to cursor %s", zoomToCursor ? "on" : "off");
+            auto finish = [sources, zoomToCursor] {
+                const bool ok = zoomToCursor
+                                    ? sources->size() == 3 && sources->constFirst() == QLatin1String("model")
+                                    : sources->isEmpty();
                 qInfo("self-test-zoom: %s (picks: %s)", ok ? "PASS" : "FAIL",
                       qPrintable(sources->join(QStringLiteral(", "))));
                 QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
@@ -168,6 +194,32 @@ int main(int argc, char* argv[])
             });
             poll->start(250);
         }
+    }
+    if (parser.isSet(prefsTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        const QString out = parser.value(prefsTestOption);
+        QTimer::singleShot(1500, &app, [window, out, &preferences] {
+            auto* prefsWindow = window->findChild<QQuickWindow*>(QStringLiteral("preferencesWindow"));
+            if (!prefsWindow || !prefsWindow->isVisible()) {
+                qWarning("self-test-preferences: FAIL (window not open)");
+                QCoreApplication::exit(EXIT_FAILURE);
+                return;
+            }
+            // Through the same property interface the QML controls use: one change is applied (saved),
+            // a second one is reverted (Cancel) and must not reach the file.
+            preferences.setProperty("mouseInvertWheel", true);
+            const bool dirtyAfterEdit = preferences.dirty();
+            QMetaObject::invokeMethod(&preferences, "apply");
+            preferences.setProperty("mouseOrbitMiddle", true);
+            QTimer::singleShot(300, prefsWindow, [prefsWindow, out, &preferences, dirtyAfterEdit] {
+                const bool saved = prefsWindow->grabWindow().save(out);
+                QMetaObject::invokeMethod(&preferences, "revert");
+                const bool ok = saved && dirtyAfterEdit && !preferences.dirty() && !preferences.mouseOrbitMiddle() &&
+                                preferences.mouseInvertWheel();
+                qInfo("self-test-preferences: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(out));
+                QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+            });
+        });
     }
     return QGuiApplication::exec();
 }
