@@ -87,10 +87,13 @@ void SpnavSpaceMouse::readEvents()
         any = true;
         switch (ev.type) {
         case SPNAV_EVENT_MOTION:
+            qCDebug(lcSpnav, "motion t=(%d, %d, %d) r=(%d, %d, %d)", ev.motion.x, ev.motion.y, ev.motion.z,
+                    ev.motion.rx, ev.motion.ry, ev.motion.rz);
             emit motion({normalizeAxis(ev.motion.x), normalizeAxis(ev.motion.y), normalizeAxis(ev.motion.z),
                          normalizeAxis(ev.motion.rx), normalizeAxis(ev.motion.ry), normalizeAxis(ev.motion.rz)});
             break;
         case SPNAV_EVENT_BUTTON:
+            qCDebug(lcSpnav, "button %d %s", ev.button.bnum, ev.button.press ? "pressed" : "released");
             emit button(ev.button.bnum, ev.button.press != 0);
             break;
         default:
