@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <clocale>
 #include <string>
 
 using namespace resinforge::core;
@@ -75,4 +76,20 @@ TEST(AsciiStl, IncompleteTriangleIsRejected)
 TEST(AsciiStl, EmptySolidIsRejected)
 {
     EXPECT_FALSE(parseText("solid empty\nendsolid empty\n").ok());
+}
+
+TEST(AsciiStl, ParsingIgnoresProcessLocale)
+{
+    // A locale with ',' as decimal separator must not affect STL parsing (Qt sets the process locale).
+    const char* previous = std::setlocale(LC_NUMERIC, nullptr);
+    const std::string saved = previous ? previous : "C";
+    const bool switched = std::setlocale(LC_NUMERIC, "de_DE.UTF-8") || std::setlocale(LC_NUMERIC, "ru_RU.UTF-8");
+    const std::string s = "solid x\nfacet normal 0 0 1\nouter loop\n"
+                          "vertex 1.5 2.25 -0.5\nvertex 0 0 0\nvertex 1 0 0\n"
+                          "endloop\nendfacet\nendsolid x\n";
+    const auto r = parseText(s);
+    std::setlocale(LC_NUMERIC, saved.c_str());
+    ASSERT_TRUE(r.ok()) << r.error().message << (switched ? "" : " (locale switch unavailable)");
+    EXPECT_FLOAT_EQ(r.value().positions()[0], 1.5f);
+    EXPECT_FLOAT_EQ(r.value().positions()[1], 2.25f);
 }

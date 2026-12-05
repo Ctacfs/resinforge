@@ -9,9 +9,9 @@
 ## 2. Workflow
 
 - [x] 2.1 Resolve current commit SHAs for `actions/checkout`, `actions/cache` (if used) and `jurplel/install-qt-action`, and the newest Qt 6.8.x available in aqtinstall; record them in the workflow with version comments
-- [ ] 2.2 Write `.github/workflows/ci.yml` with the `linux-arch` job (container, pacman deps, `dev` preset + warnings as errors, unit + GUI tests under xvfb), `permissions: contents: read`, concurrency; verify the job passes on a pushed branch
-- [ ] 2.3 Add the `linux-qt-lts` job (Ubuntu 24.04, Qt 6.8 via aqtinstall, libspnav-dev, release + warnings as errors, unit tests); verify it passes
-- [ ] 2.4 Add the `windows` job (MSVC, Qt 6.8, release + warnings as errors, unit tests; trigger on PR/manual) and fix any portability errors/warnings without behavior changes; verify it passes on the PR
+- [x] 2.2 Write `.github/workflows/ci.yml` with the `linux-arch` job (container, pacman deps, `dev` preset + warnings as errors, unit + GUI tests under xvfb), `permissions: contents: read`, concurrency; verify the job passes on a pushed branch
+- [x] 2.3 Add the `linux-qt-lts` job (Ubuntu 24.04, Qt 6.8 via aqtinstall, libspnav-dev, release + warnings as errors, unit tests); verify it passes
+- [x] 2.4 Add the `windows` job (MSVC, Qt 6.8, release + warnings as errors, unit tests; trigger on PR/manual) and fix any portability errors/warnings without behavior changes; verify it passes on the PR
 - [ ] 2.5 Add the `macos` job (Qt 6.8, release + warnings as errors, unit tests; trigger manual or label `ci:macos`) and fix portability issues; verify with one labeled or manual run
 - [ ] 2.6 Add `.github/dependabot.yml` for GitHub Actions (weekly); verify the file validates (Dependabot shows it in the repo's Insights → Dependency graph)
 

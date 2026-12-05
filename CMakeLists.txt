@@ -1,10 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
 
-# std::from_chars for floating point needs macOS 13.3+ in libc++.
-if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Minimum macOS version")
-endif()
-
 project(ResinForge
     VERSION 0.1.0
     DESCRIPTION "Fast, no-nonsense open-source slicer for MSLA resin 3D printers"
