@@ -23,9 +23,13 @@ See proposal.md for motivation. The build uses CMake presets (`dev` = Debug + AS
 | `linux-arch` | `ubuntu-latest` + `archlinux:latest` container | distro (latest) | `dev` (Debug, ASan/UBSan), warnings as errors | unit + GUI smoke (Xvfb, Mesa llvmpipe) | push, PR, manual |
 | `linux-qt-lts` | `ubuntu-24.04` | 6.8 LTS via aqtinstall | `release`, warnings as errors | unit | push, PR, manual |
 | `windows` | `windows-latest`, MSVC | 6.8 LTS | `release`, warnings as errors | unit | PR, manual |
-| `macos` | `macos-latest` (Apple Silicon) | 6.8 LTS | `release`, warnings as errors | unit | manual, or PR with label `ci:macos` |
+| `macos` | `macos-latest` (Apple Silicon) | current (6.12.x) | `release`, warnings as errors | unit | manual, or PR with label `ci:macos` |
 
 *Why Arch for the main Linux job:* matches the primary dev machine and gets the newest Qt/GCC first. *Why Qt 6.8 LTS elsewhere:* it is the oldest LTS that satisfies our `QQuickRhiItem` requirement, so it guards the declared minimum; aqtinstall provides it identically on all three OSes. *Alternative:* distro Qt on Ubuntu — rejected, Ubuntu 24.04 ships Qt 6.4.
+
+**macOS exception (found during implementation):** Qt 6.8.3, the last open-source 6.8.x, links the `AGL` framework that current Xcode no longer ships, so it cannot link on `macos-latest`. The macOS job therefore uses the current Qt (6.12.x, same as the primary dev machine); the 6.8 minimum stays guarded by `linux-qt-lts` and `windows`.
+
+**Float parsing on Apple (found during implementation):** Apple's libc++ offers `std::from_chars` for floating point only on macOS 26+. CMake detects it (`RESINFORGE_HAVE_FLOAT_FROM_CHARS`); otherwise the ASCII STL parser falls back to a classic-locale stream, so Qt's process locale can never change the decimal separator. A unit test covers the locale independence. Choosing a macOS deployment target is left to the packaging change.
 
 ### Minutes budget (private repo)
 Rough cost per full run: Linux jobs ~8 min each, Windows ~12 min ×2, macOS ~12 min ×10. Running macOS on every push could exhaust the free budget within a few busy days, so macOS runs only on manual dispatch or when a PR carries the `ci:macos` label, and Windows only on pull requests. When the repository becomes public, both switch to "every PR" (one-line trigger change, noted in the workflow).
@@ -54,7 +58,7 @@ CI configures with `-DRESINFORGE_WARNINGS_AS_ERRORS=ON`. Locally it stays OFF. W
 - Workflow `permissions: contents: read` (no write tokens).
 
 ### Portability fixes
-Expected issues on MSVC/Apple Clang: `-Wconversion`-equivalent warnings at `/W4`, `std::from_chars` for `float` (needs Xcode 15+/libc++ 17+ — available on `macos-latest`), `WIN32_EXECUTABLE`/`MACOSX_BUNDLE` paths for test invocation. Fixes must not change behavior; any fix that would is surfaced instead.
+Expected issues on MSVC/Apple Clang: `-Wconversion`-equivalent warnings at `/W4`, `std::from_chars` for `float` (see the Apple note above), `WIN32_EXECUTABLE`/`MACOSX_BUNDLE` paths for test invocation. Also found: up to Qt 6.8 `Qt6::GuiPrivate` comes from the `Gui` package, newer Qt ships a separate `GuiPrivate` package — the app's CMake handles both. Fixes must not change behavior; any fix that would is surfaced instead.
 
 ## Risks / Trade-offs
 

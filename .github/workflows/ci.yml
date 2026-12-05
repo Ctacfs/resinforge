@@ -16,6 +16,8 @@ concurrency:
 
 env:
   QT_LTS_VERSION: "6.8.3"
+  # Qt 6.8.3 (last open-source 6.8.x) links the AGL framework, which current Xcode no longer ships.
+  QT_MACOS_VERSION: "6.12.1"
   CTEST_OUTPUT_ON_FAILURE: "1"
 
 jobs:
@@ -112,6 +114,7 @@ jobs:
 
   # macOS minutes count 10x on private repos: run on demand or for PRs labeled `ci:macos`.
   # When the repository becomes public, run it on every pull request.
+  # Uses current Qt rather than 6.8 LTS (see QT_MACOS_VERSION); the minimum is guarded by linux-qt-lts.
   macos:
     if: >
       github.event_name == 'workflow_dispatch' ||
@@ -121,7 +124,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
-          version: ${{ env.QT_LTS_VERSION }}
+          version: ${{ env.QT_MACOS_VERSION }}
           host: mac
           target: desktop
           arch: clang_64
