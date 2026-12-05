@@ -66,6 +66,8 @@ signals:
     void spaceMouseConnectedChanged();
     void loadFailed(const QString& message);
     void benchmarkFinished(const QString& report);
+    // Emitted after a zoom-to-cursor pick was applied; source is "model", "plate" or "target".
+    void pickApplied(const QString& source);
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;

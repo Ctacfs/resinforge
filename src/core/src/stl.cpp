@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <locale>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -91,13 +93,26 @@ private:
     std::size_t m_line = 1;
 };
 
+// Locale-independent float parsing (STL always uses '.' as the decimal separator).
 bool parseFloat(std::string_view token, float& out)
 {
     if (!token.empty() && token.front() == '+') {
         token.remove_prefix(1);
     }
+#ifdef RESINFORGE_HAVE_FLOAT_FROM_CHARS
     const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), out);
     return ec == std::errc{} && ptr == token.data() + token.size() && std::isfinite(out);
+#else
+    // Fallback (e.g. older Apple libc++): a stream imbued with the classic "C" locale, so the
+    // process locale (which Qt sets from the environment) cannot change the decimal separator.
+    if (token.empty()) {
+        return false;
+    }
+    std::istringstream in{std::string(token)};
+    in.imbue(std::locale::classic());
+    in >> out;
+    return in && in.peek() == std::char_traits<char>::eof() && std::isfinite(out);
+#endif
 }
 
 Result<Mesh> parseAscii(std::span<const char> data)

@@ -282,6 +282,7 @@ void ViewportItem::applyPick(quint64 pickId, float distance)
     m_pendingZoomSteps = 0.0;
     m_pickInFlight = false;
     update();
+    emit pickApplied(QString::fromLatin1(source));
 }
 
 // ---------------------------------------------------------------------------------------------

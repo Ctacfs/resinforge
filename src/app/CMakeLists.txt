@@ -1,7 +1,11 @@
 # QRhi headers (<rhi/qrhi.h>) are semi-public: they live in GuiPrivate and have limited
 # compatibility guarantees across Qt minor versions. That is an accepted trade-off (see design.md).
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui GuiPrivate Quick QuickControls2 Concurrent ShaderTools)
+find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Concurrent ShaderTools)
+# Up to Qt 6.8 the Gui package defines Qt6::GuiPrivate itself; newer Qt ships it as a separate package.
+if(NOT TARGET Qt6::GuiPrivate)
+    find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+endif()
 
 qt_standard_project_setup(REQUIRES 6.7)
 if(QT_KNOWN_POLICY_QTP0004)

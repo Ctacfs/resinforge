@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_LTS_VERSION: "6.8.3"
+  # Qt 6.8.3 (last open-source 6.8.x) links the AGL framework, which current Xcode no longer ships.
+  QT_MACOS_VERSION: "6.12.1"
+  CTEST_OUTPUT_ON_FAILURE: "1"
+
+jobs:
+  # Main Linux job: rolling Arch (newest Qt/GCC, like the primary dev machine), Debug + ASan/UBSan,
+  # unit tests and headless GUI smoke tests (Xvfb + Mesa llvmpipe, i.e. the real QRhi OpenGL path).
+  linux-arch:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      options: --cap-add SYS_PTRACE # LeakSanitizer needs ptrace
+    steps:
+      - name: Install dependencies
+        run: >
+          pacman -Syu --noconfirm --needed
+          base-devel git cmake ninja
+          qt6-base qt6-declarative qt6-shadertools qt6-wayland
+          gtest libspnav
+          xorg-server-xvfb xorg-xauth mesa ttf-dejavu
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Configure
+        run: cmake --preset dev -DRESINFORGE_WARNINGS_AS_ERRORS=ON -DRESINFORGE_GUI_TESTS=ON
+      - name: Build
+        run: cmake --build --preset dev
+      - name: Unit tests
+        run: ctest --preset dev -LE gui
+      - name: GUI smoke tests
+        env:
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" ctest --preset dev -L gui
+      - name: Upload GUI test output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gui-test-output
+          path: |
+            build/dev/tests/app/**/*.png
+            build/dev/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
+
+  # Guards the minimum supported Qt (6.8 LTS; QQuickRhiItem needs >= 6.7).
+  linux-qt-lts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libgtest-dev libspnav-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libvulkan-dev
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_LTS_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtshadertools
+          cache: true
+      - name: Configure
+        run: cmake --preset release -DRESINFORGE_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build --preset release
+      - name: Unit tests
+        run: ctest --preset release
+
+  # Windows minutes count 2x on private repos: run on pull requests and on demand only.
+  # When the repository becomes public, drop the `if:` to run on every push as well.
+  windows:
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_LTS_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtshadertools
+          cache: true
+      - name: Configure, build and test (MSVC)
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+          cmake --preset release -DRESINFORGE_WARNINGS_AS_ERRORS=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build --preset release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --preset release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  # macOS minutes count 10x on private repos: run on demand or for PRs labeled `ci:macos`.
+  # When the repository becomes public, run it on every pull request.
+  # Uses current Qt rather than 6.8 LTS (see QT_MACOS_VERSION); the minimum is guarded by linux-qt-lts.
+  macos:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:macos'))
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_MACOS_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          modules: qtshadertools
+          cache: true
+      - name: Install Ninja
+        run: brew install ninja
+      - name: Configure
+        run: cmake --preset release -DRESINFORGE_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build --preset release
+      - name: Unit tests
+        run: ctest --preset release
