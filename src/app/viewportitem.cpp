@@ -458,14 +458,15 @@ void ViewportItem::updateGizmoState()
     bool zLocked = false;
     if (t && m_gizmoEnabled && t->hasModel() && t->gizmoMode() != 0 && t->worldBounds().valid) {
         mode = static_cast<core::GizmoMode>(t->gizmoMode());
-        const auto c = t->worldBounds().center();
+        const auto c = t->gizmoAnchor();
         center = {static_cast<float>(c.x), static_cast<float>(c.y), static_cast<float>(c.z)};
         zLocked = mode == core::GizmoMode::Move && t->keepOnPlate();
     }
     if (mode == core::GizmoMode::None && gizmoDragging()) {
         finishGizmoDrag(true);
     }
-    if (mode != m_gizmoShownMode || core::length(center - m_gizmoCenter) > 0.0f || zLocked != m_gizmoZLocked) {
+    if (mode != m_gizmoShownMode || core::length(center - m_gizmoCenter) > 0.0f ||
+        zLocked != m_gizmoZLocked) {
         if (mode != m_gizmoShownMode) {
             m_gizmoHighlight = core::GizmoHandle::None;
         }
@@ -550,7 +551,9 @@ void ViewportItem::updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers)
     static constexpr core::Vec3 kAxes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     auto toD = [](core::Vec3 v) { return core::Vec3d{v.x, v.y, v.z}; };
     auto fmt = [](double v, int prec = 1) { return QString::number(v, 'f', prec); };
-    auto signedMm = [&](double v) { return (v >= 0 ? QStringLiteral("+") : QString()) + fmt(v) + QStringLiteral(" mm"); };
+    auto signedMm = [&](double v) {
+        return (v >= 0 ? QStringLiteral("+") : QString()) + fmt(v) + QStringLiteral(" mm");
+    };
     QString label;
 
     switch (h) {
@@ -564,7 +567,8 @@ void ViewportItem::updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers)
             }
             t->dragScale(axis, r);
             label = fmt(r * 100.0, 0) + QStringLiteral(" %");
-        } else if (const auto along = core::axisDragDistance(view, m_gizmoDrag.center, kAxes[axis], m_gizmoDrag.start, now)) {
+        } else if (const auto along = core::axisDragDistance(view, m_gizmoDrag.center, kAxes[axis],
+                                                             m_gizmoDrag.start, now)) {
             const double dist = snap ? core::snapTo(*along, 1.0f) : *along;
             t->dragMove(toD(kAxes[axis] * static_cast<float>(dist)));
             label = signedMm(dist);
@@ -578,7 +582,8 @@ void ViewportItem::updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers)
         const core::Vec3 normal = h == core::GizmoHandle::Body ? kAxes[2] : kAxes[axis];
         if (auto delta = core::planeDragDelta(view, origin, normal, m_gizmoDrag.start, now)) {
             if (snap) {
-                *delta = {core::snapTo(delta->x, 1.0f), core::snapTo(delta->y, 1.0f), core::snapTo(delta->z, 1.0f)};
+                *delta = {core::snapTo(delta->x, 1.0f), core::snapTo(delta->y, 1.0f),
+                          core::snapTo(delta->z, 1.0f)};
             }
             t->dragMove(toD(*delta));
             QStringList parts;
@@ -875,7 +880,8 @@ void ViewportItem::advanceSpaceMouse()
     m_camera.pan(delta.panX, delta.panY);
     m_camera.dolly(delta.zoomFactor);
     if (gizmoDragging()) {
-        updateGizmoDrag(m_gizmoDrag.lastPos, m_gizmoDrag.lastModifiers); // follow the cursor in the moving view
+        updateGizmoDrag(m_gizmoDrag.lastPos,
+                        m_gizmoDrag.lastModifiers); // follow the cursor in the moving view
     }
     update();
 }

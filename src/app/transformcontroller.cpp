@@ -80,6 +80,8 @@ void TransformController::refresh()
         m_id = id;
         m_placement = object->placement;
         m_world = scene->worldTransform(*object);
+        const auto mc = object->mesh ? object->mesh->bounds().center() : core::Vec3{};
+        m_anchorLocal = {mc.x, mc.y, mc.z};
         m_violations = core::volumeViolations(m_world.bounds, scene->scene().volume());
     }
     emit placementChanged();
@@ -235,7 +237,7 @@ bool TransformController::beginDrag()
     }
     m_dragging = true;
     m_dragStart = m_placement;
-    m_dragStartWorld = m_world;
+    m_dragStartAnchor = gizmoAnchor();
     m_dragKey = "gizmo" + std::to_string(++m_dragCounter);
     return true;
 }
@@ -271,17 +273,16 @@ void TransformController::dragRotate(core::Vec3d axis, double degrees)
     }
     core::Placement p = m_dragStart;
     p.rotateAboutWorldAxis(axis, degrees);
-    // Turn around the point of the model that was at the gizmo center when the drag started: the
-    // footprint center alone would follow the changing bounding box and make the model wander.
+    // Turn around the gizmo anchor (a fixed point of the model): the footprint center alone would follow
+    // the bounding box, which changes with the angle, and make the model wander.
     SceneController* scene = SceneController::instance();
     const core::SceneObject* object = scene ? scene->scene().find(m_id) : nullptr;
-    if (object && m_dragStartWorld.bounds.valid) {
-        const core::Vec3d pivot = m_dragStartWorld.bounds.center();
-        const core::Vec3d local = m_dragStartWorld.linear.inverse() * (pivot - m_dragStartWorld.translation);
+    if (object) {
+        const core::Vec3d pivot = m_dragStartAnchor;
         core::SceneObject preview = *object;
         preview.placement = p;
         const core::WorldTransform w = scene->worldTransform(preview);
-        const core::Vec3d moved = w.linear * local + w.translation;
+        const core::Vec3d moved = w.linear * m_anchorLocal + w.translation;
         p.position.x += pivot.x - moved.x;
         p.position.y += pivot.y - moved.y;
     }

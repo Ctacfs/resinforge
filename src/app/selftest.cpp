@@ -402,8 +402,8 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
 
 // ---------------------------------------------------------------------------------------------
 
-void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene, TransformController* t,
-                      const QString& screenshot)
+void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                      TransformController* t, const QString& screenshot)
 {
     using namespace resinforge::core;
     auto c = std::make_shared<Checker>();
@@ -412,7 +412,8 @@ void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
     auto finish = [=] {
         const bool ok = c->failures.isEmpty();
         qInfo("self-test-gizmo: slowest drag update %.3f ms, slowest hover hit test %.3f ms, %lld triangles",
-              viewport->gizmoMaxUpdateMs(), viewport->gizmoMaxHitMs(), static_cast<long long>(viewport->triangleCount()));
+              viewport->gizmoMaxUpdateMs(), viewport->gizmoMaxHitMs(),
+              static_cast<long long>(viewport->triangleCount()));
         qInfo("self-test-gizmo: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
         for (const QString& f : c->failures) {
             qWarning("self-test-gizmo:   %s", qPrintable(f));
@@ -527,13 +528,11 @@ void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         later(100);
     });
     // 3. Rotate 45 degrees around Z along the ring.
-    auto startWorld = std::make_shared<WorldTransform>();
+    auto startAnchor = std::make_shared<Vec3d>();
     steps->push_back([=] {
         t->setGizmoMode(2);
         *start = t->placement();
-        if (const auto* o = scene->scene().find(scene->singleSelection())) {
-            *startWorld = scene->worldTransform(*o);
-        }
+        *startAnchor = t->gizmoAnchor();
         later(200);
     });
     steps->push_back([=] {
@@ -550,16 +549,15 @@ void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
             c->near(t->rotX(), expected.rotationDeg.x, QStringLiteral("ring Z: rot X"), 1.5);
             c->near(t->rotY(), expected.rotationDeg.y, QStringLiteral("ring Z: rot Y"), 1.5);
             c->near(t->rotZ(), expected.rotationDeg.z, QStringLiteral("ring Z: rot Z"), 1.5);
-            // The model point that was at the gizmo center stays there (in XY): it turned in place.
-            if (const auto* o = scene->scene().find(scene->singleSelection()); o && startWorld->bounds.valid) {
-                const Vec3d pivot = startWorld->bounds.center();
-                const Vec3d local = startWorld->linear.inverse() * (pivot - startWorld->translation);
-                const WorldTransform w = scene->worldTransform(*o);
-                const Vec3d now = w.linear * local + w.translation;
-                c->expect(std::hypot(now.x - pivot.x, now.y - pivot.y) < 0.05,
-                          QStringLiteral("ring Z turns around a fixed point (moved %1 mm)")
-                              .arg(std::hypot(now.x - pivot.x, now.y - pivot.y)));
-            }
+            // The model turned in place: its anchor point (where the gizmo sits) did not move in XY, and the
+            // gizmo is still drawn there.
+            const Vec3d a = t->gizmoAnchor();
+            const double moved = std::hypot(a.x - startAnchor->x, a.y - startAnchor->y);
+            c->expect(moved < 0.05,
+                      QStringLiteral("ring Z turns around a fixed point (moved %1 mm)").arg(moved));
+            const Vec3 g = viewport->gizmoCenter();
+            c->expect(std::hypot(g.x - startAnchor->x, g.y - startAnchor->y) < 0.05,
+                      QStringLiteral("gizmo stays at the turning point"));
             later(100);
         });
     });
@@ -591,8 +589,8 @@ void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         QPointF grab = cpx;
         for (const QPointF off : {QPointF(-25, 30), QPointF(-30, -10), QPointF(30, 40), QPointF(-40, 40)}) {
             const QPointF p = cpx + off;
-            if (hitTest(GizmoMode::Move, viewport->gizmoView(), viewport->gizmoCenter(), {float(p.x()), float(p.y())},
-                        t->keepOnPlate()) == GizmoHandle::None) {
+            if (hitTest(GizmoMode::Move, viewport->gizmoView(), viewport->gizmoCenter(),
+                        {float(p.x()), float(p.y())}, t->keepOnPlate()) == GizmoHandle::None) {
                 grab = p;
                 break;
             }
@@ -612,7 +610,8 @@ void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
     // 6. Screenshot with the move gizmo and a highlighted handle; no vertex upload happened.
     steps->push_back([=] {
         QHoverEvent hover(QEvent::HoverMove, viewport->mapToScene(px(axisPoint({1, 0, 0}, 0.6f))),
-                          window->mapToGlobal(viewport->mapToScene(px(axisPoint({1, 0, 0}, 0.6f)))), QPointF());
+                          window->mapToGlobal(viewport->mapToScene(px(axisPoint({1, 0, 0}, 0.6f)))),
+                          QPointF());
         QCoreApplication::sendEvent(window, &hover);
         c->expect(viewport->vertexUploads() == *uploads, QStringLiteral("no vertex upload during drags"));
         QTimer::singleShot(300, viewport, [=] {

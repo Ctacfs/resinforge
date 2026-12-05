@@ -65,6 +65,9 @@ public:
     const resinforge::core::Placement& placement() const { return m_placement; }
     // World-space bounds of the edited model.
     const resinforge::core::Boundsd& worldBounds() const { return m_world.bounds; }
+    // Gizmo anchor: a fixed point of the model (its mesh's own bounding-box center) in world space. It moves
+    // with the model but not when the model turns, so the gizmo does not wander with the bounding box.
+    resinforge::core::Vec3d gizmoAnchor() const { return m_world.linear * m_anchorLocal + m_world.translation; }
 
     double posX() const { return placement().position.x; }
     double posY() const { return placement().position.y; }
@@ -136,13 +139,14 @@ private:
     resinforge::core::ObjectId m_id = 0;
     resinforge::core::Placement m_placement;
     resinforge::core::WorldTransform m_world;
+    resinforge::core::Vec3d m_anchorLocal{};
     unsigned m_violations = resinforge::core::kInsideVolume;
     bool m_proportional = true;
     double m_rotationStep = 90.0;
     int m_gizmoMode = 0;
     bool m_dragging = false;
     resinforge::core::Placement m_dragStart;
-    resinforge::core::WorldTransform m_dragStartWorld;
+    resinforge::core::Vec3d m_dragStartAnchor{};
     std::string m_dragKey;
     unsigned m_dragCounter = 0;
 };
