@@ -43,10 +43,28 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Reset view | `Home` | button 2 |
 | Performance overlay | `F12` | |
 | Preferences | `Ctrl+,` | |
+| Undo / redo transform | `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y` on Windows) | |
 
 Navigation is configurable in *Edit → Preferences…*: SpaceMouse mode (object / camera), roll,
 per-axis inversion, speeds and dead zone (with a live view of the device input), and for the mouse
 the orbit button, wheel direction, zoom to cursor and orbit speed. The defaults are shown above.
+
+## Transform mode
+
+The mode bar at the top switches between *Transform*, *Supports* and *Slice* (the last two are not
+available yet). In Transform mode the right panel moves, rotates and scales the model:
+
+- **Move**: X/Y are the model's footprint center relative to the plate center, Z its lowest point
+  above the plate. *Keep on plate* (on by default) keeps it resting on the plate.
+- **Rotate**: angles relative to the starting point; the −/+ buttons turn the model around the plate
+  axes by the step (90° by default).
+- **Scale**: percent or millimeters per axis, proportional by default; the model unit (mm / cm / inch)
+  for files exported in other units. Tiny models trigger a "looks like inches" hint.
+- **Apply** makes the current rotation and scale the new starting point (0°, 100%); **Reset** returns to it.
+- A model leaving the build volume turns red and the panel names the exceeded directions.
+
+Fields accept `.` or `,`, commit on Enter or focus loss, and step with the arrow keys or the mouse wheel
+(Shift: ×10). Transforms never modify the mesh data, so they are instant even on multi-million-triangle models.
 
 ## Settings
 
@@ -54,6 +72,7 @@ Changes are previewed immediately; OK or Apply saves them (Cancel reverts) to th
 (Linux: `~/.config/ResinForge/ResinForge.conf`, macOS: `~/Library/Preferences/`, Windows: the
 registry under `HKEY_CURRENT_USER\Software\ResinForge`). Use `--config <file>` to work with a separate
 settings file instead. Invalid values fall back to defaults; settings never leave your machine.
+The *Import* section sets the default unit for STL files (which carry none).
 
 ## License
 

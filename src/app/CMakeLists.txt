@@ -26,13 +26,22 @@ qt_add_qml_module(resinforge
         qml/PreferencesWindow.qml
         qml/SpaceMousePage.qml
         qml/MousePage.qml
+        qml/ImportPage.qml
         qml/FactorSlider.qml
         qml/AxisIndicator.qml
+        qml/NumberField.qml
+        qml/PanelSection.qml
+        qml/AxisLabel.qml
+        qml/TransformPanel.qml
+        qml/InfoBanner.qml
+        qml/SegmentButton.qml
     SOURCES
         viewportitem.h viewportitem.cpp
         viewportrenderer.h viewportrenderer.cpp
         printerprofile.h
         preferences.h preferences.cpp
+        transformcontroller.h transformcontroller.cpp
+        selftest.h selftest.cpp
 )
 
 qt_add_shaders(resinforge "resinforge_shaders"

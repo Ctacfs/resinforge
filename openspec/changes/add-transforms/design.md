@@ -61,7 +61,7 @@ Slicing will consume `mesh + M` directly.
 
 Several things need the exact transformed AABB: the translation `t`, size fields, the build volume
 check and fit-to-view. `core::transformedBounds(positions, Mat3d linear)` transforms all vertices and
-reduces min/max, split across `std::thread::hardware_concurrency()` chunks (plain `std::jthread`,
+reduces min/max, split across `std::thread::hardware_concurrency()` chunks (plain `std::thread`,
 core stays Qt-free; below ~200 k vertices it runs single-threaded). A 2 M triangle model is 6 M
 vertices; one core does roughly 1–2 GVert/s for this loop, so the 5 ms budget holds with margin.
 It runs on the GUI thread synchronously because the result is needed to place the model in the same

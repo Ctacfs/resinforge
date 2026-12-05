@@ -3,6 +3,7 @@ add_library(resinforge_core STATIC
     src/stl.cpp
     src/camera.cpp
     src/navigation.cpp
+    src/placement.cpp
 )
 add_library(resinforge::core ALIAS resinforge_core)
 
@@ -21,3 +22,6 @@ unset(CMAKE_REQUIRED_FLAGS)
 if(RESINFORGE_HAVE_FLOAT_FROM_CHARS)
     target_compile_definitions(resinforge_core PRIVATE RESINFORGE_HAVE_FLOAT_FROM_CHARS=1)
 endif()
+
+find_package(Threads REQUIRED)
+target_link_libraries(resinforge_core PUBLIC Threads::Threads)

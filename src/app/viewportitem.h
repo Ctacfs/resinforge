@@ -7,6 +7,7 @@
 #include "resinforge/input/spacemouse.hpp"
 
 #include <QElapsedTimer>
+#include <QMatrix4x4>
 #include <QQuickRhiItem>
 #include <QUrl>
 #include <QVariantList>
@@ -57,6 +58,8 @@ public:
     bool spaceMouseConnected() const;
     QString printerName() const;
     QVariantList spaceMouseAxes() const;
+    // Number of model meshes handed to the renderer for upload (for tests: transforms must not upload).
+    quint64 vertexUploads() const { return m_vertexUploads; }
 
     Q_INVOKABLE void loadFile(const QUrl& url);
     Q_INVOKABLE void fitView();
@@ -97,12 +100,17 @@ private:
     void onSpaceMouseButton(int index, bool pressed);
     void advanceSpaceMouse();
     void stopSpaceMouse();
+    void onPlacementChanged();
 
     // Scene (GUI thread; read by the renderer in synchronize()).
     resinforge::core::OrbitCamera m_camera;
     std::shared_ptr<const resinforge::core::Mesh> m_mesh;
     quint64 m_meshGeneration = 0;
     QString m_modelName;
+    QMatrix4x4 m_modelMatrix;            // world transform of the model
+    resinforge::core::Aabb m_worldBounds; // bounds of the transformed model
+    bool m_outOfVolume = false;
+    quint64 m_vertexUploads = 0; // written by the renderer in synchronize()
 
     // Loading.
     bool m_loading = false;

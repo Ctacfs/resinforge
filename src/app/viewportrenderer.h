@@ -73,6 +73,9 @@ private:
 
     // Per-frame state copied from the item.
     QMatrix4x4 m_view;
+    QMatrix4x4 m_model;
+    bool m_outOfVolume = false;
+    quint64 m_vertexUploads = 0;
     QMatrix4x4 m_proj;
     QPointer<QQuickRhiItem> m_item;
 };

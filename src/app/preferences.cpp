@@ -11,7 +11,7 @@ Preferences* s_instance = nullptr;
 
 Preferences::Preferences(std::unique_ptr<settings::SettingsStore> store, QObject* parent)
     : QObject(parent), m_store(std::move(store)), m_sm(m_store->loadSpaceMouse()), m_mouse(m_store->loadMouse()),
-      m_appliedSm(m_sm), m_appliedMouse(m_mouse)
+      m_appliedSm(m_sm), m_appliedMouse(m_mouse), m_import(m_store->loadImport()), m_appliedImport(m_import)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
@@ -68,6 +68,26 @@ void Preferences::updateMouse(core::MouseSettings next)
     if (dirty() != wasDirty) {
         emit dirtyChanged();
     }
+}
+
+void Preferences::updateImport(core::ImportSettings next)
+{
+    if (next == m_import) {
+        return;
+    }
+    const bool wasDirty = dirty();
+    m_import = next;
+    emit importChanged();
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
+}
+
+void Preferences::setImportDefaultUnit(int v)
+{
+    auto s = m_import;
+    s.defaultUnit = (v == 1) ? core::ModelUnit::Centimeter : (v == 2 ? core::ModelUnit::Inch : core::ModelUnit::Millimeter);
+    updateImport(s);
 }
 
 void Preferences::setSmCameraMode(bool v)
@@ -153,6 +173,8 @@ void Preferences::restoreDefaults(const QString& section)
         updateSpaceMouse({});
     } else if (section == QLatin1String("mouse")) {
         updateMouse({});
+    } else if (section == QLatin1String("import")) {
+        updateImport({});
     }
 }
 
@@ -163,9 +185,11 @@ void Preferences::apply()
     }
     m_store->save(m_sm);
     m_store->save(m_mouse);
+    m_store->save(m_import);
     m_store->sync();
     m_appliedSm = m_sm;
     m_appliedMouse = m_mouse;
+    m_appliedImport = m_import;
     emit dirtyChanged();
 }
 
@@ -173,6 +197,7 @@ void Preferences::revert()
 {
     updateSpaceMouse(m_appliedSm);
     updateMouse(m_appliedMouse);
+    updateImport(m_appliedImport);
 }
 
 void Preferences::sync()

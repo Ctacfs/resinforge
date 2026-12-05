@@ -106,3 +106,22 @@ TEST_F(SettingsStoreTest, EnumsAreCaseInsensitiveStrings)
     EXPECT_EQ(store.loadMouse().orbitButton, core::OrbitButton::Middle);
     EXPECT_TRUE(store.loadMouse().invertWheel);
 }
+
+TEST_F(SettingsStoreTest, ImportDefaultUnit)
+{
+    {
+        SettingsStore store(path());
+        EXPECT_EQ(store.loadImport().defaultUnit, core::ModelUnit::Millimeter);
+        store.save(core::ImportSettings{core::ModelUnit::Inch});
+    }
+    SettingsStore reread(path());
+    EXPECT_EQ(reread.loadImport().defaultUnit, core::ModelUnit::Inch);
+}
+
+TEST_F(SettingsStoreTest, ImportUnitParsing)
+{
+    writeRaw(QStringLiteral("[import]\ndefaultUnit=CM\n"));
+    EXPECT_EQ(SettingsStore(path()).loadImport().defaultUnit, core::ModelUnit::Centimeter);
+    writeRaw(QStringLiteral("[import]\ndefaultUnit=furlong\n"));
+    EXPECT_EQ(SettingsStore(path()).loadImport().defaultUnit, core::ModelUnit::Millimeter);
+}

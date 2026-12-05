@@ -2,6 +2,7 @@
 
 #include "preferences.h"
 #include "printerprofile.h"
+#include "transformcontroller.h"
 #include "viewportrenderer.h"
 
 #include "resinforge/core/navigation.hpp"
@@ -71,10 +72,34 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
         connect(prefs, &Preferences::mouseChanged, this, apply);
     }
 
+    if (TransformController* transform = TransformController::instance()) {
+        connect(transform, &TransformController::placementChanged, this, &ViewportItem::onPlacementChanged);
+    }
+
     resetView();
 }
 
 ViewportItem::~ViewportItem() = default;
+
+void ViewportItem::onPlacementChanged()
+{
+    const TransformController* transform = TransformController::instance();
+    if (!transform || !transform->hasModel()) {
+        m_modelMatrix.setToIdentity();
+        m_worldBounds = m_mesh ? m_mesh->bounds() : core::Aabb{};
+        m_outOfVolume = false;
+    } else {
+        m_modelMatrix = transform->modelMatrix();
+        const auto& b = transform->worldBounds();
+        m_worldBounds = {};
+        if (b.valid) {
+            m_worldBounds.extend({float(b.min.x), float(b.min.y), float(b.min.z)});
+            m_worldBounds.extend({float(b.max.x), float(b.max.y), float(b.max.z)});
+        }
+        m_outOfVolume = transform->outOfVolume();
+    }
+    update();
+}
 
 QQuickRhiItemRenderer* ViewportItem::createRenderer()
 {
@@ -111,15 +136,15 @@ core::Aabb ViewportItem::sceneBounds() const
     box.extend({-kPhotonMono4K.plateWidthMm / 2, -kPhotonMono4K.plateDepthMm / 2, -1.0f});
     box.extend({kPhotonMono4K.plateWidthMm / 2, kPhotonMono4K.plateDepthMm / 2, kPhotonMono4K.buildHeightMm});
     if (m_mesh) {
-        box.merge(m_mesh->bounds());
+        box.merge(m_worldBounds);
     }
     return box;
 }
 
 core::Aabb ViewportItem::fitBounds() const
 {
-    if (m_mesh) {
-        return m_mesh->bounds();
+    if (m_mesh && m_worldBounds.valid) {
+        return m_worldBounds;
     }
     core::Aabb plate;
     plate.extend({-kPhotonMono4K.plateWidthMm / 2, -kPhotonMono4K.plateDepthMm / 2, 0.0f});
@@ -196,6 +221,12 @@ void ViewportItem::onLoadFinished(quint64 generation, const QString& fileName, c
     }
     m_mesh = std::make_shared<const core::Mesh>(std::move(result).value());
     ++m_meshGeneration;
+    if (TransformController* transform = TransformController::instance()) {
+        const Preferences* prefs = Preferences::instance();
+        transform->setModel(m_mesh, prefs ? prefs->import().defaultUnit : core::ModelUnit::Millimeter);
+    } else {
+        onPlacementChanged();
+    }
     m_modelName = fileName;
     m_awaitingFirstFrame = true;
     emit modelChanged();

@@ -1,4 +1,7 @@
 #include "preferences.h"
+#include "printerprofile.h"
+#include "selftest.h"
+#include "transformcontroller.h"
 #include "viewportitem.h"
 
 #include "resinforge/settings/settingsstore.hpp"
@@ -75,6 +78,11 @@ int main(int argc, char* argv[])
                                                       "and revert another, save a screenshot to <png> and quit."),
                                        QStringLiteral("png"));
     parser.addOption(prefsTestOption);
+    QCommandLineOption transformTestOption(QStringLiteral("self-test-transform"),
+                                           QStringLiteral("Development: run scripted transforms on the model, check "
+                                                          "them, save a screenshot, then quit."),
+                                           QStringLiteral("png"));
+    parser.addOption(transformTestOption);
     QCommandLineOption configOption(QStringLiteral("config"),
                                     QStringLiteral("Read and write settings from <file> instead of the default "
                                                    "location."),
@@ -94,6 +102,8 @@ int main(int argc, char* argv[])
     qInfo("settings: %s", qPrintable(store->fileName()));
     Preferences preferences(std::move(store));
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &preferences, &Preferences::sync);
+    TransformController transform(resinforge::core::BuildVolume{kPhotonMono4K.plateWidthMm, kPhotonMono4K.plateDepthMm,
+                                                                 kPhotonMono4K.buildHeightMm});
 
     QQmlApplicationEngine engine;
     QUrl initialFile;
@@ -208,6 +218,7 @@ int main(int argc, char* argv[])
             // Through the same property interface the QML controls use: one change is applied (saved),
             // a second one is reverted (Cancel) and must not reach the file.
             preferences.setProperty("mouseInvertWheel", true);
+            preferences.setProperty("importDefaultUnit", 2); // inch
             const bool dirtyAfterEdit = preferences.dirty();
             QMetaObject::invokeMethod(&preferences, "apply");
             preferences.setProperty("mouseOrbitMiddle", true);
@@ -215,11 +226,18 @@ int main(int argc, char* argv[])
                 const bool saved = prefsWindow->grabWindow().save(out);
                 QMetaObject::invokeMethod(&preferences, "revert");
                 const bool ok = saved && dirtyAfterEdit && !preferences.dirty() && !preferences.mouseOrbitMiddle() &&
-                                preferences.mouseInvertWheel();
+                                preferences.mouseInvertWheel() && preferences.importDefaultUnit() == 2;
                 qInfo("self-test-preferences: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(out));
                 QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
             });
         });
+    }
+    if (parser.isSet(transformTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
+        if (viewport) {
+            runTransformSelfTest(window, viewport, &transform, parser.value(transformTestOption));
+        }
     }
     return QGuiApplication::exec();
 }

@@ -41,6 +41,8 @@ Development options of the app (also usable for automated checks):
 - `--bench-orbit <seconds>`: orbit continuously, print load time and frame statistics, quit.
 - `--self-test-zoom`: send wheel events over the model and empty space, log the picks, quit.
 - `--self-test-preferences <png>`: open the Preferences window, apply one change and revert another, screenshot it, quit.
+- `--self-test-transform <png>`: scripted move/rotate/scale/Apply/undo on the model, volume check, zoom pick on the
+  transformed model, no vertex re-upload; screenshot with the model out of the volume; exit 0/1.
 - `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`
   (GUI tests always pass an isolated one; use it for manual experiments too).
 
@@ -71,5 +73,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 - `src/input` — SpaceMouse abstraction (libspnav backend on Linux). Qt Core only.
 - `src/settings` — `SettingsStore`: typed load/save/validation over QSettings. Qt Core only. Tests in `tests/settings`.
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
-- `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML.
+- `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
+  build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.
+- `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML. `TransformController` (QML `Transform`)
+  owns the placement of the current model; mode panels live in `qml/*Panel.qml`.
 - `tests/app` — GUI smoke tests (CTest, opt-in via `RESINFORGE_GUI_TESTS`).

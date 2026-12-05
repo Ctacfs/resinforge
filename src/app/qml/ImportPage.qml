@@ -1,0 +1,49 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import ResinForge
+
+ScrollView {
+    id: page
+
+    contentWidth: availableWidth
+    clip: true
+
+    ColumnLayout {
+        width: page.availableWidth
+        spacing: 14
+
+        GroupBox {
+            title: qsTr("Model units")
+            Layout.fillWidth: true
+            GridLayout {
+                anchors.fill: parent
+                columns: 2
+                Label { text: qsTr("Default unit") }
+                ComboBox {
+                    objectName: "importUnitCombo"
+                    Layout.fillWidth: true
+                    model: [qsTr("Millimeters"), qsTr("Centimeters"), qsTr("Inches")]
+                    currentIndex: Preferences.importDefaultUnit
+                    onActivated: index => Preferences.importDefaultUnit = index
+                }
+                Label {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("STL files carry no unit. New models are read in this unit; the unit of a loaded model can be changed in the Transform panel.")
+                    opacity: 0.7
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Item { Layout.fillWidth: true }
+            Button {
+                text: qsTr("Restore defaults")
+                onClicked: Preferences.restoreDefaults("import")
+            }
+        }
+    }
+}
