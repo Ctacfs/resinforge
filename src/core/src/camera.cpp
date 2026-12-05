@@ -49,8 +49,10 @@ void OrbitCamera::orbit(float yawRadians, float pitchRadians)
     const Quat yaw = Quat::fromAxisAngle(kWorldUp, yawRadians);
     const Quat pitch = Quat::fromAxisAngle(right(), pitchRadians);
     const Quat candidate = (yaw * pitch * m_orientation).normalized();
-    // Do not tip over the poles: a turntable camera keeps its up vector above the horizon.
-    if (candidate.rotate({0, 1, 0}).z > 0.01f) {
+    // Do not tip over the poles: a turntable camera keeps its up vector above the horizon. A camera
+    // that is already upside down (after free 6-DoF rotation) may always pitch back towards upright.
+    const float upZ = candidate.rotate({0, 1, 0}).z;
+    if (upZ > 0.01f || upZ > up().z) {
         m_orientation = candidate;
     } else {
         m_orientation = (yaw * m_orientation).normalized();

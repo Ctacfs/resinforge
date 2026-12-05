@@ -395,9 +395,11 @@ void ViewportItem::advanceSpaceMouse()
         m_smActive = false; // cap released (or inside the dead zone): stop requesting frames
         return;
     }
-    m_camera.orbit(delta.yaw, delta.pitch);
-    if (delta.roll != 0.0f) {
-        m_camera.rotateLocal(0.0f, 0.0f, delta.roll);
+    if (m_spaceMouseSettings.roll) {
+        // Free 6-DoF rotation around the camera's own axes (no horizon lock, no pole limit).
+        m_camera.rotateLocal(delta.pitch, delta.yaw, delta.roll);
+    } else {
+        m_camera.orbit(delta.yaw, delta.pitch);
     }
     m_camera.pan(delta.panX, delta.panY);
     m_camera.dolly(delta.zoomFactor);

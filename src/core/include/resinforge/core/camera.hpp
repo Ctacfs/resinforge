@@ -38,7 +38,8 @@ public:
     void setTarget(Vec3 target) { m_target = target; }
     void setDistance(float d);
 
-    // Turntable orbit: yaw around world Z, pitch around the camera's right axis.
+    // Turntable orbit: yaw around world Z, pitch around the camera's right axis. Pitch never tips the
+    // camera over a pole, but an upside-down camera can always pitch back towards upright.
     void orbit(float yawRadians, float pitchRadians);
     // Rotation around the camera's own axes (used by 6-DoF input), pivoting around the target.
     void rotateLocal(float pitchRadians, float yawRadians, float rollRadians);

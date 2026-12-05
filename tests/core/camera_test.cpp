@@ -133,3 +133,37 @@ TEST(OrbitCamera, OrbitDoesNotTipOverThePoles)
     EXPECT_GT(cam.up().z, 0.0f);
     EXPECT_LT(cam.forward().z, 0.0f); // still looking down at the plate
 }
+
+TEST(OrbitCamera, UpsideDownCameraCanPitchBack)
+{
+    // Free 6-DoF rotation (SpaceMouse with roll) can leave the camera upside down, e.g. below the plate.
+    OrbitCamera cam;
+    cam.rotateLocal(0.0f, 0.0f, kPi); // roll over
+    ASSERT_LT(cam.up().z, 0.0f);
+    const float before = cam.up().z;
+    // One of the two pitch directions must be accepted and move the up vector towards +Z.
+    OrbitCamera a = cam;
+    OrbitCamera b = cam;
+    a.orbit(0.0f, 0.2f);
+    b.orbit(0.0f, -0.2f);
+    EXPECT_GT(std::max(a.up().z, b.up().z), before);
+    // Pitching back step by step eventually restores an upright camera.
+    OrbitCamera& rec = a.up().z > before ? a : b;
+    const float dir = a.up().z > before ? 0.2f : -0.2f;
+    for (int i = 0; i < 40 && rec.up().z <= 0.01f; ++i) {
+        rec.orbit(0.0f, dir);
+    }
+    EXPECT_GT(rec.up().z, 0.0f);
+}
+
+TEST(OrbitCamera, LocalRotationMatchesOrbitForLevelCamera)
+{
+    OrbitCamera level;
+    level.setViewDirection({0.0f, -1.0f, 0.0f}); // horizontal view, up = +Z
+    OrbitCamera viaOrbit = level;
+    OrbitCamera viaLocal = level;
+    viaOrbit.orbit(0.05f, 0.03f);
+    viaLocal.rotateLocal(0.03f, 0.05f, 0.0f);
+    const Vec3 d = viaOrbit.forward() - viaLocal.forward();
+    EXPECT_LT(length(d), 2e-3f);
+}
