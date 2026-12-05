@@ -45,7 +45,7 @@ Mouse: `MouseSettings { orbitButton, invertWheel, zoomToCursor, orbitSpeed }`; `
 | dead zone | 0.0 – 0.5 | 0.04 |
 | orbit speed (mouse) | 0.1 – 5.0 | 1.0 |
 
-Sliders use a logarithmic mapping for the 0.1 – 5.0 factors so that 1.0 sits in the middle.
+Sliders use a logarithmic mapping for the 0.1 – 5.0 factors (1.0 sits slightly right of the middle, at ~59 %); the dead zone slider is linear.
 
 ### Storage
 - `QSettings` in native format and location (`QSettings::NativeFormat`, organization/application "ResinForge"); with `--config <file>` an INI file at that path.
@@ -57,7 +57,7 @@ Sliders use a logarithmic mapping for the 0.1 – 5.0 factors so that 1.0 sits i
 `Preferences` lives on the GUI thread; `ViewportItem` connects to `Preferences::changed` and copies the structs (a few dozen bytes) — no locking needed since both live on the GUI thread and the render thread never reads settings. Slider drags generate many change notifications; each one is a cheap struct copy, and persistence is coalesced by QSettings.
 
 ### UI
-`PreferencesWindow.qml`: a non-modal `Window` (spec: main window stays usable) with a `ListView` of sections and a `StackLayout` of pages; Fusion style as the main window. Opening it again raises the existing instance. Platform shortcut via `StandardKey.Preferences` (maps to `Ctrl+,` / `Cmd+,`); the menu item lives under *Edit* (Qt moves it to the application menu on macOS).
+`PreferencesWindow.qml`: a non-modal `Window` (spec: main window stays usable) with a `ListView` of sections and a `StackLayout` of pages; Fusion style as the main window. Opening it again raises the existing instance. Shortcut `Ctrl+,` (Qt maps Ctrl to Cmd on macOS). *Implementation note:* `StandardKey.Preferences` was not used because Qt maps it to `Ctrl+Shift+,` on KDE and to nothing on Windows. The menu item lives under *Edit*; the Qt Quick Controls `MenuBar` is not native, so on macOS it is not moved to the application menu — acceptable until native menus are introduced.
 
 SpaceMouse page: mode (two radio buttons with a one-line explanation), roll checkbox, sensitivity / translation / rotation sliders with numeric value, dead zone slider, a 3×2 grid of invert checkboxes (Pan X, Pan Y, Zoom, Tilt, Twist, Roll) and a **live axis indicator**: six small bars showing the current raw deflection with the dead-zone band marked, so the user sees what the device sends while tuning. If no SpaceMouse is connected, the page shows a short note and stays editable.
 
@@ -66,10 +66,10 @@ Mouse page: orbit button combo box, invert wheel and zoom-to-cursor checkboxes, 
 ### Tests
 - core: `mapSpaceMouse` — defaults equal legacy formulas; camera mode negates; single-axis inversion; dead zone; roll gating; scaling by sensitivity/speeds. `mouseActionFor` — button mapping for both orbit settings.
 - settings: round-trip; corrupt values → defaults; out-of-range → clamped; unknown keys preserved; unknown enum string → default; `--config` path used (store constructed with explicit file).
-- GUI smoke (CI): `--config` with a temp file; `gui.prefs` test opens the Preferences window via a dev option `--open-preferences --grab <png>` and checks the screenshot is written.
+- GUI smoke (CI): every GUI test passes an isolated `--config` file. `gui.prefs` seeds that file with an unknown key and an out-of-range value, runs the dev option `--self-test-preferences <png>` (opens the window, changes a setting through the Preferences property interface, screenshots the window) and checks the screenshot, the persisted change and the preserved unknown key.
 
 ## Risks / Trade-offs
 
 - [Slider spam writes the settings file many times] → QSettings batches writes; acceptable. If it shows up in profiling, debounce saving by 300 ms.
-- [macOS menu placement differs] → rely on Qt's automatic `PreferencesRole` handling via `StandardKey.Preferences`; verify in the macOS CI build compiles, visual check later.
-- [Live axis indicator causes continuous repaints] → it updates only while motion events arrive and only while the window is visible; no timers.
+- [macOS menu placement differs] → Preferences stays in the *Edit* menu of the in-window menu bar for now; revisit with native menus.
+- [Live axis indicator causes continuous repaints] → it updates only while motion events arrive; no timers. The viewport publishes raw axes on every motion event even when unfocused (the main window does not move then), so the indicator works while the Preferences window has focus.

@@ -23,10 +23,16 @@ qt_add_qml_module(resinforge
         qml/Main.qml
         qml/PerfOverlay.qml
         qml/ErrorBanner.qml
+        qml/PreferencesWindow.qml
+        qml/SpaceMousePage.qml
+        qml/MousePage.qml
+        qml/FactorSlider.qml
+        qml/AxisIndicator.qml
     SOURCES
         viewportitem.h viewportitem.cpp
         viewportrenderer.h viewportrenderer.cpp
         printerprofile.h
+        preferences.h preferences.cpp
 )
 
 qt_add_shaders(resinforge "resinforge_shaders"
@@ -42,7 +48,7 @@ qt_add_shaders(resinforge "resinforge_shaders"
 
 target_link_libraries(resinforge PRIVATE
     Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent
-    resinforge::core resinforge::input resinforge::settings)
+    resinforge::core resinforge::input resinforge::settings_store resinforge::settings)
 
 set_target_properties(resinforge PROPERTIES
     WIN32_EXECUTABLE ON

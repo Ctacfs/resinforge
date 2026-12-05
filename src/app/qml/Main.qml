@@ -8,6 +8,7 @@ ApplicationWindow {
     id: window
 
     property url initialFile
+    property bool openPreferencesOnStart: false
 
     width: 1400
     height: 900
@@ -17,6 +18,8 @@ ApplicationWindow {
     Component.onCompleted: {
         if (initialFile.toString() !== "")
             viewport.loadFile(initialFile)
+        if (openPreferencesOnStart)
+            preferencesAction.trigger()
     }
 
     Action {
@@ -44,6 +47,16 @@ ApplicationWindow {
         checkable: true
     }
     Action {
+        id: preferencesAction
+        text: qsTr("&Preferences…")
+        shortcut: "Ctrl+,"  // Qt maps Ctrl to Cmd on macOS
+        onTriggered: {
+            if (!preferencesLoader.active)
+                preferencesLoader.active = true
+            preferencesLoader.item.showAndRaise()
+        }
+    }
+    Action {
         id: quitAction
         text: qsTr("&Quit")
         shortcut: StandardKey.Quit
@@ -56,6 +69,10 @@ ApplicationWindow {
             MenuItem { action: openAction }
             MenuSeparator {}
             MenuItem { action: quitAction }
+        }
+        Menu {
+            title: qsTr("&Edit")
+            MenuItem { action: preferencesAction }
         }
         Menu {
             title: qsTr("&View")
@@ -133,6 +150,16 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 12
+    }
+
+    // Created on first use; kept afterwards so reopening raises the same window.
+    Loader {
+        id: preferencesLoader
+        active: false
+        sourceComponent: PreferencesWindow {
+            viewport: viewport
+            transientParent: window
+        }
     }
 
     PerfOverlay {

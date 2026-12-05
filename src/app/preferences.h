@@ -1,0 +1,111 @@
+#pragma once
+
+#include "resinforge/core/navigation.hpp"
+#include "resinforge/settings/settingsstore.hpp"
+
+#include <QObject>
+#include <QtQml/qqmlregistration.h>
+
+#include <memory>
+
+class QQmlEngine;
+class QJSEngine;
+
+// User preferences exposed to QML (singleton `Preferences`). Every change is applied at once
+// (signals) and persisted through SettingsStore. Lives on the GUI thread.
+class Preferences : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    // SpaceMouse
+    Q_PROPERTY(bool smCameraMode READ smCameraMode WRITE setSmCameraMode NOTIFY spaceMouseChanged)
+    Q_PROPERTY(bool smRoll READ smRoll WRITE setSmRoll NOTIFY spaceMouseChanged)
+    Q_PROPERTY(bool smInvertTx READ smInvertTx WRITE setSmInvertTx NOTIFY spaceMouseChanged)
+    Q_PROPERTY(bool smInvertTy READ smInvertTy WRITE setSmInvertTy NOTIFY spaceMouseChanged)
+    Q_PROPERTY(bool smInvertTz READ smInvertTz WRITE setSmInvertTz NOTIFY spaceMouseChanged)
+    Q_PROPERTY(bool smInvertRx READ smInvertRx WRITE setSmInvertRx NOTIFY spaceMouseChanged)
+    Q_PROPERTY(bool smInvertRy READ smInvertRy WRITE setSmInvertRy NOTIFY spaceMouseChanged)
+    Q_PROPERTY(bool smInvertRz READ smInvertRz WRITE setSmInvertRz NOTIFY spaceMouseChanged)
+    Q_PROPERTY(double smSensitivity READ smSensitivity WRITE setSmSensitivity NOTIFY spaceMouseChanged)
+    Q_PROPERTY(double smTranslationSpeed READ smTranslationSpeed WRITE setSmTranslationSpeed NOTIFY spaceMouseChanged)
+    Q_PROPERTY(double smRotationSpeed READ smRotationSpeed WRITE setSmRotationSpeed NOTIFY spaceMouseChanged)
+    Q_PROPERTY(double smDeadZone READ smDeadZone WRITE setSmDeadZone NOTIFY spaceMouseChanged)
+    // Mouse
+    Q_PROPERTY(bool mouseOrbitMiddle READ mouseOrbitMiddle WRITE setMouseOrbitMiddle NOTIFY mouseChanged)
+    Q_PROPERTY(bool mouseInvertWheel READ mouseInvertWheel WRITE setMouseInvertWheel NOTIFY mouseChanged)
+    Q_PROPERTY(bool mouseZoomToCursor READ mouseZoomToCursor WRITE setMouseZoomToCursor NOTIFY mouseChanged)
+    Q_PROPERTY(double mouseOrbitSpeed READ mouseOrbitSpeed WRITE setMouseOrbitSpeed NOTIFY mouseChanged)
+    // Limits for the UI.
+    Q_PROPERTY(double minFactor READ minFactor CONSTANT)
+    Q_PROPERTY(double maxFactor READ maxFactor CONSTANT)
+    Q_PROPERTY(double maxDeadZone READ maxDeadZone CONSTANT)
+    Q_PROPERTY(QString fileName READ fileName CONSTANT)
+
+public:
+    explicit Preferences(std::unique_ptr<resinforge::settings::SettingsStore> store, QObject* parent = nullptr);
+    ~Preferences() override;
+
+    // The application-wide instance (null before main() created it, e.g. in unit tests).
+    static Preferences* instance();
+    static Preferences* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
+
+    const resinforge::core::SpaceMouseSettings& spaceMouse() const { return m_sm; }
+    const resinforge::core::MouseSettings& mouse() const { return m_mouse; }
+
+    bool smCameraMode() const { return m_sm.mode == resinforge::core::SpaceMouseMode::Camera; }
+    bool smRoll() const { return m_sm.roll; }
+    bool smInvertTx() const { return m_sm.invert[resinforge::core::kAxisTx]; }
+    bool smInvertTy() const { return m_sm.invert[resinforge::core::kAxisTy]; }
+    bool smInvertTz() const { return m_sm.invert[resinforge::core::kAxisTz]; }
+    bool smInvertRx() const { return m_sm.invert[resinforge::core::kAxisRx]; }
+    bool smInvertRy() const { return m_sm.invert[resinforge::core::kAxisRy]; }
+    bool smInvertRz() const { return m_sm.invert[resinforge::core::kAxisRz]; }
+    double smSensitivity() const { return m_sm.sensitivity; }
+    double smTranslationSpeed() const { return m_sm.translationSpeed; }
+    double smRotationSpeed() const { return m_sm.rotationSpeed; }
+    double smDeadZone() const { return m_sm.deadZone; }
+    bool mouseOrbitMiddle() const { return m_mouse.orbitButton == resinforge::core::OrbitButton::Middle; }
+    bool mouseInvertWheel() const { return m_mouse.invertWheel; }
+    bool mouseZoomToCursor() const { return m_mouse.zoomToCursor; }
+    double mouseOrbitSpeed() const { return m_mouse.orbitSpeed; }
+    static double minFactor() { return resinforge::core::SpaceMouseSettings::kMinFactor; }
+    static double maxFactor() { return resinforge::core::SpaceMouseSettings::kMaxFactor; }
+    static double maxDeadZone() { return resinforge::core::SpaceMouseSettings::kMaxDeadZone; }
+    QString fileName() const;
+
+    void setSmCameraMode(bool v);
+    void setSmRoll(bool v);
+    void setSmInvertTx(bool v) { setSmInvert(resinforge::core::kAxisTx, v); }
+    void setSmInvertTy(bool v) { setSmInvert(resinforge::core::kAxisTy, v); }
+    void setSmInvertTz(bool v) { setSmInvert(resinforge::core::kAxisTz, v); }
+    void setSmInvertRx(bool v) { setSmInvert(resinforge::core::kAxisRx, v); }
+    void setSmInvertRy(bool v) { setSmInvert(resinforge::core::kAxisRy, v); }
+    void setSmInvertRz(bool v) { setSmInvert(resinforge::core::kAxisRz, v); }
+    void setSmSensitivity(double v);
+    void setSmTranslationSpeed(double v);
+    void setSmRotationSpeed(double v);
+    void setSmDeadZone(double v);
+    void setMouseOrbitMiddle(bool v);
+    void setMouseInvertWheel(bool v);
+    void setMouseZoomToCursor(bool v);
+    void setMouseOrbitSpeed(double v);
+
+    // section: "spacemouse" or "mouse".
+    Q_INVOKABLE void restoreDefaults(const QString& section);
+    Q_INVOKABLE void sync();
+
+signals:
+    void spaceMouseChanged();
+    void mouseChanged();
+
+private:
+    void setSmInvert(std::size_t axis, bool v);
+    void updateSpaceMouse(resinforge::core::SpaceMouseSettings next);
+    void updateMouse(resinforge::core::MouseSettings next);
+
+    std::unique_ptr<resinforge::settings::SettingsStore> m_store;
+    resinforge::core::SpaceMouseSettings m_sm;
+    resinforge::core::MouseSettings m_mouse;
+};

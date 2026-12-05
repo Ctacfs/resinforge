@@ -1,4 +1,7 @@
+#include "preferences.h"
 #include "viewportitem.h"
+
+#include "resinforge/settings/settingsstore.hpp"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -67,6 +70,16 @@ int main(int argc, char* argv[])
                                       QStringLiteral("Development: once the model is shown, send wheel events over "
                                                      "the model and over empty space, log the picks and quit."));
     parser.addOption(zoomTestOption);
+    QCommandLineOption prefsTestOption(QStringLiteral("self-test-preferences"),
+                                       QStringLiteral("Development: open the Preferences window, change a setting, "
+                                                      "save a screenshot of the window to <png> and quit."),
+                                       QStringLiteral("png"));
+    parser.addOption(prefsTestOption);
+    QCommandLineOption configOption(QStringLiteral("config"),
+                                    QStringLiteral("Read and write settings from <file> instead of the default "
+                                                   "location."),
+                                    QStringLiteral("file"));
+    parser.addOption(configOption);
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Model to open (STL)."), QStringLiteral("[file]"));
     parser.process(app);
 
@@ -75,13 +88,21 @@ int main(int argc, char* argv[])
     qInfo("ResinForge %s, Qt %s, platform: %s", RESINFORGE_VERSION, qVersion(),
           qPrintable(QGuiApplication::platformName()));
 
+    auto store = parser.isSet(configOption)
+                     ? std::make_unique<resinforge::settings::SettingsStore>(parser.value(configOption))
+                     : std::make_unique<resinforge::settings::SettingsStore>();
+    qInfo("settings: %s", qPrintable(store->fileName()));
+    Preferences preferences(std::move(store));
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &preferences, &Preferences::sync);
+
     QQmlApplicationEngine engine;
     QUrl initialFile;
     if (!parser.positionalArguments().isEmpty()) {
         initialFile = QUrl::fromUserInput(parser.positionalArguments().constFirst(), QDir::currentPath(),
                                           QUrl::AssumeLocalFile);
     }
-    engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile}});
+    engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile},
+                                 {QStringLiteral("openPreferencesOnStart"), parser.isSet(prefsTestOption)}});
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule("ResinForge", "Main");
@@ -168,6 +189,26 @@ int main(int argc, char* argv[])
             });
             poll->start(250);
         }
+    }
+    if (parser.isSet(prefsTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        const QString out = parser.value(prefsTestOption);
+        QTimer::singleShot(1500, &app, [window, out, &preferences] {
+            auto* prefsWindow = window->findChild<QQuickWindow*>(QStringLiteral("preferencesWindow"));
+            if (!prefsWindow || !prefsWindow->isVisible()) {
+                qWarning("self-test-preferences: FAIL (window not open)");
+                QCoreApplication::exit(EXIT_FAILURE);
+                return;
+            }
+            // Change a setting through the same property interface the QML controls use.
+            preferences.setProperty("mouseInvertWheel", true);
+            QTimer::singleShot(300, prefsWindow, [prefsWindow, out, &preferences] {
+                const bool saved = prefsWindow->grabWindow().save(out);
+                preferences.sync();
+                qInfo("self-test-preferences: %s, screenshot %s", saved ? "PASS" : "FAIL", qPrintable(out));
+                QCoreApplication::exit(saved ? EXIT_SUCCESS : EXIT_FAILURE);
+            });
+        });
     }
     return QGuiApplication::exec();
 }

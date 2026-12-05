@@ -1,0 +1,3 @@
+add_executable(resinforge_settings_tests settingsstore_test.cpp)
+target_link_libraries(resinforge_settings_tests PRIVATE resinforge::settings_store resinforge::settings GTest::gtest_main)
+gtest_discover_tests(resinforge_settings_tests DISCOVERY_MODE PRE_TEST)

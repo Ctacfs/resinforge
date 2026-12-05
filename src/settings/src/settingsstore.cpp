@@ -1,0 +1,140 @@
+#include "resinforge/settings/settingsstore.hpp"
+
+#include <QSettings>
+
+#include <array>
+
+namespace resinforge::settings {
+namespace {
+
+constexpr std::array<const char*, core::kAxisCount> kAxisKeys = {"tx", "ty", "tz", "rx", "ry", "rz"};
+
+float readFloat(const QSettings& s, const QString& key, float fallback)
+{
+    if (!s.contains(key)) {
+        return fallback;
+    }
+    bool ok = false;
+    const double v = s.value(key).toString().toDouble(&ok);
+    return ok ? static_cast<float>(v) : fallback;
+}
+
+bool readBool(const QSettings& s, const QString& key, bool fallback)
+{
+    if (!s.contains(key)) {
+        return fallback;
+    }
+    const QString v = s.value(key).toString().trimmed().toLower();
+    if (v == QLatin1String("true") || v == QLatin1String("1")) {
+        return true;
+    }
+    if (v == QLatin1String("false") || v == QLatin1String("0")) {
+        return false;
+    }
+    return fallback;
+}
+
+QString readString(const QSettings& s, const QString& key)
+{
+    return s.value(key).toString().trimmed().toLower();
+}
+
+} // namespace
+
+SettingsStore::SettingsStore()
+    : m_settings(std::make_unique<QSettings>(QSettings::NativeFormat, QSettings::UserScope,
+                                             QStringLiteral("ResinForge"), QStringLiteral("ResinForge")))
+{
+}
+
+SettingsStore::SettingsStore(const QString& iniFile)
+    : m_settings(std::make_unique<QSettings>(iniFile, QSettings::IniFormat))
+{
+}
+
+SettingsStore::~SettingsStore()
+{
+    m_settings->sync();
+}
+
+core::SpaceMouseSettings SettingsStore::loadSpaceMouse() const
+{
+    const QSettings& s = *m_settings;
+    core::SpaceMouseSettings r;
+    const QString mode = readString(s, QStringLiteral("spacemouse/mode"));
+    if (mode == QLatin1String("camera")) {
+        r.mode = core::SpaceMouseMode::Camera;
+    } // "object" or anything unknown -> default (object)
+    r.roll = readBool(s, QStringLiteral("spacemouse/roll"), r.roll);
+    for (std::size_t i = 0; i < core::kAxisCount; ++i) {
+        r.invert[i] = readBool(s, QStringLiteral("spacemouse/invert/") + QLatin1String(kAxisKeys[i]), false);
+    }
+    r.sensitivity = readFloat(s, QStringLiteral("spacemouse/sensitivity"), r.sensitivity);
+    r.translationSpeed = readFloat(s, QStringLiteral("spacemouse/translationSpeed"), r.translationSpeed);
+    r.rotationSpeed = readFloat(s, QStringLiteral("spacemouse/rotationSpeed"), r.rotationSpeed);
+    r.deadZone = readFloat(s, QStringLiteral("spacemouse/deadZone"), r.deadZone);
+    r.clamp();
+    return r;
+}
+
+core::MouseSettings SettingsStore::loadMouse() const
+{
+    const QSettings& s = *m_settings;
+    core::MouseSettings r;
+    if (readString(s, QStringLiteral("mouse/orbitButton")) == QLatin1String("middle")) {
+        r.orbitButton = core::OrbitButton::Middle;
+    }
+    r.invertWheel = readBool(s, QStringLiteral("mouse/invertWheel"), r.invertWheel);
+    r.zoomToCursor = readBool(s, QStringLiteral("mouse/zoomToCursor"), r.zoomToCursor);
+    r.orbitSpeed = readFloat(s, QStringLiteral("mouse/orbitSpeed"), r.orbitSpeed);
+    r.clamp();
+    return r;
+}
+
+void SettingsStore::save(const core::SpaceMouseSettings& in)
+{
+    core::SpaceMouseSettings v = in;
+    v.clamp();
+    QSettings& s = *m_settings;
+    s.setValue(QStringLiteral("spacemouse/mode"),
+               v.mode == core::SpaceMouseMode::Camera ? QStringLiteral("camera") : QStringLiteral("object"));
+    s.setValue(QStringLiteral("spacemouse/roll"), v.roll);
+    for (std::size_t i = 0; i < core::kAxisCount; ++i) {
+        s.setValue(QStringLiteral("spacemouse/invert/") + QLatin1String(kAxisKeys[i]), v.invert[i]);
+    }
+    s.setValue(QStringLiteral("spacemouse/sensitivity"), static_cast<double>(v.sensitivity));
+    s.setValue(QStringLiteral("spacemouse/translationSpeed"), static_cast<double>(v.translationSpeed));
+    s.setValue(QStringLiteral("spacemouse/rotationSpeed"), static_cast<double>(v.rotationSpeed));
+    s.setValue(QStringLiteral("spacemouse/deadZone"), static_cast<double>(v.deadZone));
+    writeSchemaVersion();
+}
+
+void SettingsStore::save(const core::MouseSettings& in)
+{
+    core::MouseSettings v = in;
+    v.clamp();
+    QSettings& s = *m_settings;
+    s.setValue(QStringLiteral("mouse/orbitButton"),
+               v.orbitButton == core::OrbitButton::Middle ? QStringLiteral("middle") : QStringLiteral("left"));
+    s.setValue(QStringLiteral("mouse/invertWheel"), v.invertWheel);
+    s.setValue(QStringLiteral("mouse/zoomToCursor"), v.zoomToCursor);
+    s.setValue(QStringLiteral("mouse/orbitSpeed"), static_cast<double>(v.orbitSpeed));
+    writeSchemaVersion();
+}
+
+void SettingsStore::writeSchemaVersion()
+{
+    m_settings->setValue(QStringLiteral("meta/schemaVersion"), kSchemaVersion);
+}
+
+void SettingsStore::sync()
+{
+    m_settings->sync();
+}
+
+QString SettingsStore::fileName() const
+{
+    return m_settings->fileName();
+}
+
+} // namespace resinforge::settings

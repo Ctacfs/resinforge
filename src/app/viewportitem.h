@@ -2,14 +2,17 @@
 
 #include "resinforge/core/camera.hpp"
 #include "resinforge/core/mesh.hpp"
+#include "resinforge/core/navigation.hpp"
 #include "resinforge/core/result.hpp"
 #include "resinforge/input/spacemouse.hpp"
 
 #include <QElapsedTimer>
 #include <QQuickRhiItem>
 #include <QUrl>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <array>
 #include <deque>
 #include <vector>
 #include <memory>
@@ -35,6 +38,8 @@ class ViewportItem : public QQuickRhiItem
     Q_PROPERTY(QString graphicsApi READ graphicsApi NOTIFY statsChanged)
     Q_PROPERTY(bool spaceMouseConnected READ spaceMouseConnected NOTIFY spaceMouseConnectedChanged)
     Q_PROPERTY(QString printerName READ printerName CONSTANT)
+    // Raw SpaceMouse deflection [tx, ty, tz, rx, ry, rz] in [-1, 1], for the preferences indicator.
+    Q_PROPERTY(QVariantList spaceMouseAxes READ spaceMouseAxes NOTIFY spaceMouseAxesChanged)
 
 public:
     explicit ViewportItem(QQuickItem* parent = nullptr);
@@ -51,6 +56,7 @@ public:
     QString graphicsApi() const { return m_graphicsApi; }
     bool spaceMouseConnected() const;
     QString printerName() const;
+    QVariantList spaceMouseAxes() const;
 
     Q_INVOKABLE void loadFile(const QUrl& url);
     Q_INVOKABLE void fitView();
@@ -64,6 +70,7 @@ signals:
     void lastLoadMsChanged();
     void statsChanged();
     void spaceMouseConnectedChanged();
+    void spaceMouseAxesChanged();
     void loadFailed(const QString& message);
     void benchmarkFinished(const QString& report);
     // Emitted after a zoom-to-cursor pick was applied; source is "model", "plate" or "target".
@@ -121,6 +128,11 @@ private:
     resinforge::input::SpaceMouseState m_smState;
     bool m_smActive = false;
     QElapsedTimer m_smClock;
+    std::array<float, 6> m_smRaw{};
+
+    // Navigation settings (copied from Preferences on change).
+    resinforge::core::SpaceMouseSettings m_spaceMouseSettings;
+    resinforge::core::MouseSettings m_mouseSettings;
 
     // Frame statistics.
     QElapsedTimer m_frameClock;

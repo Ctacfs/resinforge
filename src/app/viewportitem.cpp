@@ -1,8 +1,10 @@
 #include "viewportitem.h"
 
+#include "preferences.h"
 #include "printerprofile.h"
 #include "viewportrenderer.h"
 
+#include "resinforge/core/navigation.hpp"
 #include "resinforge/core/stl.hpp"
 
 #include <QFileInfo>
@@ -20,24 +22,14 @@ using namespace resinforge;
 Q_LOGGING_CATEGORY(lcViewport, "resinforge.viewport")
 
 namespace {
-constexpr float kOrbitRadiansPerPixel = 0.0075f;
-constexpr double kZoomPerWheelStep = 0.85;
-
-// SpaceMouse tuning (normalized axis units).
-constexpr float kSmDeadZone = 0.04f;
-constexpr float kSmCurve = 1.6f;            // > 1 gives finer control near the center
-constexpr float kSmRotateRadPerSec = 2.4f;  // at full deflection
-constexpr float kSmPanDistancePerSec = 1.2f; // fraction of camera distance per second
-constexpr float kSmZoomPerSec = 2.0f;       // exponential zoom rate
-
-float shapeAxis(float v)
+core::MouseButton toCoreButton(Qt::MouseButton b)
 {
-    const float a = std::abs(v);
-    if (a <= kSmDeadZone) {
-        return 0.0f;
+    switch (b) {
+    case Qt::LeftButton: return core::MouseButton::Left;
+    case Qt::MiddleButton: return core::MouseButton::Middle;
+    case Qt::RightButton: return core::MouseButton::Right;
+    default: return core::MouseButton::Other;
     }
-    const float t = std::min((a - kSmDeadZone) / (1.0f - kSmDeadZone), 1.0f);
-    return std::copysign(std::pow(t, kSmCurve), v);
 }
 
 QString graphicsApiName(QSGRendererInterface::GraphicsApi api)
@@ -76,6 +68,15 @@ ViewportItem::~ViewportItem() = default;
 QQuickRhiItemRenderer* ViewportItem::createRenderer()
 {
     return new ViewportRenderer();
+}
+
+QVariantList ViewportItem::spaceMouseAxes() const
+{
+    QVariantList l;
+    for (float v : m_smRaw) {
+        l.append(static_cast<double>(v));
+    }
+    return l;
 }
 
 bool ViewportItem::spaceMouseConnected() const
@@ -223,9 +224,12 @@ void ViewportItem::mouseMoveEvent(QMouseEvent* event)
     const auto dx = static_cast<float>(delta.x());
     const auto dy = static_cast<float>(delta.y());
 
-    if (m_dragButton == Qt::LeftButton && !(event->modifiers() & Qt::ShiftModifier)) {
-        m_camera.orbit(-dx * kOrbitRadiansPerPixel, -dy * kOrbitRadiansPerPixel);
-    } else if (m_dragButton != Qt::NoButton) {
+    const core::MouseAction action =
+        core::mouseActionFor(toCoreButton(m_dragButton), event->modifiers() & Qt::ShiftModifier, m_mouseSettings);
+    if (action == core::MouseAction::Orbit) {
+        const float k = core::mouseOrbitRadiansPerPixel(m_mouseSettings);
+        m_camera.orbit(-dx * k, -dy * k);
+    } else if (action == core::MouseAction::Pan) {
         const float wpp = m_camera.worldPerPixelAtTarget(static_cast<float>(height()));
         m_camera.pan(-dx * wpp, dy * wpp);
     }
@@ -243,12 +247,21 @@ void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
 
 void ViewportItem::wheelEvent(QWheelEvent* event)
 {
-    const double steps = event->angleDelta().y() / 120.0;
+    const double steps = core::wheelSteps(event->angleDelta().y(), m_mouseSettings);
     if (steps == 0.0) {
         event->ignore();
         return;
     }
     m_pendingZoomSteps += steps;
+    if (!m_mouseSettings.zoomToCursor) {
+        // Zoom towards the center of the view: no pick needed.
+        m_camera.zoomTowards(m_camera.target(),
+                             static_cast<float>(std::pow(core::nav::kZoomPerWheelStep, m_pendingZoomSteps)));
+        m_pendingZoomSteps = 0.0;
+        update();
+        event->accept();
+        return;
+    }
     if (!m_pickInFlight) {
         m_pickInFlight = true;
         ++m_pickId;
@@ -278,7 +291,7 @@ void ViewportItem::applyPick(quint64 pickId, float distance)
     }
     qCDebug(lcViewport, "zoom-to-cursor: ndc (%.3f, %.3f) -> %s point (%.2f, %.2f, %.2f), distance %.2f mm",
             m_pickNdc.x(), m_pickNdc.y(), source, point.x, point.y, point.z, double(distance));
-    m_camera.zoomTowards(point, static_cast<float>(std::pow(kZoomPerWheelStep, m_pendingZoomSteps)));
+    m_camera.zoomTowards(point, static_cast<float>(std::pow(core::nav::kZoomPerWheelStep, m_pendingZoomSteps)));
     m_pendingZoomSteps = 0.0;
     m_pickInFlight = false;
     update();
@@ -290,6 +303,8 @@ void ViewportItem::applyPick(quint64 pickId, float distance)
 
 void ViewportItem::onSpaceMouseMotion(const input::SpaceMouseState& state)
 {
+    m_smRaw = {state.tx, state.ty, state.tz, state.rx, state.ry, state.rz};
+    emit spaceMouseAxesChanged();
     if (!window() || !window()->isActive()) {
         stopSpaceMouse();
         return;
@@ -363,21 +378,18 @@ void ViewportItem::advanceSpaceMouse()
         return;
     }
     const float dt = std::clamp(static_cast<float>(m_smClock.restart()) / 1000.0f, 0.0f, 0.05f);
-    const float tx = shapeAxis(m_smState.tx), ty = shapeAxis(m_smState.ty), tz = shapeAxis(m_smState.tz);
-    const float rx = shapeAxis(m_smState.rx), ry = shapeAxis(m_smState.ry), rz = shapeAxis(m_smState.rz);
-    if (tx == 0 && ty == 0 && tz == 0 && rx == 0 && ry == 0) {
-        m_smActive = false; // cap released: stop requesting frames
+    const core::Axes6 axes{{m_smState.tx, m_smState.ty, m_smState.tz, m_smState.rx, m_smState.ry, m_smState.rz}};
+    const core::CameraDelta delta = core::mapSpaceMouse(axes, m_spaceMouseSettings, dt, m_camera.distance());
+    if (delta.isZero()) {
+        m_smActive = false; // cap released (or inside the dead zone): stop requesting frames
         return;
     }
-
-    // "Object mode": the model follows the cap, so the camera moves the opposite way.
-    const float rot = kSmRotateRadPerSec * dt;
-    m_camera.orbit(-ry * rot, -rx * rot);
-    // Roll (rz) is ignored: like Blender's default "Lock Horizon", the view never banks.
-    (void)rz;
-    const float pan = kSmPanDistancePerSec * m_camera.distance() * dt;
-    m_camera.pan(-tx * pan, -ty * pan);
-    m_camera.dolly(std::exp(tz * kSmZoomPerSec * dt));
+    m_camera.orbit(delta.yaw, delta.pitch);
+    if (delta.roll != 0.0f) {
+        m_camera.rotateLocal(0.0f, 0.0f, delta.roll);
+    }
+    m_camera.pan(delta.panX, delta.panY);
+    m_camera.dolly(delta.zoomFactor);
     update();
 }
 
