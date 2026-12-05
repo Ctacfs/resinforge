@@ -1,0 +1,102 @@
+#pragma once
+
+// Double-precision vectors and 3x3 matrices for placement math (no Qt dependency).
+
+#include <array>
+#include <cmath>
+
+namespace resinforge::core {
+
+constexpr double kPiD = 3.14159265358979323846;
+constexpr double degToRadD(double deg) { return deg * kPiD / 180.0; }
+constexpr double radToDegD(double rad) { return rad * 180.0 / kPiD; }
+
+struct Vec2d
+{
+    double x = 0.0;
+    double y = 0.0;
+    constexpr bool operator==(const Vec2d&) const = default;
+};
+
+struct Vec3d
+{
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+
+    constexpr Vec3d operator+(Vec3d o) const { return {x + o.x, y + o.y, z + o.z}; }
+    constexpr Vec3d operator-(Vec3d o) const { return {x - o.x, y - o.y, z - o.z}; }
+    constexpr Vec3d operator*(double s) const { return {x * s, y * s, z * s}; }
+    constexpr double operator[](int i) const { return i == 0 ? x : (i == 1 ? y : z); }
+    constexpr double& operator[](int i) { return i == 0 ? x : (i == 1 ? y : z); }
+    constexpr bool operator==(const Vec3d&) const = default;
+};
+
+// Row-major 3x3 matrix; vectors are columns (v' = M * v).
+struct Mat3d
+{
+    std::array<std::array<double, 3>, 3> m{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+
+    static constexpr Mat3d identity() { return {}; }
+    static constexpr Mat3d scale(Vec3d s)
+    {
+        Mat3d r;
+        r.m = {{{s.x, 0, 0}, {0, s.y, 0}, {0, 0, s.z}}};
+        return r;
+    }
+    static constexpr Mat3d uniform(double s) { return scale({s, s, s}); }
+    // Right-handed rotation about a principal axis (0 = X, 1 = Y, 2 = Z).
+    static Mat3d rotation(int axis, double radians)
+    {
+        const double c = std::cos(radians);
+        const double s = std::sin(radians);
+        Mat3d r;
+        switch (axis) {
+        case 0: r.m = {{{1, 0, 0}, {0, c, -s}, {0, s, c}}}; break;
+        case 1: r.m = {{{c, 0, s}, {0, 1, 0}, {-s, 0, c}}}; break;
+        default: r.m = {{{c, -s, 0}, {s, c, 0}, {0, 0, 1}}}; break;
+        }
+        return r;
+    }
+
+    constexpr Mat3d operator*(const Mat3d& o) const
+    {
+        Mat3d r;
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                r.m[i][j] = m[i][0] * o.m[0][j] + m[i][1] * o.m[1][j] + m[i][2] * o.m[2][j];
+            }
+        }
+        return r;
+    }
+    constexpr Vec3d operator*(Vec3d v) const
+    {
+        return {m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z, m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z,
+                m[2][0] * v.x + m[2][1] * v.y + m[2][2] * v.z};
+    }
+    constexpr Mat3d transposed() const
+    {
+        Mat3d r;
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                r.m[i][j] = m[j][i];
+            }
+        }
+        return r;
+    }
+    constexpr bool operator==(const Mat3d&) const = default;
+};
+
+inline bool approxEqual(const Mat3d& a, const Mat3d& b, double eps = 1e-9)
+{
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            if (std::abs(a.m[i][j] - b.m[i][j]) > eps) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace resinforge::core

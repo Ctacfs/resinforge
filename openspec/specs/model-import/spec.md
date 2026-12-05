@@ -5,7 +5,7 @@ Lets users bring 3D models into ResinForge so they can be inspected, prepared an
 
 ## Requirements
 ### Requirement: STL import
-The system SHALL load triangle meshes from STL files in both binary and ASCII encodings, preserving model units as millimeters.
+The system SHALL load triangle meshes from STL files in both binary and ASCII encodings. STL files carry no unit; file coordinates SHALL be interpreted in the default model unit from Preferences (millimeters unless changed), and the user can change the unit of a loaded model in the Transform panel.
 
 #### Scenario: Binary STL
 - **WHEN** the user opens a valid binary STL file
@@ -18,6 +18,10 @@ The system SHALL load triangle meshes from STL files in both binary and ASCII en
 #### Scenario: Binary file starting with "solid"
 - **WHEN** the user opens a binary STL whose header begins with the text "solid"
 - **THEN** the file is still recognized and loaded as binary
+
+#### Scenario: Default unit
+- **WHEN** the default model unit in Preferences is "inch" and the user opens an STL whose bounding box is 1 × 1 × 1 in file coordinates
+- **THEN** the model is shown as 25.4 × 25.4 × 25.4 mm
 
 ### Requirement: Ways to open a model
 The system SHALL let the user open a model through an "Open" action (menu/toolbar and the standard keyboard shortcut) and by dragging a file onto the window.

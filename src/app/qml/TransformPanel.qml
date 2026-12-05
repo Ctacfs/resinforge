@@ -1,0 +1,207 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import ResinForge
+
+// Transform mode side panel: Move, Rotate, Scale, then Apply / Reset and the build volume warning.
+Pane {
+    id: root
+
+    objectName: "transformPanel"
+    padding: 8
+    enabled: Transform.hasModel
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 6
+
+        ScrollView {
+            id: scroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+
+            ColumnLayout {
+                width: scroll.availableWidth
+                spacing: 10
+
+                PanelSection {
+                    title: qsTr("Move")
+                    Layout.fillWidth: true
+
+                    Repeater {
+                        model: 3
+                        RowLayout {
+                            required property int index
+                            Layout.fillWidth: true
+                            AxisLabel { axis: index }
+                            NumberField {
+                                objectName: "pos" + index
+                                Layout.fillWidth: true
+                                value: [Transform.posX, Transform.posY, Transform.posZ][index]
+                                enabled: index < 2 || !Transform.keepOnPlate
+                                onCommitted: v => Transform.setPosition(index, v)
+                            }
+                            Label { text: qsTr("mm"); opacity: 0.7; Layout.preferredWidth: 28 }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Button {
+                            text: qsTr("Center")
+                            Layout.fillWidth: true
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Put the model in the middle of the plate (X = Y = 0)")
+                            onClicked: Transform.center()
+                        }
+                        Button {
+                            text: qsTr("Drop to plate")
+                            Layout.fillWidth: true
+                            enabled: !Transform.keepOnPlate && Transform.posZ > 0
+                            onClicked: Transform.dropToPlate()
+                        }
+                    }
+                    CheckBox {
+                        text: qsTr("Keep on plate")
+                        checked: Transform.keepOnPlate
+                        onClicked: Transform.setKeepOnPlate(checked)
+                    }
+                }
+
+                PanelSection {
+                    title: qsTr("Rotate")
+                    Layout.fillWidth: true
+
+                    Repeater {
+                        model: 3
+                        RowLayout {
+                            required property int index
+                            Layout.fillWidth: true
+                            AxisLabel { axis: index }
+                            NumberField {
+                                objectName: "rot" + index
+                                Layout.fillWidth: true
+                                value: [Transform.rotX, Transform.rotY, Transform.rotZ][index]
+                                onCommitted: v => Transform.setRotation(index, v)
+                            }
+                            Label { text: "°"; opacity: 0.7 }
+                            Button {
+                                text: "−" + Transform.rotationStep
+                                implicitWidth: 46
+                                onClicked: Transform.rotateStep(index, -1)
+                            }
+                            Button {
+                                text: "+" + Transform.rotationStep
+                                implicitWidth: 46
+                                onClicked: Transform.rotateStep(index, 1)
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { text: qsTr("Step") }
+                        NumberField {
+                            implicitWidth: 56
+                            decimals: 1
+                            value: Transform.rotationStep
+                            onCommitted: v => Transform.rotationStep = v
+                        }
+                        Label { text: "°"; opacity: 0.7 }
+                        Item { Layout.fillWidth: true }
+                        Repeater {
+                            model: [90, 45, 15]
+                            SegmentButton {
+                                required property int modelData
+                                text: modelData + "°"
+                                selected: Transform.rotationStep === modelData
+                                onClicked: Transform.rotationStep = modelData
+                            }
+                        }
+                    }
+                }
+
+                PanelSection {
+                    title: qsTr("Scale")
+                    Layout.fillWidth: true
+
+                    Repeater {
+                        model: 3
+                        RowLayout {
+                            required property int index
+                            Layout.fillWidth: true
+                            AxisLabel { axis: index }
+                            NumberField {
+                                objectName: "scale" + index
+                                Layout.fillWidth: true
+                                decimals: 1
+                                value: [Transform.scaleX, Transform.scaleY, Transform.scaleZ][index]
+                                onCommitted: v => Transform.setScalePercent(index, v)
+                            }
+                            Label { text: "%"; opacity: 0.7 }
+                            NumberField {
+                                objectName: "size" + index
+                                Layout.fillWidth: true
+                                value: [Transform.sizeX, Transform.sizeY, Transform.sizeZ][index]
+                                onCommitted: v => Transform.setSize(index, v)
+                            }
+                            Label { text: qsTr("mm"); opacity: 0.7; Layout.preferredWidth: 28 }
+                        }
+                    }
+                    CheckBox {
+                        text: qsTr("Proportional")
+                        checked: Transform.proportional
+                        onClicked: Transform.proportional = checked
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { text: qsTr("Model units") }
+                        Item { Layout.fillWidth: true }
+                        Repeater {
+                            model: [qsTr("mm"), qsTr("cm"), qsTr("inch")]
+                            SegmentButton {
+                                required property int index
+                                required property string modelData
+                                text: modelData
+                                implicitWidth: 48
+                                selected: Transform.unit === index
+                                onClicked: Transform.setUnit(index)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Label {
+            objectName: "volumeWarning"
+            Layout.fillWidth: true
+            visible: Transform.outOfVolume
+            text: "⚠ " + Transform.volumeWarning
+            wrapMode: Text.Wrap
+            color: "#ff8a80"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Button {
+                text: qsTr("Apply")
+                Layout.fillWidth: true
+                enabled: Transform.canApply
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Make the current rotation and scale the new starting point (0°, 100%)")
+                onClicked: Transform.apply()
+            }
+            Button {
+                text: qsTr("Reset")
+                Layout.fillWidth: true
+                enabled: Transform.canApply
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Return rotation and scale to the starting point")
+                onClicked: Transform.reset()
+            }
+        }
+    }
+}

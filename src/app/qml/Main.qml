@@ -9,6 +9,8 @@ ApplicationWindow {
 
     property url initialFile
     property bool openPreferencesOnStart: false
+    // Active workspace mode: "transform", "supports" or "slice".
+    property string mode: "transform"
 
     width: 1400
     height: 900
@@ -57,6 +59,20 @@ ApplicationWindow {
         }
     }
     Action {
+        id: undoAction
+        text: qsTr("&Undo")
+        shortcut: StandardKey.Undo
+        enabled: Transform.canUndo
+        onTriggered: Transform.undo()
+    }
+    Action {
+        id: redoAction
+        text: qsTr("&Redo")
+        shortcut: StandardKey.Redo
+        enabled: Transform.canRedo
+        onTriggered: Transform.redo()
+    }
+    Action {
         id: quitAction
         text: qsTr("&Quit")
         shortcut: StandardKey.Quit
@@ -72,6 +88,9 @@ ApplicationWindow {
         }
         Menu {
             title: qsTr("&Edit")
+            MenuItem { action: undoAction }
+            MenuItem { action: redoAction }
+            MenuSeparator {}
             MenuItem { action: preferencesAction }
         }
         Menu {
@@ -90,6 +109,36 @@ ApplicationWindow {
             anchors.rightMargin: 10
             spacing: 2
             ToolButton { action: openAction; text: qsTr("Open…") }
+            ToolSeparator {}
+            ButtonGroup { id: modeGroup }
+            Repeater {
+                model: [
+                    { key: "transform", label: qsTr("Transform"), available: true },
+                    { key: "supports", label: qsTr("Supports"), available: false },
+                    { key: "slice", label: qsTr("Slice"), available: false }
+                ]
+                // Wrapper so the tooltip also works on disabled buttons.
+                Item {
+                    required property var modelData
+                    implicitWidth: modeButton.implicitWidth
+                    implicitHeight: modeButton.implicitHeight
+                    ToolButton {
+                        id: modeButton
+                        objectName: "mode_" + parent.modelData.key
+                        anchors.fill: parent
+                        text: parent.modelData.label
+                        checkable: true
+                        enabled: parent.modelData.available
+                        checked: window.mode === parent.modelData.key
+                        ButtonGroup.group: modeGroup
+                        font.bold: checked
+                        onClicked: window.mode = parent.modelData.key
+                    }
+                    HoverHandler { id: modeHover }
+                    ToolTip.visible: modeHover.hovered && !parent.modelData.available
+                    ToolTip.text: qsTr("Not available yet")
+                }
+            }
             ToolSeparator {}
             ToolButton { action: fitAction; text: qsTr("Fit") }
             ToolButton { action: resetAction; text: qsTr("Reset view") }
@@ -114,42 +163,97 @@ ApplicationWindow {
         onAccepted: viewport.loadFile(selectedFile)
     }
 
-    Viewport {
-        id: viewport
-        objectName: "viewport"
+    RowLayout {
         anchors.fill: parent
-        focus: true
-        onLoadFailed: message => errorBanner.show(message)
-    }
+        spacing: 0
 
-    DropArea {
-        anchors.fill: parent
-        onEntered: drag => drag.accepted = drag.hasUrls
-        onDropped: drop => {
-            if (drop.hasUrls)
-                viewport.loadFile(drop.urls[0])
+        Item {
+            id: viewArea
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            Viewport {
+                id: viewport
+                objectName: "viewport"
+                anchors.fill: parent
+                focus: true
+                onLoadFailed: message => errorBanner.show(message)
+            }
+
+            DropArea {
+                anchors.fill: parent
+                onEntered: drag => drag.accepted = drag.hasUrls
+                onDropped: drop => {
+                    if (drop.hasUrls)
+                        viewport.loadFile(drop.urls[0])
+                }
+            }
+
+            Label {
+                anchors.centerIn: parent
+                visible: !viewport.hasModel && !viewport.loading
+                text: qsTr("Open a model (Ctrl+O) or drop an STL file here")
+                font.pixelSize: 18
+                opacity: 0.55
+            }
+
+            BusyIndicator {
+                anchors.centerIn: parent
+                running: viewport.loading
+                visible: running
+            }
+
+            Column {
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.topMargin: 12
+                width: parent.width
+                spacing: 8
+
+                ErrorBanner {
+                    id: errorBanner
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+
+                InfoBanner {
+                    objectName: "inchHint"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: Transform.inchHintVisible
+                    text: qsTr("The model is only %1 × %2 × %3 mm — it looks like it was exported in inches.")
+                              .arg(Transform.sizeX.toFixed(1)).arg(Transform.sizeY.toFixed(1)).arg(Transform.sizeZ.toFixed(1))
+                    actionText: qsTr("Scale ×25.4")
+                    onActionTriggered: Transform.acceptInchHint()
+                    onDismissed: Transform.dismissInchHint()
+                }
+            }
+
+            PerfOverlay {
+                viewport: viewport
+                visible: overlayAction.checked
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.margins: 12
+            }
         }
-    }
 
-    Label {
-        anchors.centerIn: parent
-        visible: !viewport.hasModel && !viewport.loading
-        text: qsTr("Open a model (Ctrl+O) or drop an STL file here")
-        font.pixelSize: 18
-        opacity: 0.55
-    }
+        Rectangle {
+            Layout.fillHeight: true
+            implicitWidth: 1
+            color: palette.mid
+        }
 
-    BusyIndicator {
-        anchors.centerIn: parent
-        running: viewport.loading
-        visible: running
-    }
+        StackLayout {
+            Layout.fillWidth: false
+            Layout.preferredWidth: 340
+            Layout.minimumWidth: 340
+            Layout.maximumWidth: 340
+            Layout.fillHeight: true
+            currentIndex: ["transform", "supports", "slice"].indexOf(window.mode)
 
-    ErrorBanner {
-        id: errorBanner
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: 12
+            TransformPanel {}
+            Item {}
+            Item {}
+        }
     }
 
     // Created on first use; kept afterwards so reopening raises the same window.
@@ -160,13 +264,5 @@ ApplicationWindow {
             viewport: viewport
             transientParent: window
         }
-    }
-
-    PerfOverlay {
-        viewport: viewport
-        visible: overlayAction.checked
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        anchors.margins: 12
     }
 }

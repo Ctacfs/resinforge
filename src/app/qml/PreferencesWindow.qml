@@ -51,7 +51,7 @@ ApplicationWindow {
             id: sections
             Layout.preferredWidth: 170
             Layout.fillHeight: true
-            model: [qsTr("SpaceMouse"), qsTr("Mouse")]
+            model: [qsTr("SpaceMouse"), qsTr("Mouse"), qsTr("Import")]
             currentIndex: 0
             topMargin: 8
             delegate: ItemDelegate {
@@ -78,6 +78,7 @@ ApplicationWindow {
 
             SpaceMousePage { viewport: root.viewport }
             MousePage {}
+            ImportPage {}
         }
     }
 }

@@ -122,6 +122,30 @@ void SettingsStore::save(const core::MouseSettings& in)
     writeSchemaVersion();
 }
 
+core::ImportSettings SettingsStore::loadImport() const
+{
+    core::ImportSettings r;
+    const QString unit = readString(*m_settings, QStringLiteral("import/defaultUnit"));
+    if (unit == QLatin1String("cm")) {
+        r.defaultUnit = core::ModelUnit::Centimeter;
+    } else if (unit == QLatin1String("inch")) {
+        r.defaultUnit = core::ModelUnit::Inch;
+    } // "mm" or anything unknown -> millimeters
+    return r;
+}
+
+void SettingsStore::save(const core::ImportSettings& v)
+{
+    QString unit = QStringLiteral("mm");
+    if (v.defaultUnit == core::ModelUnit::Centimeter) {
+        unit = QStringLiteral("cm");
+    } else if (v.defaultUnit == core::ModelUnit::Inch) {
+        unit = QStringLiteral("inch");
+    }
+    m_settings->setValue(QStringLiteral("import/defaultUnit"), unit);
+    writeSchemaVersion();
+}
+
 void SettingsStore::writeSchemaVersion()
 {
     m_settings->setValue(QStringLiteral("meta/schemaVersion"), kSchemaVersion);

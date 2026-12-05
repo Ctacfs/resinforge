@@ -5,7 +5,7 @@ Shows the printer build plate and the loaded models in 3D and lets the user navi
 
 ## Requirements
 ### Requirement: Scene display
-The viewport SHALL display the build plate of the selected printer (initially the Anycubic Photon Mono 4K, 134.4 × 84 mm plate) and the loaded model with lighting that makes surface shape readable.
+The viewport SHALL display the build plate of the selected printer (initially the Anycubic Photon Mono 4K, 134.4 × 84 mm plate) and the loaded model with its current transform, with lighting that makes surface shape readable. A model that is not fully inside the build volume SHALL be tinted red. Picking (zoom to the point under the cursor) and "fit to view" SHALL use the transformed model.
 
 #### Scenario: Empty scene
 - **WHEN** the application starts without a model
@@ -13,7 +13,11 @@ The viewport SHALL display the build plate of the selected printer (initially th
 
 #### Scenario: Model loaded
 - **WHEN** a model has been loaded
-- **THEN** it is shown on top of the build plate and the camera frames it
+- **THEN** it is shown centered on the build plate, resting on it, and the camera frames it
+
+#### Scenario: Transformed model
+- **WHEN** the model has been moved, rotated or scaled
+- **THEN** the viewport shows it in its new placement, and zooming with the cursor over the model zooms towards the point under the cursor on the transformed surface
 
 ### Requirement: Mouse navigation
 The viewport SHALL support orbit, pan, wheel zoom and a "fit to view" action. By default the left button orbits, the middle and right buttons pan, and the wheel zooms towards the point under the cursor. The following SHALL be configurable in the Preferences window:

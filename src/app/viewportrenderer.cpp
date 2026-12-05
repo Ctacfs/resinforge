@@ -42,6 +42,7 @@ constexpr float kGrid[3] = {0.27f, 0.29f, 0.33f};
 constexpr float kOutline[3] = {0.55f, 0.60f, 0.68f};
 constexpr float kVolume[3] = {0.24f, 0.26f, 0.30f};
 constexpr float kModelColor[4] = {0.70f, 0.73f, 0.78f, 1.0f};
+constexpr float kOutOfVolumeColor[4] = {0.86f, 0.36f, 0.34f, 1.0f};
 
 // Uniform block layouts (std140): mesh = mvp + modelView + color; flat = mvp.
 constexpr quint32 kMeshUboSize = 64 + 64 + 16;
@@ -280,10 +281,14 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     }
 
     if (item->m_meshGeneration != m_meshGeneration) {
+        ++m_vertexUploads; // a new mesh is uploaded in the next render()
         m_mesh = item->m_mesh;
         m_meshGeneration = item->m_meshGeneration;
         item->m_meshTakenGeneration = m_meshGeneration; // GUI thread is blocked during synchronize
     }
+    m_model = item->m_modelMatrix;
+    m_outOfVolume = item->m_outOfVolume;
+    item->m_vertexUploads = m_vertexUploads;
 
     const core::OrbitCamera& cam = item->m_camera;
     const QSize px = renderTarget()->pixelSize();
@@ -346,9 +351,11 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     const QMatrix4x4 corr = m_rhi->clipSpaceCorrMatrix();
     const QMatrix4x4 vp = corr * m_proj * m_view;
     rub->updateDynamicBuffer(m_flatUbuf.get(), 0, 64, vp.constData());
-    rub->updateDynamicBuffer(m_meshUbuf.get(), 0, 64, vp.constData());
-    rub->updateDynamicBuffer(m_meshUbuf.get(), 64, 64, m_view.constData());
-    rub->updateDynamicBuffer(m_meshUbuf.get(), 128, 16, kModelColor);
+    const QMatrix4x4 mvp = vp * m_model;
+    const QMatrix4x4 modelView = m_view * m_model;
+    rub->updateDynamicBuffer(m_meshUbuf.get(), 0, 64, mvp.constData());
+    rub->updateDynamicBuffer(m_meshUbuf.get(), 64, 64, modelView.constData());
+    rub->updateDynamicBuffer(m_meshUbuf.get(), 128, 16, m_outOfVolume ? kOutOfVolumeColor : kModelColor);
 
     const bool doPick = m_pickSupported && m_meshVbuf && m_pickRequestedId != m_pickRenderedId;
     if (doPick) {
@@ -361,9 +368,9 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         pick(0, 3) = -w * static_cast<float>(m_pickNdc.x());
         pick(1, 1) = h;
         pick(1, 3) = -h * static_cast<float>(m_pickNdc.y());
-        const QMatrix4x4 pickMvp = corr * pick * m_proj * m_view;
+        const QMatrix4x4 pickMvp = corr * pick * m_proj * m_view * m_model;
         rub->updateDynamicBuffer(m_pickUbuf.get(), 0, 64, pickMvp.constData());
-        rub->updateDynamicBuffer(m_pickUbuf.get(), 64, 64, m_view.constData());
+        rub->updateDynamicBuffer(m_pickUbuf.get(), 64, 64, modelView.constData());
 
         cb->beginPass(m_pickRt.get(), Qt::transparent, {1.0f, 0}, rub);
         rub = nullptr;

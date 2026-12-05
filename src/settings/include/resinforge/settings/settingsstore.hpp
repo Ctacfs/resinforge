@@ -1,6 +1,7 @@
 #pragma once
 
 #include "resinforge/core/navigation.hpp"
+#include "resinforge/core/placement.hpp"
 
 #include <QString>
 
@@ -28,8 +29,10 @@ public:
 
     [[nodiscard]] core::SpaceMouseSettings loadSpaceMouse() const;
     [[nodiscard]] core::MouseSettings loadMouse() const;
+    [[nodiscard]] core::ImportSettings loadImport() const;
     void save(const core::SpaceMouseSettings& s);
     void save(const core::MouseSettings& s);
+    void save(const core::ImportSettings& s);
 
     void sync();
     [[nodiscard]] QString fileName() const;

@@ -6,6 +6,7 @@ add_executable(resinforge_core_tests
     stl_perf_test.cpp
     camera_test.cpp
     navigation_test.cpp
+    placement_test.cpp
 )
 target_link_libraries(resinforge_core_tests PRIVATE resinforge::core resinforge::settings GTest::gtest_main)
 
