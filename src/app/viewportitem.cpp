@@ -2,18 +2,15 @@
 
 #include "preferences.h"
 #include "printerprofile.h"
-#include "transformcontroller.h"
+#include "scenecontroller.h"
 #include "viewportrenderer.h"
 
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/stl.hpp"
 
-#include <QFileInfo>
 #include <QLoggingCategory>
-#include <QFutureWatcher>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
-#include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
 #include <cmath>
@@ -72,8 +69,19 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
         connect(prefs, &Preferences::mouseChanged, this, apply);
     }
 
-    if (TransformController* transform = TransformController::instance()) {
-        connect(transform, &TransformController::placementChanged, this, &ViewportItem::onPlacementChanged);
+    if (SceneController* scene = SceneController::instance()) {
+        connect(scene, &SceneController::objectsChanged, this, &ViewportItem::onSceneChanged);
+        connect(scene, &SceneController::selectionChanged, this, &ViewportItem::onSceneChanged);
+        connect(scene, &SceneController::loadingCountChanged, this, &ViewportItem::loadingChanged);
+        connect(scene, &SceneController::firstModelAdded, this, [this] {
+            onSceneChanged();
+            fitView();
+        });
+        connect(scene, &SceneController::modelLoaded, this, [this](double ms) {
+            m_pendingLoadMs = ms;
+            m_loadedAtNs = m_frameClock.nsecsElapsed();
+            m_awaitedGeneration = m_itemsGeneration;
+        });
     }
 
     resetView();
@@ -81,22 +89,49 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
 
 ViewportItem::~ViewportItem() = default;
 
-void ViewportItem::onPlacementChanged()
+bool ViewportItem::loading() const
 {
-    const TransformController* transform = TransformController::instance();
-    if (!transform || !transform->hasModel()) {
-        m_modelMatrix.setToIdentity();
-        m_worldBounds = m_mesh ? m_mesh->bounds() : core::Aabb{};
-        m_outOfVolume = false;
-    } else {
-        m_modelMatrix = transform->modelMatrix();
-        const auto& b = transform->worldBounds();
-        m_worldBounds = {};
-        if (b.valid) {
-            m_worldBounds.extend({float(b.min.x), float(b.min.y), float(b.min.z)});
-            m_worldBounds.extend({float(b.max.x), float(b.max.y), float(b.max.z)});
+    const SceneController* scene = SceneController::instance();
+    return scene && scene->loadingCount() > 0;
+}
+
+qint64 ViewportItem::triangleCount() const
+{
+    qint64 n = 0;
+    for (const RenderItem& item : m_items) {
+        n += item.mesh ? static_cast<qint64>(item.mesh->triangleCount()) : 0;
+    }
+    return n;
+}
+
+void ViewportItem::onSceneChanged()
+{
+    SceneController* scene = SceneController::instance();
+    const bool hadModel = hasModel();
+    const qint64 triangles = triangleCount();
+    m_items.clear();
+    m_worldBounds = {};
+    if (scene) {
+        const auto& objects = scene->scene().objects();
+        m_items.reserve(objects.size());
+        for (const core::SceneObject& o : objects) {
+            const core::WorldTransform w = scene->worldTransform(o);
+            RenderItem item;
+            item.id = o.id;
+            item.mesh = o.mesh;
+            item.model = toQMatrix(w);
+            item.selected = scene->scene().isSelected(o.id);
+            item.outOfVolume = core::volumeViolations(w.bounds, scene->scene().volume()) != core::kInsideVolume;
+            m_items.push_back(std::move(item));
+            if (w.bounds.valid) {
+                m_worldBounds.extend({float(w.bounds.min.x), float(w.bounds.min.y), float(w.bounds.min.z)});
+                m_worldBounds.extend({float(w.bounds.max.x), float(w.bounds.max.y), float(w.bounds.max.z)});
+            }
         }
-        m_outOfVolume = transform->outOfVolume();
+    }
+    ++m_itemsGeneration;
+    if (hadModel != hasModel() || triangles != triangleCount()) {
+        emit modelChanged();
     }
     update();
 }
@@ -135,16 +170,20 @@ core::Aabb ViewportItem::sceneBounds() const
     core::Aabb box;
     box.extend({-kPhotonMono4K.plateWidthMm / 2, -kPhotonMono4K.plateDepthMm / 2, -1.0f});
     box.extend({kPhotonMono4K.plateWidthMm / 2, kPhotonMono4K.plateDepthMm / 2, kPhotonMono4K.buildHeightMm});
-    if (m_mesh) {
-        box.merge(m_worldBounds);
-    }
+    box.merge(m_worldBounds);
     return box;
 }
 
 core::Aabb ViewportItem::fitBounds() const
 {
-    if (m_mesh && m_worldBounds.valid) {
-        return m_worldBounds;
+    if (SceneController* scene = SceneController::instance(); scene && hasModel()) {
+        const core::Boundsd b = scene->boundsOf(scene->scene().selection()); // empty selection: all
+        if (b.valid) {
+            core::Aabb box;
+            box.extend({float(b.min.x), float(b.min.y), float(b.min.z)});
+            box.extend({float(b.max.x), float(b.max.y), float(b.max.z)});
+            return box;
+        }
     }
     core::Aabb plate;
     plate.extend({-kPhotonMono4K.plateWidthMm / 2, -kPhotonMono4K.plateDepthMm / 2, 0.0f});
@@ -179,58 +218,9 @@ void ViewportItem::itemChange(ItemChange change, const ItemChangeData& value)
 
 void ViewportItem::loadFile(const QUrl& url)
 {
-    const QString path = url.isLocalFile() ? url.toLocalFile() : url.toString();
-    const QString fileName = QFileInfo(path).fileName();
-    if (path.isEmpty() || (!url.isLocalFile() && !url.scheme().isEmpty())) {
-        emit loadFailed(tr("Cannot open %1: only local files are supported").arg(url.toString()));
-        return;
+    if (SceneController* scene = SceneController::instance()) {
+        scene->addFile(url);
     }
-
-    const quint64 generation = ++m_loadGeneration;
-    m_loadTimer.start();
-    if (!m_loading) {
-        m_loading = true;
-        emit loadingChanged();
-    }
-
-    auto* watcher = new QFutureWatcher<core::Result<core::Mesh>>(this);
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation, fileName] {
-        onLoadFinished(generation, fileName, watcher->future().takeResult());
-        watcher->deleteLater();
-    });
-    watcher->setFuture(QtConcurrent::run([path]() -> core::Result<core::Mesh> {
-        auto result = core::readStl(path.toStdString());
-        if (result.ok()) {
-            result.value().placeOnPlate();
-        }
-        return result;
-    }));
-}
-
-void ViewportItem::onLoadFinished(quint64 generation, const QString& fileName, core::Result<core::Mesh> result)
-{
-    if (generation != m_loadGeneration) {
-        return; // superseded by a newer request
-    }
-    m_loading = false;
-    emit loadingChanged();
-
-    if (!result.ok()) {
-        emit loadFailed(tr("Cannot open %1: %2").arg(fileName, QString::fromStdString(result.error().message)));
-        return;
-    }
-    m_mesh = std::make_shared<const core::Mesh>(std::move(result).value());
-    ++m_meshGeneration;
-    if (TransformController* transform = TransformController::instance()) {
-        const Preferences* prefs = Preferences::instance();
-        transform->setModel(m_mesh, prefs ? prefs->import().defaultUnit : core::ModelUnit::Millimeter);
-    } else {
-        onPlacementChanged();
-    }
-    m_modelName = fileName;
-    m_awaitingFirstFrame = true;
-    emit modelChanged();
-    fitView();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -255,12 +245,22 @@ void ViewportItem::mousePressEvent(QMouseEvent* event)
     if (m_dragButton == Qt::NoButton) {
         m_dragButton = event->button();
         m_lastMousePos = event->position();
+        m_pressPos = event->position();
+        m_movedSincePress = false;
     }
     event->accept();
 }
 
 void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 {
+    constexpr double kClickSlopPx = 4.0;
+    if (!m_movedSincePress && QLineF(m_pressPos, event->position()).length() >= kClickSlopPx) {
+        m_movedSincePress = true;
+    }
+    if (!m_movedSincePress) {
+        event->accept(); // might still become a click: do not navigate yet
+        return;
+    }
     const QPointF delta = event->position() - m_lastMousePos;
     m_lastMousePos = event->position();
     const auto dx = static_cast<float>(delta.x());
@@ -282,6 +282,9 @@ void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
 {
     if (event->button() == m_dragButton) {
+        if (m_dragButton == Qt::LeftButton && !m_movedSincePress) {
+            requestPick(event->position(), PickPurpose::Select, event->modifiers());
+        }
         m_dragButton = Qt::NoButton;
     }
     event->accept();
@@ -297,27 +300,42 @@ void ViewportItem::wheelEvent(QWheelEvent* event)
     m_pendingZoomSteps += steps;
     if (!m_mouseSettings.zoomToCursor) {
         // Zoom towards the center of the view: no pick needed.
-        m_camera.zoomTowards(m_camera.target(),
-                             static_cast<float>(std::pow(core::nav::kZoomPerWheelStep, m_pendingZoomSteps)));
+        m_camera.dolly(static_cast<float>(std::pow(core::nav::kZoomPerWheelStep, m_pendingZoomSteps)));
         m_pendingZoomSteps = 0.0;
         update();
         event->accept();
         return;
     }
-    if (!m_pickInFlight) {
-        m_pickInFlight = true;
-        ++m_pickId;
-        const QPointF p = event->position();
-        m_pickNdc = {2.0 * p.x() / std::max(width(), 1.0) - 1.0, 1.0 - 2.0 * p.y() / std::max(height(), 1.0)};
-        m_pickCamera = m_camera;
-    }
+    requestPick(event->position(), PickPurpose::Zoom, event->modifiers());
     update();
     event->accept();
 }
 
-void ViewportItem::applyPick(quint64 pickId, float distance)
+void ViewportItem::requestPick(QPointF itemPos, PickPurpose purpose, Qt::KeyboardModifiers modifiers)
+{
+    if (m_pickInFlight) {
+        return; // one at a time; wheel steps accumulate in m_pendingZoomSteps meanwhile
+    }
+    m_pickInFlight = true;
+    ++m_pickId;
+    m_pickPurpose = purpose;
+    m_pickModifiers = modifiers;
+    m_pickNdc = {2.0 * itemPos.x() / std::max(width(), 1.0) - 1.0, 1.0 - 2.0 * itemPos.y() / std::max(height(), 1.0)};
+    m_pickCamera = m_camera;
+    update();
+}
+
+void ViewportItem::applyPick(quint64 pickId, float distance, quint64 objectId)
 {
     if (!m_pickInFlight || pickId != m_pickId) {
+        return;
+    }
+    if (m_pickPurpose == PickPurpose::Select) {
+        m_pickInFlight = false;
+        if (SceneController* scene = SceneController::instance()) {
+            scene->selectObject(objectId, m_pickModifiers);
+        }
+        emit selectPickApplied(objectId);
         return;
     }
     const core::Ray ray = m_pickCamera.rayThroughNdc(static_cast<float>(m_pickNdc.x()),
@@ -452,9 +470,10 @@ void ViewportItem::onFrameSwapped()
         m_frameTimes.pop_front();
     }
 
-    if (m_awaitingFirstFrame && m_meshTakenGeneration == m_meshGeneration) {
-        m_awaitingFirstFrame = false;
-        m_lastLoadMs = static_cast<double>(m_loadTimer.nsecsElapsed()) / 1e6;
+    if (m_pendingLoadMs >= 0.0 && m_itemsTakenGeneration >= m_awaitedGeneration) {
+        // Time to load plus the wait until this frame showed the new model.
+        m_lastLoadMs = m_pendingLoadMs + static_cast<double>(m_frameClock.nsecsElapsed() - m_loadedAtNs) / 1e6;
+        m_pendingLoadMs = -1.0;
         emit lastLoadMsChanged();
     }
 

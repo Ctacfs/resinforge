@@ -1,5 +1,6 @@
 #include "preferences.h"
 #include "printerprofile.h"
+#include "scenecontroller.h"
 #include "selftest.h"
 #include "transformcontroller.h"
 #include "viewportitem.h"
@@ -83,6 +84,16 @@ int main(int argc, char* argv[])
                                                           "them, save a screenshot, then quit."),
                                            QStringLiteral("png"));
     parser.addOption(transformTestOption);
+    QCommandLineOption sceneTestOption(QStringLiteral("self-test-scene"),
+                                       QStringLiteral("Development: multi-model checks on the given model "
+                                                      "(adds it twice), save a screenshot, then quit."),
+                                       QStringLiteral("png"));
+    parser.addOption(sceneTestOption);
+    QCommandLineOption copiesOption(QStringLiteral("copies"),
+                                    QStringLiteral("Development: duplicate the first loaded model to n copies "
+                                                   "and arrange them."),
+                                    QStringLiteral("n"));
+    parser.addOption(copiesOption);
     QCommandLineOption configOption(QStringLiteral("config"),
                                     QStringLiteral("Read and write settings from <file> instead of the default "
                                                    "location."),
@@ -102,8 +113,9 @@ int main(int argc, char* argv[])
     qInfo("settings: %s", qPrintable(store->fileName()));
     Preferences preferences(std::move(store));
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &preferences, &Preferences::sync);
-    TransformController transform(resinforge::core::BuildVolume{kPhotonMono4K.plateWidthMm, kPhotonMono4K.plateDepthMm,
-                                                                 kPhotonMono4K.buildHeightMm});
+    SceneController scene(resinforge::core::BuildVolume{kPhotonMono4K.plateWidthMm, kPhotonMono4K.plateDepthMm,
+                                                         kPhotonMono4K.buildHeightMm});
+    TransformController transform(&scene);
 
     QQmlApplicationEngine engine;
     QUrl initialFile;
@@ -219,6 +231,7 @@ int main(int argc, char* argv[])
             // a second one is reverted (Cancel) and must not reach the file.
             preferences.setProperty("mouseInvertWheel", true);
             preferences.setProperty("importDefaultUnit", 2); // inch
+            preferences.setProperty("modelSpacing", 8.0);
             const bool dirtyAfterEdit = preferences.dirty();
             QMetaObject::invokeMethod(&preferences, "apply");
             preferences.setProperty("mouseOrbitMiddle", true);
@@ -226,7 +239,8 @@ int main(int argc, char* argv[])
                 const bool saved = prefsWindow->grabWindow().save(out);
                 QMetaObject::invokeMethod(&preferences, "revert");
                 const bool ok = saved && dirtyAfterEdit && !preferences.dirty() && !preferences.mouseOrbitMiddle() &&
-                                preferences.mouseInvertWheel() && preferences.importDefaultUnit() == 2;
+                                preferences.mouseInvertWheel() && preferences.importDefaultUnit() == 2 &&
+                                preferences.modelSpacing() == 8.0;
                 qInfo("self-test-preferences: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(out));
                 QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
             });
@@ -238,6 +252,26 @@ int main(int argc, char* argv[])
         if (viewport) {
             runTransformSelfTest(window, viewport, &transform, parser.value(transformTestOption));
         }
+    }
+    if (parser.isSet(sceneTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
+        if (viewport && !initialFile.isEmpty()) {
+            runSceneSelfTest(window, viewport, &scene, &transform, initialFile, parser.value(sceneTestOption));
+        }
+    }
+    if (parser.isSet(copiesOption)) {
+        const int copies = parser.value(copiesOption).toInt();
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(&scene, &SceneController::modelLoaded, &scene, [&scene, copies, conn](double) {
+            QObject::disconnect(*conn);
+            for (int i = 1; i < copies; ++i) {
+                scene.duplicateSelected();
+            }
+            scene.arrange();
+            scene.clearSelection();
+            qInfo("copies: %d models on the plate", scene.count());
+        });
     }
     return QGuiApplication::exec();
 }

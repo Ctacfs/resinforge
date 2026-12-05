@@ -1,0 +1,116 @@
+#pragma once
+
+// The set of models on the plate: objects with ids, per-object placement, selection and a snapshot
+// undo/redo history. See openspec design "add-multiple-models" (D1-D4). No Qt dependency.
+
+#include "resinforge/core/history.hpp"
+#include "resinforge/core/layout.hpp"
+#include "resinforge/core/mesh.hpp"
+#include "resinforge/core/placement.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace resinforge::core {
+
+using ObjectId = std::uint64_t;
+
+struct SceneObject
+{
+    ObjectId id = 0;
+    std::shared_ptr<const Mesh> mesh; // shared by duplicates
+    std::string name;
+    Placement placement;
+
+    bool operator==(const SceneObject& o) const
+    {
+        return id == o.id && mesh == o.mesh && name == o.name && placement == o.placement;
+    }
+};
+
+struct SceneState
+{
+    std::vector<SceneObject> objects;
+    bool operator==(const SceneState&) const = default;
+};
+
+// Caches the bounds of each object's mesh under its linear part, so moves need no vertex pass.
+class BoundsCache
+{
+public:
+    // Bounds of the object's mesh transformed by linearPart(placement) (no translation).
+    const Boundsd& linearBounds(const SceneObject& object);
+    // World bounds of the placed object.
+    Boundsd worldBounds(const SceneObject& object);
+    void copyEntry(ObjectId from, ObjectId to);
+    // Number of transformedBounds() passes so far (for tests).
+    std::size_t computations() const { return m_computations; }
+
+private:
+    struct Entry
+    {
+        const Mesh* mesh = nullptr;
+        Mat3d linear;
+        Boundsd bounds;
+    };
+    std::unordered_map<ObjectId, Entry> m_entries;
+    std::size_t m_computations = 0;
+};
+
+class Scene
+{
+public:
+    explicit Scene(BuildVolume volume);
+
+    [[nodiscard]] const std::vector<SceneObject>& objects() const { return m_history.current().objects; }
+    [[nodiscard]] const SceneObject* find(ObjectId id) const;
+    [[nodiscard]] int indexOf(ObjectId id) const;
+    [[nodiscard]] bool empty() const { return objects().empty(); }
+    [[nodiscard]] const BuildVolume& volume() const { return m_volume; }
+
+    [[nodiscard]] Boundsd worldBounds(ObjectId id);
+    [[nodiscard]] unsigned violations(ObjectId id);
+    BoundsCache& boundsCache() { return m_bounds; }
+
+    // Adds a model resting on the plate at a free spot (D3) and selects it. Returns its id.
+    ObjectId add(std::shared_ptr<const Mesh> mesh, std::string name, ModelUnit unit, double spacing);
+    // Duplicates the given objects (same rotation, scale, unit), each at a free spot; selects the copies.
+    std::vector<ObjectId> duplicate(const std::vector<ObjectId>& ids, double spacing);
+    void remove(const std::vector<ObjectId>& ids);
+    void clear();
+    // Records a new placement for one object; mergeKey merges consecutive edits (see History).
+    bool setPlacement(ObjectId id, Placement placement, const std::string& mergeKey = {});
+    // Row arrangement of all objects (D4).
+    void arrange(double spacing);
+
+    bool undo();
+    bool redo();
+    [[nodiscard]] bool canUndo() const { return m_history.canUndo(); }
+    [[nodiscard]] bool canRedo() const { return m_history.canRedo(); }
+
+    // Selection (not part of the history).
+    [[nodiscard]] const std::vector<ObjectId>& selection() const { return m_selection; }
+    [[nodiscard]] bool isSelected(ObjectId id) const;
+    void select(ObjectId id);         // only this one (0 clears)
+    void toggle(ObjectId id);
+    void setSelection(std::vector<ObjectId> ids);
+    void selectAll();
+    void clearSelection() { m_selection.clear(); }
+
+private:
+    void commit(SceneState next, const std::string& mergeKey = {});
+    void afterHistoryMove();
+    std::optional<Vec2d> freeSpotFor(const SceneObject& object, const std::vector<SceneObject>& others,
+                                     double spacing);
+
+    BuildVolume m_volume;
+    History<SceneState> m_history;
+    std::vector<ObjectId> m_selection;
+    ObjectId m_nextId = 1;
+    BoundsCache m_bounds;
+};
+
+} // namespace resinforge::core

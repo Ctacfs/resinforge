@@ -1,4 +1,4 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
@@ -68,6 +68,13 @@ elseif(MODE STREQUAL "transform")
         message(FATAL_ERROR "transform self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/transform.png")
+elseif(MODE STREQUAL "scene")
+    make_sphere("${WORKDIR}/sphere.stl")
+    run_app(--self-test-scene "${WORKDIR}/scene.png" "${WORKDIR}/sphere.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "scene self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/scene.png")
 elseif(MODE STREQUAL "prefs")
     # Preferences window opens, a changed setting is persisted, keys from newer versions survive.
     file(WRITE "${WORKDIR}/settings.conf" "[future]\nkeep=me\n[spacemouse]\ndeadZone=0.9\n")
@@ -77,7 +84,7 @@ elseif(MODE STREQUAL "prefs")
     endif()
     expect_png("${WORKDIR}/prefs.png")
     file(READ "${WORKDIR}/settings.conf" conf)
-    foreach(expected "invertWheel=true" "orbitButton=left" "defaultUnit=inch" "keep=me")
+    foreach(expected "invertWheel=true" "orbitButton=left" "defaultUnit=inch" "arrangeSpacing=8" "keep=me")
         string(FIND "${conf}" "${expected}" pos)
         if(pos EQUAL -1)
             message(FATAL_ERROR "settings file lacks '${expected}':\n${conf}")

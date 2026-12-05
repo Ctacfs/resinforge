@@ -10,11 +10,16 @@
 
 #include <atomic>
 #include <memory>
+#include <unordered_map>
+#include <vector>
+
+struct RenderItem;
 
 // Lives on the Qt Quick render thread. Receives scene state from ViewportItem in synchronize()
-// and draws the build plate and the model. Also answers depth-pick requests used by
-// zoom-to-cursor: the scene is rendered once into a 1x1 float target through a pick matrix
-// and the eye-to-surface distance is read back asynchronously.
+// and draws the build plate and all models (one draw per model, vertex buffers shared by models
+// with the same mesh, per-model uniforms in dynamic-offset slots). Also answers pick requests for
+// zoom-to-cursor and click selection: the scene is rendered once into a 1x1 float target through a
+// pick matrix, and the eye-to-surface distance plus the object id are read back asynchronously.
 class ViewportRenderer : public QQuickRhiItemRenderer
 {
 public:
@@ -30,6 +35,9 @@ private:
     void createMainPipelines();
     void createPickResources();
     void releaseResources();
+    // Grows the per-model uniform slots to hold `count` models.
+    void ensureSlots(int count);
+    void syncMeshes();
 
     QRhi* m_rhi = nullptr;
     QVector<quint32> m_rpFormat; // serialized render pass format the main pipelines were built for
@@ -44,18 +52,26 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_fillPipeline;
     std::unique_ptr<QRhiGraphicsPipeline> m_linePipeline;
 
-    // Model.
-    std::unique_ptr<QRhiBuffer> m_meshVbuf;
-    std::unique_ptr<QRhiBuffer> m_meshUbuf;
+    // Models.
+    struct GpuMesh
+    {
+        std::shared_ptr<const resinforge::core::Mesh> mesh;
+        std::unique_ptr<QRhiBuffer> vbuf;
+        quint32 vertexCount = 0;
+        bool uploaded = false;
+    };
+    std::unordered_map<const resinforge::core::Mesh*, GpuMesh> m_gpuMeshes;
+    std::vector<RenderItem> m_items;
+    quint64 m_itemsGeneration = 0;
+    std::unique_ptr<QRhiBuffer> m_meshUbuf; // one slot per model
     std::unique_ptr<QRhiShaderResourceBindings> m_meshSrb;
     std::unique_ptr<QRhiGraphicsPipeline> m_meshPipeline;
-    std::shared_ptr<const resinforge::core::Mesh> m_mesh;
-    quint64 m_meshGeneration = 0;
-    quint64 m_uploadedGeneration = 0;
-    quint32 m_meshVertexCount = 0;
+    quint32 m_slotStride = 0;
+    int m_slotCapacity = 0;
 
     // Pick.
     bool m_pickSupported = false;
+    bool m_pickIdSupported = false; // RGBA32F target: the object id is read back too
     std::unique_ptr<QRhiTexture> m_pickTex;
     std::unique_ptr<QRhiRenderBuffer> m_pickDepth;
     std::unique_ptr<QRhiTextureRenderTarget> m_pickRt;
@@ -68,13 +84,12 @@ private:
     quint64 m_pickRenderedId = 0;  // id whose pass has been recorded
     std::atomic<quint64> m_pickCompletedId{0};
     float m_pickDistance = -1.0f;
+    float m_pickObject = 0.0f;
     bool m_pickAwaitingDelivery = false;
     QPointF m_pickNdc;
 
     // Per-frame state copied from the item.
     QMatrix4x4 m_view;
-    QMatrix4x4 m_model;
-    bool m_outOfVolume = false;
     quint64 m_vertexUploads = 0;
     QMatrix4x4 m_proj;
     QPointer<QQuickRhiItem> m_item;

@@ -167,3 +167,32 @@ TEST(OrbitCamera, LocalRotationMatchesOrbitForLevelCamera)
     const Vec3 d = viaOrbit.forward() - viaLocal.forward();
     EXPECT_LT(length(d), 2e-3f);
 }
+
+TEST(OrbitCamera, DollyInNeverStalls)
+{
+    // Repeated zoom-in steps (as from a held SpaceMouse cap) keep moving the eye forward by a usable amount.
+    OrbitCamera cam;
+    cam.setDistance(200.0f);
+    Vec3 eye = cam.eye();
+    for (int i = 0; i < 400; ++i) {
+        cam.dolly(0.9f);
+        const float moved = length(cam.eye() - eye);
+        ASSERT_GT(moved, 0.4f) << "step " << i;
+        eye = cam.eye();
+    }
+    EXPECT_GE(cam.distance(), 0.5f);
+    // The view direction is unchanged and zooming out still works.
+    const float d = cam.distance();
+    cam.dolly(1.5f);
+    EXPECT_GT(cam.distance(), d);
+}
+
+TEST(OrbitCamera, DollyFarAwayIsMultiplicative)
+{
+    OrbitCamera cam;
+    cam.setDistance(300.0f);
+    const Vec3 target = cam.target();
+    cam.dolly(0.5f);
+    EXPECT_NEAR(cam.distance(), 150.0f, 1e-3f);
+    EXPECT_EQ(cam.target(), target);
+}

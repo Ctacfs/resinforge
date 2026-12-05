@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QUrl>
 
 class QQuickWindow;
 class ViewportItem;
@@ -11,3 +12,11 @@ class TransformController;
 // that no vertex data is re-uploaded. Saves a screenshot (model out of volume) and exits 0/1.
 void runTransformSelfTest(QQuickWindow* window, ViewportItem* viewport, TransformController* transform,
                           const QString& screenshot);
+
+class SceneController;
+
+// --self-test-scene: needs one model on the command line. Adds a second copy of the file, checks
+// placement without overlap, click selection in the viewport, per-model transforms, duplicate (time,
+// no upload), delete/clear + undo and arrange; saves a screenshot and exits 0/1.
+void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                      TransformController* transform, const QUrl& file, const QString& screenshot);

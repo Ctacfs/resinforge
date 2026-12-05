@@ -8,6 +8,9 @@ namespace {
 constexpr Vec3 kWorldUp{0, 0, 1};
 constexpr float kMinDistance = 0.5f;   // mm
 constexpr float kMaxDistance = 50000.f; // mm
+// Below this distance, zooming in moves the target forward instead of shrinking the distance further
+// ("dolly through"), so zoom never stalls and pan speed (proportional to distance) stays usable.
+constexpr float kDollyThroughDistance = 5.0f; // mm
 } // namespace
 
 std::optional<Vec3> intersectPlaneZ(const Ray& ray, float planeZ)
@@ -73,6 +76,19 @@ void OrbitCamera::pan(float dxWorld, float dyWorld)
 
 void OrbitCamera::dolly(float factor)
 {
+    if (factor < 1.0f) {
+        const float wanted = m_distance * factor;
+        if (wanted < kDollyThroughDistance) {
+            // Move the eye forward by a step that never shrinks below the one at the threshold.
+            const float step = std::max(m_distance, kDollyThroughDistance) * (1.0f - factor);
+            const float keep = std::max(wanted, std::min(m_distance, kDollyThroughDistance));
+            const float eyeAdvance = step;
+            const float distanceLoss = m_distance - keep;
+            m_target += forward() * (eyeAdvance - distanceLoss);
+            m_distance = keep;
+            return;
+        }
+    }
     setDistance(m_distance * factor);
 }
 

@@ -9,11 +9,25 @@ Pane {
 
     objectName: "transformPanel"
     padding: 8
-    enabled: Transform.hasModel
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 6
+
+        // With models on the plate but no single selection: a hint; per-model controls are disabled,
+        // plate-wide ones (Arrange) stay usable.
+        Label {
+            objectName: "transformHint"
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            visible: Transform.hint !== ""
+            text: Transform.hint
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: 15
+            opacity: 0.6
+        }
 
         ScrollView {
             id: scroll
@@ -35,6 +49,7 @@ Pane {
                         RowLayout {
                             required property int index
                             Layout.fillWidth: true
+                            enabled: Transform.hasModel
                             AxisLabel { axis: index }
                             NumberField {
                                 objectName: "pos" + index
@@ -48,6 +63,7 @@ Pane {
                     }
                     RowLayout {
                         Layout.fillWidth: true
+                        enabled: Transform.hasModel
                         Button {
                             text: qsTr("Center")
                             Layout.fillWidth: true
@@ -63,15 +79,40 @@ Pane {
                         }
                     }
                     CheckBox {
+                        enabled: Transform.hasModel
                         text: qsTr("Keep on plate")
                         checked: Transform.keepOnPlate
                         onClicked: Transform.setKeepOnPlate(checked)
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        enabled: Scene.count > 0
+                        Button {
+                            objectName: "arrangeButton"
+                            text: qsTr("Arrange")
+                            Layout.fillWidth: true
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: qsTr("Lay out all models in rows on the plate")
+                            onClicked: Scene.arrange()
+                        }
+                        Label { text: qsTr("spacing") ; opacity: 0.7 }
+                        NumberField {
+                            objectName: "arrangeSpacing"
+                            implicitWidth: 56
+                            decimals: 1
+                            value: Preferences.modelSpacing
+                            onCommitted: v => Preferences.saveModelSpacing(v)
+                        }
+                        Label { text: qsTr("mm"); opacity: 0.7 }
                     }
                 }
 
                 PanelSection {
                     title: qsTr("Rotate")
                     Layout.fillWidth: true
+                    enabled: Transform.hasModel
 
                     Repeater {
                         model: 3
@@ -124,6 +165,7 @@ Pane {
                 PanelSection {
                     title: qsTr("Scale")
                     Layout.fillWidth: true
+                    enabled: Transform.hasModel
 
                     Repeater {
                         model: 3

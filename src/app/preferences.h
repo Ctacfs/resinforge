@@ -39,7 +39,9 @@ class Preferences : public QObject
     Q_PROPERTY(bool mouseZoomToCursor READ mouseZoomToCursor WRITE setMouseZoomToCursor NOTIFY mouseChanged)
     Q_PROPERTY(double mouseOrbitSpeed READ mouseOrbitSpeed WRITE setMouseOrbitSpeed NOTIFY mouseChanged)
     // Import: 0 = mm, 1 = cm, 2 = inch (core::ModelUnit order)
-    Q_PROPERTY(int importDefaultUnit READ importDefaultUnit WRITE setImportDefaultUnit NOTIFY importChanged)
+    Q_PROPERTY(int importDefaultUnit READ importDefaultUnit WRITE setImportDefaultUnit NOTIFY modelsChanged)
+    Q_PROPERTY(double modelSpacing READ modelSpacing WRITE setModelSpacing NOTIFY modelsChanged)
+    Q_PROPERTY(double maxModelSpacing READ maxModelSpacing CONSTANT)
     // Limits for the UI.
     Q_PROPERTY(double minFactor READ minFactor CONSTANT)
     Q_PROPERTY(double maxFactor READ maxFactor CONSTANT)
@@ -58,7 +60,7 @@ public:
 
     const resinforge::core::SpaceMouseSettings& spaceMouse() const { return m_sm; }
     const resinforge::core::MouseSettings& mouse() const { return m_mouse; }
-    const resinforge::core::ImportSettings& import() const { return m_import; }
+    const resinforge::core::ModelSettings& models() const { return m_models; }
 
     bool smCameraMode() const { return m_sm.mode == resinforge::core::SpaceMouseMode::Camera; }
     bool smRoll() const { return m_sm.roll; }
@@ -76,12 +78,14 @@ public:
     bool mouseInvertWheel() const { return m_mouse.invertWheel; }
     bool mouseZoomToCursor() const { return m_mouse.zoomToCursor; }
     double mouseOrbitSpeed() const { return m_mouse.orbitSpeed; }
-    int importDefaultUnit() const { return static_cast<int>(m_import.defaultUnit); }
+    int importDefaultUnit() const { return static_cast<int>(m_models.defaultUnit); }
+    double modelSpacing() const { return m_models.arrangeSpacing; }
+    static double maxModelSpacing() { return resinforge::core::ModelSettings::kMaxSpacing; }
     static double minFactor() { return resinforge::core::SpaceMouseSettings::kMinFactor; }
     static double maxFactor() { return resinforge::core::SpaceMouseSettings::kMaxFactor; }
     static double maxDeadZone() { return resinforge::core::SpaceMouseSettings::kMaxDeadZone; }
     QString fileName() const;
-    bool dirty() const { return m_sm != m_appliedSm || m_mouse != m_appliedMouse || m_import != m_appliedImport; }
+    bool dirty() const { return m_sm != m_appliedSm || m_mouse != m_appliedMouse || m_models != m_appliedModels; }
 
     void setSmCameraMode(bool v);
     void setSmRoll(bool v);
@@ -100,32 +104,36 @@ public:
     void setMouseZoomToCursor(bool v);
     void setMouseOrbitSpeed(double v);
     void setImportDefaultUnit(int v);
+    void setModelSpacing(double v);
 
-    // section: "spacemouse", "mouse" or "import". Like any edit, it needs apply() to be saved.
+    // section: "spacemouse", "mouse" or "models". Like any edit, it needs apply() to be saved.
     Q_INVOKABLE void restoreDefaults(const QString& section);
     // Saves the current values.
     Q_INVOKABLE void apply();
     // Discards unsaved changes.
     Q_INVOKABLE void revert();
     Q_INVOKABLE void sync();
+    // Changes and saves only the arrange spacing (used by the field next to "Arrange"); other unsaved
+    // edits in the Preferences window stay unsaved.
+    Q_INVOKABLE void saveModelSpacing(double mm);
 
 signals:
     void spaceMouseChanged();
     void mouseChanged();
-    void importChanged();
+    void modelsChanged();
     void dirtyChanged();
 
 private:
     void setSmInvert(std::size_t axis, bool v);
     void updateSpaceMouse(resinforge::core::SpaceMouseSettings next);
     void updateMouse(resinforge::core::MouseSettings next);
-    void updateImport(resinforge::core::ImportSettings next);
+    void updateModels(resinforge::core::ModelSettings next);
 
     std::unique_ptr<resinforge::settings::SettingsStore> m_store;
     resinforge::core::SpaceMouseSettings m_sm;
     resinforge::core::MouseSettings m_mouse;
     resinforge::core::SpaceMouseSettings m_appliedSm;
     resinforge::core::MouseSettings m_appliedMouse;
-    resinforge::core::ImportSettings m_import;
-    resinforge::core::ImportSettings m_appliedImport;
+    resinforge::core::ModelSettings m_models;
+    resinforge::core::ModelSettings m_appliedModels;
 };

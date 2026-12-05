@@ -15,7 +15,7 @@ ApplicationWindow {
     width: 1400
     height: 900
     visible: true
-    title: viewport.hasModel ? viewport.modelName + " — ResinForge" : "ResinForge"
+    title: Scene.count > 0 ? Scene.title + " — ResinForge" : "ResinForge"
 
     Component.onCompleted: {
         if (initialFile.toString() !== "")
@@ -62,15 +62,36 @@ ApplicationWindow {
         id: undoAction
         text: qsTr("&Undo")
         shortcut: StandardKey.Undo
-        enabled: Transform.canUndo
-        onTriggered: Transform.undo()
+        enabled: Scene.canUndo
+        onTriggered: Scene.undo()
     }
     Action {
         id: redoAction
         text: qsTr("&Redo")
         shortcut: StandardKey.Redo
-        enabled: Transform.canRedo
-        onTriggered: Transform.redo()
+        enabled: Scene.canRedo
+        onTriggered: Scene.redo()
+    }
+    Action {
+        id: deleteAction
+        text: qsTr("&Delete")
+        shortcut: StandardKey.Delete
+        enabled: Scene.selectionCount > 0
+        onTriggered: Scene.removeSelected()
+    }
+    Action {
+        id: duplicateAction
+        text: qsTr("D&uplicate")
+        shortcut: "Ctrl+D"
+        enabled: Scene.selectionCount > 0
+        onTriggered: Scene.duplicateSelected()
+    }
+    Action {
+        id: selectAllAction
+        text: qsTr("Select &All")
+        shortcut: StandardKey.SelectAll
+        enabled: Scene.count > 0
+        onTriggered: Scene.selectAll()
     }
     Action {
         id: quitAction
@@ -90,6 +111,10 @@ ApplicationWindow {
             title: qsTr("&Edit")
             MenuItem { action: undoAction }
             MenuItem { action: redoAction }
+            MenuSeparator {}
+            MenuItem { action: deleteAction }
+            MenuItem { action: duplicateAction }
+            MenuItem { action: selectAllAction }
             MenuSeparator {}
             MenuItem { action: preferencesAction }
         }
@@ -160,12 +185,27 @@ ApplicationWindow {
         id: fileDialog
         title: qsTr("Open model")
         nameFilters: [qsTr("STL files (*.stl *.STL)"), qsTr("All files (*)")]
-        onAccepted: viewport.loadFile(selectedFile)
+        fileMode: FileDialog.OpenFiles
+        onAccepted: Scene.addFiles(selectedFiles)
     }
 
     RowLayout {
         anchors.fill: parent
         spacing: 0
+
+        ScenePanel {
+            Layout.fillWidth: false
+            Layout.preferredWidth: 240
+            Layout.minimumWidth: 240
+            Layout.maximumWidth: 240
+            Layout.fillHeight: true
+        }
+
+        Rectangle {
+            Layout.fillHeight: true
+            implicitWidth: 1
+            color: palette.mid
+        }
 
         Item {
             id: viewArea
@@ -177,7 +217,11 @@ ApplicationWindow {
                 objectName: "viewport"
                 anchors.fill: parent
                 focus: true
-                onLoadFailed: message => errorBanner.show(message)
+                Keys.onEscapePressed: Scene.clearSelection()
+            }
+            Connections {
+                target: Scene
+                function onLoadFailed(message) { errorBanner.show(message) }
             }
 
             DropArea {
@@ -185,7 +229,7 @@ ApplicationWindow {
                 onEntered: drag => drag.accepted = drag.hasUrls
                 onDropped: drop => {
                     if (drop.hasUrls)
-                        viewport.loadFile(drop.urls[0])
+                        Scene.addFiles(drop.urls)
                 }
             }
 
@@ -218,12 +262,11 @@ ApplicationWindow {
                 InfoBanner {
                     objectName: "inchHint"
                     anchors.horizontalCenter: parent.horizontalCenter
-                    visible: Transform.inchHintVisible
-                    text: qsTr("The model is only %1 × %2 × %3 mm — it looks like it was exported in inches.")
-                              .arg(Transform.sizeX.toFixed(1)).arg(Transform.sizeY.toFixed(1)).arg(Transform.sizeZ.toFixed(1))
+                    visible: Scene.inchHintVisible
+                    text: Scene.inchHintText
                     actionText: qsTr("Scale ×25.4")
-                    onActionTriggered: Transform.acceptInchHint()
-                    onDismissed: Transform.dismissInchHint()
+                    onActionTriggered: Scene.acceptInchHint()
+                    onDismissed: Scene.dismissInchHint()
                 }
             }
 

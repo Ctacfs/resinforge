@@ -4,6 +4,8 @@ add_library(resinforge_core STATIC
     src/camera.cpp
     src/navigation.cpp
     src/placement.cpp
+    src/layout.cpp
+    src/scene.cpp
 )
 add_library(resinforge::core ALIAS resinforge_core)
 

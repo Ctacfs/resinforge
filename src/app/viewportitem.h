@@ -4,6 +4,7 @@
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/result.hpp"
+#include "resinforge/core/scene.hpp"
 #include "resinforge/input/spacemouse.hpp"
 
 #include <QElapsedTimer>
@@ -20,6 +21,18 @@
 
 class ViewportRenderer;
 
+// One model as the renderer needs it (copied in synchronize()).
+struct RenderItem
+{
+    resinforge::core::ObjectId id = 0;
+    std::shared_ptr<const resinforge::core::Mesh> mesh;
+    QMatrix4x4 model;
+    bool selected = false;
+    bool outOfVolume = false;
+};
+
+enum class PickPurpose { Zoom, Select };
+
 // 3D viewport: owns the camera and the displayed model (GUI thread); rendering happens in
 // ViewportRenderer on the Qt Quick render thread. The item only requests frames when something
 // changes, so an idle scene renders nothing.
@@ -30,8 +43,9 @@ class ViewportItem : public QQuickRhiItem
 
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool hasModel READ hasModel NOTIFY modelChanged)
-    Q_PROPERTY(QString modelName READ modelName NOTIFY modelChanged)
     Q_PROPERTY(qint64 triangleCount READ triangleCount NOTIFY modelChanged)
+    // False when the GPU cannot render the id pick target: click selection is unavailable.
+    Q_PROPERTY(bool clickSelectionAvailable READ clickSelectionAvailable NOTIFY statsChanged)
     Q_PROPERTY(double lastLoadMs READ lastLoadMs NOTIFY lastLoadMsChanged)
     Q_PROPERTY(double fps READ fps NOTIFY statsChanged)
     Q_PROPERTY(double frameTimeMs READ frameTimeMs NOTIFY statsChanged)
@@ -46,10 +60,10 @@ public:
     explicit ViewportItem(QQuickItem* parent = nullptr);
     ~ViewportItem() override;
 
-    bool loading() const { return m_loading; }
-    bool hasModel() const { return m_mesh != nullptr; }
-    QString modelName() const { return m_modelName; }
-    qint64 triangleCount() const { return m_mesh ? static_cast<qint64>(m_mesh->triangleCount()) : 0; }
+    bool loading() const;
+    bool hasModel() const { return !m_items.empty(); }
+    qint64 triangleCount() const;
+    bool clickSelectionAvailable() const { return m_idPickSupported; }
     double lastLoadMs() const { return m_lastLoadMs; }
     double fps() const { return m_fps; }
     double frameTimeMs() const { return m_frameTimeMs; }
@@ -61,6 +75,7 @@ public:
     // Number of model meshes handed to the renderer for upload (for tests: transforms must not upload).
     quint64 vertexUploads() const { return m_vertexUploads; }
 
+    // Adds a model to the scene (kept for dev options and drag & drop).
     Q_INVOKABLE void loadFile(const QUrl& url);
     Q_INVOKABLE void fitView();
     Q_INVOKABLE void resetView();
@@ -78,6 +93,8 @@ signals:
     void benchmarkFinished(const QString& report);
     // Emitted after a zoom-to-cursor pick was applied; source is "model", "plate" or "target".
     void pickApplied(const QString& source);
+    // Emitted after a click-selection pick; id 0 means empty space.
+    void selectPickApplied(quint64 objectId);
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -93,42 +110,43 @@ private:
     float aspect() const;
     resinforge::core::Aabb sceneBounds() const;
     resinforge::core::Aabb fitBounds() const;
-    void onLoadFinished(quint64 generation, const QString& fileName, resinforge::core::Result<resinforge::core::Mesh> result);
-    void applyPick(quint64 pickId, float distance);
+    void applyPick(quint64 pickId, float distance, quint64 objectId);
+    void requestPick(QPointF itemPos, PickPurpose purpose, Qt::KeyboardModifiers modifiers);
+    void onSceneChanged();
     void onFrameSwapped();
     void onSpaceMouseMotion(const resinforge::input::SpaceMouseState& state);
     void onSpaceMouseButton(int index, bool pressed);
     void advanceSpaceMouse();
     void stopSpaceMouse();
-    void onPlacementChanged();
 
     // Scene (GUI thread; read by the renderer in synchronize()).
     resinforge::core::OrbitCamera m_camera;
-    std::shared_ptr<const resinforge::core::Mesh> m_mesh;
-    quint64 m_meshGeneration = 0;
-    QString m_modelName;
-    QMatrix4x4 m_modelMatrix;            // world transform of the model
-    resinforge::core::Aabb m_worldBounds; // bounds of the transformed model
-    bool m_outOfVolume = false;
-    quint64 m_vertexUploads = 0; // written by the renderer in synchronize()
+    std::vector<RenderItem> m_items;
+    quint64 m_itemsGeneration = 0;
+    resinforge::core::Aabb m_worldBounds; // all models
+    quint64 m_vertexUploads = 0;          // written by the renderer in synchronize()
+    bool m_idPickSupported = true;        // written by the renderer in synchronize()
 
-    // Loading.
-    bool m_loading = false;
-    quint64 m_loadGeneration = 0;
-    QElapsedTimer m_loadTimer;
-    bool m_awaitingFirstFrame = false;
-    quint64 m_meshTakenGeneration = 0; // written by the renderer in synchronize()
+    // Load timing: time from the request to the first frame showing the model.
+    double m_pendingLoadMs = -1.0;
+    qint64 m_loadedAtNs = 0;
+    quint64 m_awaitedGeneration = 0;
+    quint64 m_itemsTakenGeneration = 0; // written by the renderer in synchronize()
     double m_lastLoadMs = 0.0;
 
     // Zoom-to-cursor: a pick request is answered asynchronously by the renderer.
     bool m_pickInFlight = false;
     quint64 m_pickId = 0;
     QPointF m_pickNdc;
+    PickPurpose m_pickPurpose = PickPurpose::Zoom;
+    Qt::KeyboardModifiers m_pickModifiers;
     resinforge::core::OrbitCamera m_pickCamera;
     double m_pendingZoomSteps = 0.0;
 
     // Mouse.
     QPointF m_lastMousePos;
+    QPointF m_pressPos;
+    bool m_movedSincePress = false;
     Qt::MouseButton m_dragButton = Qt::NoButton;
 
     // SpaceMouse.

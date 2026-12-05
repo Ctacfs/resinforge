@@ -11,7 +11,7 @@ Preferences* s_instance = nullptr;
 
 Preferences::Preferences(std::unique_ptr<settings::SettingsStore> store, QObject* parent)
     : QObject(parent), m_store(std::move(store)), m_sm(m_store->loadSpaceMouse()), m_mouse(m_store->loadMouse()),
-      m_appliedSm(m_sm), m_appliedMouse(m_mouse), m_import(m_store->loadImport()), m_appliedImport(m_import)
+      m_appliedSm(m_sm), m_appliedMouse(m_mouse), m_models(m_store->loadModels()), m_appliedModels(m_models)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
@@ -70,14 +70,14 @@ void Preferences::updateMouse(core::MouseSettings next)
     }
 }
 
-void Preferences::updateImport(core::ImportSettings next)
+void Preferences::updateModels(core::ModelSettings next)
 {
-    if (next == m_import) {
+    if (next == m_models) {
         return;
     }
     const bool wasDirty = dirty();
-    m_import = next;
-    emit importChanged();
+    m_models = next;
+    emit modelsChanged();
     if (dirty() != wasDirty) {
         emit dirtyChanged();
     }
@@ -85,9 +85,17 @@ void Preferences::updateImport(core::ImportSettings next)
 
 void Preferences::setImportDefaultUnit(int v)
 {
-    auto s = m_import;
+    auto s = m_models;
     s.defaultUnit = (v == 1) ? core::ModelUnit::Centimeter : (v == 2 ? core::ModelUnit::Inch : core::ModelUnit::Millimeter);
-    updateImport(s);
+    updateModels(s);
+}
+
+void Preferences::setModelSpacing(double v)
+{
+    auto s = m_models;
+    s.arrangeSpacing = v;
+    s.clamp();
+    updateModels(s);
 }
 
 void Preferences::setSmCameraMode(bool v)
@@ -173,8 +181,8 @@ void Preferences::restoreDefaults(const QString& section)
         updateSpaceMouse({});
     } else if (section == QLatin1String("mouse")) {
         updateMouse({});
-    } else if (section == QLatin1String("import")) {
-        updateImport({});
+    } else if (section == QLatin1String("models") || section == QLatin1String("import")) {
+        updateModels({});
     }
 }
 
@@ -185,11 +193,11 @@ void Preferences::apply()
     }
     m_store->save(m_sm);
     m_store->save(m_mouse);
-    m_store->save(m_import);
+    m_store->save(m_models);
     m_store->sync();
     m_appliedSm = m_sm;
     m_appliedMouse = m_mouse;
-    m_appliedImport = m_import;
+    m_appliedModels = m_models;
     emit dirtyChanged();
 }
 
@@ -197,7 +205,23 @@ void Preferences::revert()
 {
     updateSpaceMouse(m_appliedSm);
     updateMouse(m_appliedMouse);
-    updateImport(m_appliedImport);
+    updateModels(m_appliedModels);
+}
+
+void Preferences::saveModelSpacing(double mm)
+{
+    core::ModelSettings applied = m_appliedModels;
+    applied.arrangeSpacing = mm;
+    applied.clamp();
+    m_store->save(applied);
+    m_store->sync();
+    const bool wasDirty = dirty();
+    m_appliedModels = applied;
+    m_models.arrangeSpacing = applied.arrangeSpacing;
+    emit modelsChanged(); // also when unchanged, so the field re-reads a clamped value
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
 }
 
 void Preferences::sync()

@@ -18,6 +18,14 @@ double unitFactor(ModelUnit unit)
     return 1.0;
 }
 
+void ModelSettings::clamp()
+{
+    if (!std::isfinite(arrangeSpacing)) {
+        arrangeSpacing = 5.0;
+    }
+    arrangeSpacing = std::clamp(arrangeSpacing, 0.0, kMaxSpacing);
+}
+
 bool Placement::hasDelta() const
 {
     return rotationDeg != Vec3d{} || scale != Vec3d{1.0, 1.0, 1.0};

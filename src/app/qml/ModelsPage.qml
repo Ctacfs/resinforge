@@ -37,12 +37,38 @@ ScrollView {
             }
         }
 
+        GroupBox {
+            title: qsTr("Layout")
+            Layout.fillWidth: true
+            GridLayout {
+                anchors.fill: parent
+                columns: 3
+                Label { text: qsTr("Spacing between models") }
+                SpinBox {
+                    objectName: "modelSpacingSpin"
+                    from: 0
+                    to: Preferences.maxModelSpacing
+                    value: Math.round(Preferences.modelSpacing)
+                    editable: true
+                    onValueModified: Preferences.modelSpacing = value
+                }
+                Label { text: qsTr("mm"); opacity: 0.7 }
+                Label {
+                    Layout.columnSpan: 3
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Used by Arrange and when placing added or duplicated models.")
+                    opacity: 0.7
+                }
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             Button {
                 text: qsTr("Restore defaults")
-                onClicked: Preferences.restoreDefaults("import")
+                onClicked: Preferences.restoreDefaults("models")
             }
         }
     }

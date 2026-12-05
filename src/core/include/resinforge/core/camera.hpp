@@ -45,7 +45,8 @@ public:
     void rotateLocal(float pitchRadians, float yawRadians, float rollRadians);
     // Moves the target in the view plane, in world units.
     void pan(float dxWorld, float dyWorld);
-    // Moves towards the target; factor < 1 zooms in.
+    // Moves towards the target; factor < 1 zooms in. Close to the target the target itself is pushed
+    // forward, so zooming in never stalls.
     void dolly(float factor);
     // Scales the camera position about `point` so that `point` keeps its screen position.
     void zoomTowards(Vec3 point, float factor);
