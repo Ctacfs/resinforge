@@ -14,4 +14,4 @@
 
 - [x] 3.1 Self-test `--self-test-gizmo`: scripted drags on X arrow, Z ring, uniform scale, body; checks values, one undo step per drag, cancel, no vertex upload; `gui.gizmo`
 - [x] 3.2 All tests in `release` and `dev`; drag timing on a 2 M model; README/CLAUDE.md
-- [ ] 3.3 Manual check with the user
+- [x] 3.3 Manual check with the user
