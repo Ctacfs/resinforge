@@ -10,7 +10,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QLoggingCategory>
 #include <QPalette>
 #include <QQmlApplicationEngine>
@@ -50,7 +50,9 @@ QPalette darkPalette()
 
 int main(int argc, char* argv[])
 {
-    QGuiApplication app(argc, argv);
+    // QApplication (not QGuiApplication): desktop platform themes only provide their native file dialogs
+    // (path entry, hidden files, bookmarks) to widget applications — KDE's dialog is widget-based.
+    QApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("ResinForge"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("ResinForge"));
     QGuiApplication::setOrganizationName(QStringLiteral("ResinForge"));

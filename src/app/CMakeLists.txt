@@ -1,7 +1,7 @@
 # QRhi headers (<rhi/qrhi.h>) are semi-public: they live in GuiPrivate and have limited
 # compatibility guarantees across Qt minor versions. That is an accepted trade-off (see design.md).
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Concurrent ShaderTools)
+find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 Concurrent ShaderTools)
 # Up to Qt 6.8 the Gui package defines Qt6::GuiPrivate itself; newer Qt ships it as a separate package.
 if(NOT TARGET Qt6::GuiPrivate)
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
@@ -61,7 +61,7 @@ qt_add_shaders(resinforge "resinforge_shaders"
 )
 
 target_link_libraries(resinforge PRIVATE
-    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent
+    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent
     resinforge::core resinforge::input resinforge::settings_store resinforge::settings)
 
 set_target_properties(resinforge PROPERTIES

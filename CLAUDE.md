@@ -20,7 +20,7 @@ Product principles, scope and stack live in `openspec/config.yaml` — read it b
 
 ## Build
 
-Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.7 (Core, Gui, Quick, QuickControls2,
+Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.7 (Core, Gui, Widgets, Quick, QuickControls2,
 Concurrent, ShaderTools; `qt6-wayland` on Linux), GoogleTest (fetched automatically if not installed),
 optional libspnav for the SpaceMouse.
 
