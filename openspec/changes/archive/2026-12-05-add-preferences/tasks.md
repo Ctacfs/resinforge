@@ -17,14 +17,14 @@
 
 ## 4. Preferences window
 
-- [ ] 4.1 Create `PreferencesWindow.qml` (non-modal window, section list, stack, single instance, `Ctrl+,` in the *Edit* menu); verify it opens with `Ctrl+,` and the main window stays navigable
-- [ ] 4.2 Build the SpaceMouse page (mode, roll, sensitivity/translation/rotation sliders with log mapping, dead zone, six invert checkboxes, live axis indicator with dead-zone band, "no device" note, Restore defaults); verify with a screenshot and by toggling camera mode while navigating
-- [ ] 4.3 Build the Mouse page (orbit button, invert wheel, zoom to cursor, orbit speed, Restore defaults); verify each option in the running app
+- [x] 4.1 Create `PreferencesWindow.qml` (non-modal window, section list, stack, single instance, `Ctrl+,` in the *Edit* menu); verify it opens with `Ctrl+,` and the main window stays navigable
+- [x] 4.2 Build the SpaceMouse page (mode, roll, sensitivity/translation/rotation sliders with log mapping, dead zone, six invert checkboxes, live axis indicator with dead-zone band, "no device" note, Restore defaults); verify with a screenshot and by toggling camera mode while navigating
+- [x] 4.3 Build the Mouse page (orbit button, invert wheel, zoom to cursor, orbit speed, Restore defaults); verify each option in the running app
 - [x] 4.4 Add the dev option `--self-test-preferences <png>` and a `gui.prefs` CTest smoke test (screenshot of the open window, persisted change, preserved unknown key; every GUI test uses an isolated `--config`); verify it passes locally under Xvfb and in CI
-- [ ] 4.5 Add OK / Apply / Cancel: preview immediately, save on Apply/OK, revert on Cancel/Esc/close, Apply enabled only with unsaved changes (requested in the first review); verify with the extended `gui.prefs` test (applied change saved, reverted change not saved) and in the running app
+- [x] 4.5 Add OK / Apply / Cancel: preview immediately, save on Apply/OK, revert on Cancel/Esc/close, Apply enabled only with unsaved changes (requested in the first review); verify with the extended `gui.prefs` test (applied change saved, reverted change not saved) and in the running app
 - [x] 4.6 Regression test that settings reach the viewport (`gui.zoom-center`: zoom to cursor off → no picks); verify it fails without the Preferences → viewport wiring and passes with it
 
 ## 5. Documentation and review
 
 - [x] 5.1 Document settings (location, `--config`, sections) in README/CLAUDE.md; verify the documented paths match the actual file written on Linux
-- [ ] 5.2 Hands-on review with the user: switch to camera mode and confirm the SpaceMouse matches their Blender feel, adjust defaults only if the user asks; record the outcome in the PR description
+- [x] 5.2 Hands-on review with the user: switch to camera mode and confirm the SpaceMouse matches their Blender feel, adjust defaults only if the user asks; record the outcome in the PR description
