@@ -14,4 +14,4 @@
 
 - [x] 3.1 Self-test: extend `--self-test-zoom` (or a new mode) to double-click the model center and check the target moved onto the surface and the view matrix did not change; `gui.prefs` checks the new keys
 - [x] 3.2 All tests in `release` and `dev`; README/CLAUDE.md
-- [ ] 3.3 Manual check with the user: double-click pivot with mouse and SpaceMouse, marker, close-range speed
+- [x] 3.3 Manual check with the user: double-click pivot with mouse and SpaceMouse, marker, close-range speed
