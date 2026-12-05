@@ -13,7 +13,7 @@
 - [x] 2.3 Add the `linux-qt-lts` job (Ubuntu 24.04, Qt 6.8 via aqtinstall, libspnav-dev, release + warnings as errors, unit tests); verify it passes
 - [x] 2.4 Add the `windows` job (MSVC, Qt 6.8, release + warnings as errors, unit tests; trigger on PR/manual) and fix any portability errors/warnings without behavior changes; verify it passes on the PR
 - [x] 2.5 Add the `macos` job (Qt 6.8, release + warnings as errors, unit tests; trigger manual or label `ci:macos`) and fix portability issues; verify with one labeled or manual run
-- [ ] 2.6 Add `.github/dependabot.yml` for GitHub Actions (weekly); verify the file validates (Dependabot shows it in the repo's Insights → Dependency graph)
+- [x] 2.6 Add `.github/dependabot.yml` for GitHub Actions (weekly); verify the file validates (Dependabot shows it in the repo's Insights → Dependency graph)
 
 ## 3. Documentation and integration
 
