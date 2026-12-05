@@ -47,4 +47,13 @@ no override in code; `QSG_RHI_BACKEND` remains available for comparison.
 
 ## Go / no-go
 
-Pending hands-on review by the user (mouse and SpaceMouse feel on KDE Wayland) — task 6.2.
+Hands-on review by the user on KDE Wayland (2026-12-05): mouse navigation, SpaceMouse motion and buttons,
+spacenavd reconnect, drag-and-drop and error handling all work. **Decision: GO — continue with C++ / Qt.**
+
+Follow-ups from the review:
+- SpaceMouse: the current mapping is "object mode" (the scene follows the cap) with roll disabled
+  (like Blender's Lock Horizon). The user's Blender setup works in "camera mode" (the cap moves the
+  camera), which inverts every axis. Kept as is for now; a dedicated SpaceMouse settings section with an
+  object/camera mode switch, per-axis inversion and sensitivity comes in a separate change.
+- Model units: imported models are assumed to be in millimeters; models exported in inches show up tiny.
+  Unit selection / scaling on import is a future change.

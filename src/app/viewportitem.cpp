@@ -364,7 +364,7 @@ void ViewportItem::advanceSpaceMouse()
     const float dt = std::clamp(static_cast<float>(m_smClock.restart()) / 1000.0f, 0.0f, 0.05f);
     const float tx = shapeAxis(m_smState.tx), ty = shapeAxis(m_smState.ty), tz = shapeAxis(m_smState.tz);
     const float rx = shapeAxis(m_smState.rx), ry = shapeAxis(m_smState.ry), rz = shapeAxis(m_smState.rz);
-    if (tx == 0 && ty == 0 && tz == 0 && rx == 0 && ry == 0 && rz == 0) {
+    if (tx == 0 && ty == 0 && tz == 0 && rx == 0 && ry == 0) {
         m_smActive = false; // cap released: stop requesting frames
         return;
     }
@@ -372,9 +372,8 @@ void ViewportItem::advanceSpaceMouse()
     // "Object mode": the model follows the cap, so the camera moves the opposite way.
     const float rot = kSmRotateRadPerSec * dt;
     m_camera.orbit(-ry * rot, -rx * rot);
-    if (rz != 0.0f) {
-        m_camera.rotateLocal(0.0f, 0.0f, -rz * rot * 0.5f);
-    }
+    // Roll (rz) is ignored: like Blender's default "Lock Horizon", the view never banks.
+    (void)rz;
     const float pan = kSmPanDistancePerSec * m_camera.distance() * dt;
     m_camera.pan(-tx * pan, -ty * pan);
     m_camera.dolly(std::exp(tz * kSmZoomPerSec * dt));
