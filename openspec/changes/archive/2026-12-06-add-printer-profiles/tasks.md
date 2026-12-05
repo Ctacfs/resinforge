@@ -18,4 +18,4 @@
 
 - [x] 4.1 GUI self-test `--self-test-printers`: switch printer with models on the plate (plate size, volume check, no vertex upload, timing), create/duplicate/edit/save/delete in an isolated profiles dir, remembered choice; CTest `gui.printers`
 - [x] 4.2 Docs: README (printers, PrusaSlicer import/export), CLAUDE.md (layout, new options)
-- [ ] 4.3 Manual check with the user, including an INI exported from the user's PrusaSlicer if available
+- [x] 4.3 Manual check with the user, including an INI exported from the user's PrusaSlicer if available
