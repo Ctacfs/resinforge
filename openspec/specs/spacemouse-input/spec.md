@@ -7,7 +7,7 @@ Lets users navigate the 3D scene with a 3Dconnexion SpaceMouse, which is the mos
 ### Requirement: SpaceMouse navigation
 When a SpaceMouse is available, the system SHALL map its axes to camera motion: sliding the cap pans, pushing/pulling it zooms, tilting it forward/backward and twisting it rotates the view around the model, with motion speed proportional to deflection. The mapping SHALL be configurable in the Preferences window:
 - navigation mode: "object" (the scene follows the cap; default) or "camera" (the cap moves the camera, so every axis acts in the opposite direction);
-- roll: when enabled, sideways tilt banks the view; disabled by default so that the horizon stays level;
+- roll: when enabled, sideways tilt banks the view and all rotation is free around the view's own axes (no horizon lock, the view can turn upside down and back); disabled by default so that the horizon stays level and tilting stops at the top and bottom views;
 - inversion of each of the six axes individually, applied on top of the mode;
 - overall sensitivity, plus separate translation (pan and zoom) and rotation speed;
 - dead zone: deflection below this threshold is ignored.
