@@ -91,6 +91,28 @@ core::MouseSettings SettingsStore::loadMouse() const
     return r;
 }
 
+core::NavigationSettings SettingsStore::loadNavigation() const
+{
+    const QSettings& s = *m_settings;
+    core::NavigationSettings r;
+    r.doubleClickPivot = readBool(s, QStringLiteral("navigation/doubleClickPivot"), r.doubleClickPivot);
+    r.showPivot = readBool(s, QStringLiteral("navigation/showPivot"), r.showPivot);
+    r.closeRangeMm = readFloat(s, QStringLiteral("navigation/closeRangeMm"), r.closeRangeMm);
+    r.clamp();
+    return r;
+}
+
+void SettingsStore::save(const core::NavigationSettings& in)
+{
+    core::NavigationSettings v = in;
+    v.clamp();
+    QSettings& s = *m_settings;
+    s.setValue(QStringLiteral("navigation/doubleClickPivot"), v.doubleClickPivot);
+    s.setValue(QStringLiteral("navigation/showPivot"), v.showPivot);
+    s.setValue(QStringLiteral("navigation/closeRangeMm"), static_cast<double>(v.closeRangeMm));
+    writeSchemaVersion();
+}
+
 void SettingsStore::save(const core::SpaceMouseSettings& in)
 {
     core::SpaceMouseSettings v = in;

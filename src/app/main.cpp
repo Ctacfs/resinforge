@@ -232,15 +232,19 @@ int main(int argc, char* argv[])
             preferences.setProperty("mouseInvertWheel", true);
             preferences.setProperty("importDefaultUnit", 2); // inch
             preferences.setProperty("modelSpacing", 8.0);
+            preferences.setProperty("navShowPivot", false);
+            preferences.setProperty("navCloseRange", 30.0);
             const bool dirtyAfterEdit = preferences.dirty();
             QMetaObject::invokeMethod(&preferences, "apply");
             preferences.setProperty("mouseOrbitMiddle", true);
+            preferences.setProperty("navDoubleClickPivot", false); // reverted below
             QTimer::singleShot(300, prefsWindow, [prefsWindow, out, &preferences, dirtyAfterEdit] {
                 const bool saved = prefsWindow->grabWindow().save(out);
                 QMetaObject::invokeMethod(&preferences, "revert");
                 const bool ok = saved && dirtyAfterEdit && !preferences.dirty() && !preferences.mouseOrbitMiddle() &&
                                 preferences.mouseInvertWheel() && preferences.importDefaultUnit() == 2 &&
-                                preferences.modelSpacing() == 8.0;
+                                preferences.modelSpacing() == 8.0 && !preferences.navShowPivot() &&
+                                preferences.navDoubleClickPivot() && preferences.navCloseRange() == 30.0;
                 qInfo("self-test-preferences: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(out));
                 QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
             });

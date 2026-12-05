@@ -8,9 +8,13 @@
 #include "resinforge/input/spacemouse.hpp"
 
 #include <QElapsedTimer>
+#include <QPointF>
+#include <QTimer>
 #include <QMatrix4x4>
 #include <QQuickRhiItem>
 #include <QUrl>
+
+#include <optional>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -31,7 +35,7 @@ struct RenderItem
     bool outOfVolume = false;
 };
 
-enum class PickPurpose { Zoom, Select };
+enum class PickPurpose { Zoom, Select, Pivot };
 
 // 3D viewport: owns the camera and the displayed model (GUI thread); rendering happens in
 // ViewportRenderer on the Qt Quick render thread. The item only requests frames when something
@@ -54,6 +58,9 @@ class ViewportItem : public QQuickRhiItem
     Q_PROPERTY(bool spaceMouseConnected READ spaceMouseConnected NOTIFY spaceMouseConnectedChanged)
     Q_PROPERTY(QString printerName READ printerName CONSTANT)
     // Raw SpaceMouse deflection [tx, ty, tz, rx, ry, rz] in [-1, 1], for the preferences indicator.
+    // Orbit center marker: visible while the view moves and shortly after (if enabled), in item coordinates.
+    Q_PROPERTY(bool pivotVisible READ pivotVisible NOTIFY pivotChanged)
+    Q_PROPERTY(QPointF pivotPos READ pivotPos NOTIFY pivotChanged)
     Q_PROPERTY(QVariantList spaceMouseAxes READ spaceMouseAxes NOTIFY spaceMouseAxesChanged)
 
 public:
@@ -72,6 +79,10 @@ public:
     bool spaceMouseConnected() const;
     QString printerName() const;
     QVariantList spaceMouseAxes() const;
+    bool pivotVisible() const { return m_pivotVisible; }
+    QPointF pivotPos() const { return m_pivotPos; }
+    // For tests.
+    const resinforge::core::OrbitCamera& camera() const { return m_camera; }
     // Number of model meshes handed to the renderer for upload (for tests: transforms must not upload).
     quint64 vertexUploads() const { return m_vertexUploads; }
 
@@ -95,6 +106,9 @@ signals:
     void pickApplied(const QString& source);
     // Emitted after a click-selection pick; id 0 means empty space.
     void selectPickApplied(quint64 objectId);
+    // Emitted after a double-click orbit-center pick; hit is false on empty space.
+    void pivotPickApplied(bool hit);
+    void pivotChanged();
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -102,6 +116,7 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
 
 private:
@@ -118,6 +133,9 @@ private:
     void onSpaceMouseButton(int index, bool pressed);
     void advanceSpaceMouse();
     void stopSpaceMouse();
+    // Shows the orbit center marker (if enabled) and restarts its hide timer; updates its position.
+    void touchPivotMarker();
+    void updatePivotPos();
 
     // Scene (GUI thread; read by the renderer in synchronize()).
     resinforge::core::OrbitCamera m_camera;
@@ -159,6 +177,15 @@ private:
     // Navigation settings (copied from Preferences on change).
     resinforge::core::SpaceMouseSettings m_spaceMouseSettings;
     resinforge::core::MouseSettings m_mouseSettings;
+    resinforge::core::NavigationSettings m_navSettings;
+    bool m_pivotVisible = false;
+    QPointF m_pivotPos;
+    QTimer m_pivotHideTimer;
+    std::optional<QPointF> m_pendingPivotPick; // double-click while another pick was in flight
+    // Camera state at the last frame, to detect motion for the marker.
+    resinforge::core::Vec3 m_lastEye{};
+    resinforge::core::Quat m_lastOrientation{};
+    resinforge::core::Vec3 m_lastOrbitCenter{};
 
     // Frame statistics.
     QElapsedTimer m_frameClock;

@@ -26,6 +26,11 @@ public:
     [[nodiscard]] Vec3 target() const { return m_target; }
     [[nodiscard]] float distance() const { return m_distance; }
     [[nodiscard]] float fovY() const { return m_fovY; }
+    // Close-range floor (mm): zoom and pan speed are computed from at least this distance, and zooming in
+    // closer than it pushes the target forward ("dolly through").
+    void setCloseRange(float mm) { m_closeRange = mm; }
+    [[nodiscard]] float closeRange() const { return m_closeRange; }
+    [[nodiscard]] float speedDistance() const { return m_distance > m_closeRange ? m_distance : m_closeRange; }
     [[nodiscard]] Quat orientation() const { return m_orientation; }
 
     [[nodiscard]] Vec3 right() const { return m_orientation.rotate({1, 0, 0}); }
@@ -33,9 +38,23 @@ public:
     [[nodiscard]] Vec3 forward() const { return m_orientation.rotate({0, 0, -1}); }
     [[nodiscard]] Vec3 eye() const { return m_target - forward() * m_distance; }
 
+    // Orbit center set by the user (e.g. double-click on the surface). It may lie off the view axis:
+    // rotation then turns the camera around it, zoom moves towards it, and the target is kept on the view
+    // axis at the pivot's depth. setPivot() does not move the camera. Cleared by setTarget(),
+    // setViewDirection(), fit(), and when the camera passes the pivot.
+    void setPivot(Vec3 point);
+    void clearPivot() { m_pivot.reset(); }
+    [[nodiscard]] const std::optional<Vec3>& pivot() const { return m_pivot; }
+    // The point rotation turns around: the pivot if set, otherwise the target.
+    [[nodiscard]] Vec3 orbitCenter() const { return m_pivot ? *m_pivot : m_target; }
+
     // Looks at the target from the given direction (target -> eye), keeping world Z up.
     void setViewDirection(Vec3 towardsEye);
-    void setTarget(Vec3 target) { m_target = target; }
+    void setTarget(Vec3 target)
+    {
+        m_target = target;
+        m_pivot.reset();
+    }
     void setDistance(float d);
 
     // Turntable orbit: yaw around world Z, pitch around the camera's right axis. Pitch never tips the
@@ -61,8 +80,15 @@ public:
     [[nodiscard]] std::pair<float, float> clipPlanes(const Aabb& scene) const;
 
 private:
+    // Applies a new orientation, turning the eye around the pivot (if any).
+    void applyOrientation(const Quat& next);
+    // Keeps the eye, puts the target on the view axis at the pivot's depth; drops a pivot behind the eye.
+    void syncTargetToPivot();
+
     Vec3 m_target{};
     float m_distance = 300.0f;
+    float m_closeRange = 15.0f;
+    std::optional<Vec3> m_pivot;
     float m_fovY = degToRad(35.0f);
     Quat m_orientation{};
 };

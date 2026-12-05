@@ -270,6 +270,20 @@ ApplicationWindow {
                 }
             }
 
+            // Orbit center marker (constant size, on top of the models).
+            Rectangle {
+                objectName: "pivotMarker"
+                visible: viewport.pivotVisible
+                width: 10
+                height: 10
+                radius: 5
+                x: viewport.x + viewport.pivotPos.x - width / 2
+                y: viewport.y + viewport.pivotPos.y - height / 2
+                color: "#ffd54f"
+                border.color: "#202020"
+                border.width: 2
+            }
+
             PerfOverlay {
                 viewport: viewport
                 visible: overlayAction.checked

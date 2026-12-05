@@ -2,16 +2,14 @@
 
 #include "preferences.h"
 #include "printerprofile.h"
-#include "scenecontroller.h"
-#include "viewportrenderer.h"
-
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/stl.hpp"
+#include "scenecontroller.h"
+#include "viewportrenderer.h"
 
 #include <QLoggingCategory>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
-
 #include <algorithm>
 #include <cmath>
 
@@ -23,22 +21,32 @@ namespace {
 core::MouseButton toCoreButton(Qt::MouseButton b)
 {
     switch (b) {
-    case Qt::LeftButton: return core::MouseButton::Left;
-    case Qt::MiddleButton: return core::MouseButton::Middle;
-    case Qt::RightButton: return core::MouseButton::Right;
-    default: return core::MouseButton::Other;
+    case Qt::LeftButton:
+        return core::MouseButton::Left;
+    case Qt::MiddleButton:
+        return core::MouseButton::Middle;
+    case Qt::RightButton:
+        return core::MouseButton::Right;
+    default:
+        return core::MouseButton::Other;
     }
 }
 
 QString graphicsApiName(QSGRendererInterface::GraphicsApi api)
 {
     switch (api) {
-    case QSGRendererInterface::Vulkan: return QStringLiteral("Vulkan");
-    case QSGRendererInterface::OpenGL: return QStringLiteral("OpenGL");
-    case QSGRendererInterface::Direct3D11: return QStringLiteral("Direct3D 11");
-    case QSGRendererInterface::Direct3D12: return QStringLiteral("Direct3D 12");
-    case QSGRendererInterface::Metal: return QStringLiteral("Metal");
-    default: return QStringLiteral("other");
+    case QSGRendererInterface::Vulkan:
+        return QStringLiteral("Vulkan");
+    case QSGRendererInterface::OpenGL:
+        return QStringLiteral("OpenGL");
+    case QSGRendererInterface::Direct3D11:
+        return QStringLiteral("Direct3D 11");
+    case QSGRendererInterface::Direct3D12:
+        return QStringLiteral("Direct3D 12");
+    case QSGRendererInterface::Metal:
+        return QStringLiteral("Metal");
+    default:
+        return QStringLiteral("other");
     }
 }
 } // namespace
@@ -58,15 +66,31 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
     connect(m_spaceMouse.get(), &input::SpaceMouseSource::motion, this, &ViewportItem::onSpaceMouseMotion);
     connect(m_spaceMouse.get(), &input::SpaceMouseSource::button, this, &ViewportItem::onSpaceMouseButton);
 
+    m_pivotHideTimer.setSingleShot(true);
+    m_pivotHideTimer.setInterval(1000);
+    connect(&m_pivotHideTimer, &QTimer::timeout, this, [this] {
+        if (m_pivotVisible) {
+            m_pivotVisible = false;
+            emit pivotChanged();
+        }
+    });
+
     // Navigation settings: copied now and on every change (live application).
     if (Preferences* prefs = Preferences::instance()) {
         auto apply = [this, prefs] {
             m_spaceMouseSettings = prefs->spaceMouse();
             m_mouseSettings = prefs->mouse();
+            m_navSettings = prefs->navigation();
+            m_camera.setCloseRange(m_navSettings.closeRangeMm);
+            if (!m_navSettings.showPivot && m_pivotVisible) {
+                m_pivotVisible = false;
+                emit pivotChanged();
+            }
         };
         apply();
         connect(prefs, &Preferences::spaceMouseChanged, this, apply);
         connect(prefs, &Preferences::mouseChanged, this, apply);
+        connect(prefs, &Preferences::navigationChanged, this, apply);
     }
 
     if (SceneController* scene = SceneController::instance()) {
@@ -121,7 +145,8 @@ void ViewportItem::onSceneChanged()
             item.mesh = o.mesh;
             item.model = toQMatrix(w);
             item.selected = scene->scene().isSelected(o.id);
-            item.outOfVolume = core::volumeViolations(w.bounds, scene->scene().volume()) != core::kInsideVolume;
+            item.outOfVolume =
+                core::volumeViolations(w.bounds, scene->scene().volume()) != core::kInsideVolume;
             m_items.push_back(std::move(item));
             if (w.bounds.valid) {
                 m_worldBounds.extend({float(w.bounds.min.x), float(w.bounds.min.y), float(w.bounds.min.z)});
@@ -199,8 +224,8 @@ void ViewportItem::itemChange(ItemChange change, const ItemChangeData& value)
         disconnect(m_activeChangedConnection);
         if (QQuickWindow* w = value.window) {
             // frameSwapped is emitted on the render thread; handle it on the GUI thread.
-            m_frameSwappedConnection =
-                connect(w, &QQuickWindow::frameSwapped, this, &ViewportItem::onFrameSwapped, Qt::QueuedConnection);
+            m_frameSwappedConnection = connect(w, &QQuickWindow::frameSwapped, this,
+                                               &ViewportItem::onFrameSwapped, Qt::QueuedConnection);
             m_afterAnimatingConnection =
                 connect(w, &QQuickWindow::afterAnimating, this, &ViewportItem::advanceSpaceMouse);
             m_activeChangedConnection = connect(w, &QWindow::activeChanged, this, [this] {
@@ -266,8 +291,8 @@ void ViewportItem::mouseMoveEvent(QMouseEvent* event)
     const auto dx = static_cast<float>(delta.x());
     const auto dy = static_cast<float>(delta.y());
 
-    const core::MouseAction action =
-        core::mouseActionFor(toCoreButton(m_dragButton), event->modifiers() & Qt::ShiftModifier, m_mouseSettings);
+    const core::MouseAction action = core::mouseActionFor(
+        toCoreButton(m_dragButton), event->modifiers() & Qt::ShiftModifier, m_mouseSettings);
     if (action == core::MouseAction::Orbit) {
         const float k = core::mouseOrbitRadiansPerPixel(m_mouseSettings);
         m_camera.orbit(-dx * k, -dy * k);
@@ -288,6 +313,66 @@ void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
         m_dragButton = Qt::NoButton;
     }
     event->accept();
+}
+
+void ViewportItem::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    // Qt sends press, release, press, double-click, release: both clicks select as usual (the same model),
+    // the pivot pick runs after the selection pick.
+    if (event->button() == Qt::RightButton && m_navSettings.doubleClickPivot) {
+        // Reset the orbit center: selected models' center, or the plate center without a selection.
+        core::Vec3 center{0.0f, 0.0f, 0.0f};
+        SceneController* scene = SceneController::instance();
+        if (scene && scene->selectionCount() > 0) {
+            const auto b = scene->boundsOf(scene->scene().selection());
+            if (b.valid) {
+                const auto c = b.center();
+                center = {static_cast<float>(c.x), static_cast<float>(c.y), static_cast<float>(c.z)};
+            }
+        }
+        m_camera.setPivot(center);
+        touchPivotMarker();
+        update();
+        emit pivotPickApplied(m_camera.pivot().has_value());
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::LeftButton && m_navSettings.doubleClickPivot && hasModel()) {
+        if (m_pickInFlight) {
+            m_pendingPivotPick = event->position(); // usually the selection pick of the first click
+        } else {
+            requestPick(event->position(), PickPurpose::Pivot, event->modifiers());
+        }
+    }
+    event->accept();
+}
+
+void ViewportItem::touchPivotMarker()
+{
+    if (!m_navSettings.showPivot) {
+        return;
+    }
+    updatePivotPos();
+    m_pivotHideTimer.start();
+}
+
+void ViewportItem::updatePivotPos()
+{
+    const core::Vec3 p = m_camera.orbitCenter() - m_camera.eye();
+    const float z = core::dot(p, m_camera.forward());
+    const bool visible = m_navSettings.showPivot && z > 1e-3f;
+    QPointF pos = m_pivotPos;
+    if (visible) {
+        const float t = std::tan(m_camera.fovY() * 0.5f);
+        const float x = core::dot(p, m_camera.right()) / (z * t * aspect());
+        const float y = core::dot(p, m_camera.up()) / (z * t);
+        pos = {(x + 1.0) * 0.5 * width(), (1.0 - y) * 0.5 * height()};
+    }
+    if (visible != m_pivotVisible || pos != m_pivotPos) {
+        m_pivotVisible = visible;
+        m_pivotPos = pos;
+        emit pivotChanged();
+    }
 }
 
 void ViewportItem::wheelEvent(QWheelEvent* event)
@@ -320,7 +405,8 @@ void ViewportItem::requestPick(QPointF itemPos, PickPurpose purpose, Qt::Keyboar
     ++m_pickId;
     m_pickPurpose = purpose;
     m_pickModifiers = modifiers;
-    m_pickNdc = {2.0 * itemPos.x() / std::max(width(), 1.0) - 1.0, 1.0 - 2.0 * itemPos.y() / std::max(height(), 1.0)};
+    m_pickNdc = {2.0 * itemPos.x() / std::max(width(), 1.0) - 1.0,
+                 1.0 - 2.0 * itemPos.y() / std::max(height(), 1.0)};
     m_pickCamera = m_camera;
     update();
 }
@@ -330,12 +416,35 @@ void ViewportItem::applyPick(quint64 pickId, float distance, quint64 objectId)
     if (!m_pickInFlight || pickId != m_pickId) {
         return;
     }
+    auto runPendingPivot = [this] {
+        if (m_pendingPivotPick) {
+            const QPointF pos = *m_pendingPivotPick;
+            m_pendingPivotPick.reset();
+            requestPick(pos, PickPurpose::Pivot, Qt::NoModifier);
+        }
+    };
     if (m_pickPurpose == PickPurpose::Select) {
         m_pickInFlight = false;
         if (SceneController* scene = SceneController::instance()) {
             scene->selectObject(objectId, m_pickModifiers);
         }
         emit selectPickApplied(objectId);
+        runPendingPivot();
+        return;
+    }
+    if (m_pickPurpose == PickPurpose::Pivot) {
+        m_pickInFlight = false;
+        const bool hit = distance > 0.0f;
+        if (hit) {
+            const core::Ray ray = m_pickCamera.rayThroughNdc(static_cast<float>(m_pickNdc.x()),
+                                                             static_cast<float>(m_pickNdc.y()), aspect());
+            const core::Vec3 point = ray.origin + ray.direction * distance;
+            m_camera.setPivot(point);
+            qCDebug(lcViewport, "orbit center: (%.2f, %.2f, %.2f)", point.x, point.y, point.z);
+            touchPivotMarker();
+            update();
+        }
+        emit pivotPickApplied(hit);
         return;
     }
     const core::Ray ray = m_pickCamera.rayThroughNdc(static_cast<float>(m_pickNdc.x()),
@@ -351,11 +460,13 @@ void ViewportItem::applyPick(quint64 pickId, float distance, quint64 objectId)
     }
     qCDebug(lcViewport, "zoom-to-cursor: ndc (%.3f, %.3f) -> %s point (%.2f, %.2f, %.2f), distance %.2f mm",
             m_pickNdc.x(), m_pickNdc.y(), source, point.x, point.y, point.z, double(distance));
-    m_camera.zoomTowards(point, static_cast<float>(std::pow(core::nav::kZoomPerWheelStep, m_pendingZoomSteps)));
+    m_camera.zoomTowards(point,
+                         static_cast<float>(std::pow(core::nav::kZoomPerWheelStep, m_pendingZoomSteps)));
     m_pendingZoomSteps = 0.0;
     m_pickInFlight = false;
     update();
     emit pickApplied(QString::fromLatin1(source));
+    runPendingPivot();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -413,24 +524,31 @@ void ViewportItem::advanceSpaceMouse()
             m_benchSeconds = 0.0;
             std::vector<double> intervals;
             for (std::size_t i = 1; i < m_benchFrameTimes.size(); ++i) {
-                intervals.push_back(static_cast<double>(m_benchFrameTimes[i] - m_benchFrameTimes[i - 1]) / 1e6);
+                intervals.push_back(static_cast<double>(m_benchFrameTimes[i] - m_benchFrameTimes[i - 1]) /
+                                    1e6);
             }
             std::sort(intervals.begin(), intervals.end());
-            const double total = static_cast<double>(m_benchFrameTimes.back() - m_benchFrameTimes.front()) / 1e9;
+            const double total =
+                static_cast<double>(m_benchFrameTimes.back() - m_benchFrameTimes.front()) / 1e9;
             auto pct = [&](double p) {
-                return intervals.empty() ? 0.0 : intervals[std::min(intervals.size() - 1, static_cast<std::size_t>(p * static_cast<double>(intervals.size())))];
+                return intervals.empty()
+                           ? 0.0
+                           : intervals[std::min(
+                                 intervals.size() - 1,
+                                 static_cast<std::size_t>(p * static_cast<double>(intervals.size())))];
             };
-            emit benchmarkFinished(QStringLiteral("orbit benchmark: %1 frames in %2 s = %3 FPS; frame time median "
-                                                  "%4 ms, p95 %5 ms, p99 %6 ms, max %7 ms; %8 triangles, %9")
-                                       .arg(intervals.size())
-                                       .arg(total, 0, 'f', 2)
-                                       .arg(total > 0 ? double(intervals.size()) / total : 0.0, 0, 'f', 1)
-                                       .arg(pct(0.5), 0, 'f', 2)
-                                       .arg(pct(0.95), 0, 'f', 2)
-                                       .arg(pct(0.99), 0, 'f', 2)
-                                       .arg(intervals.empty() ? 0.0 : intervals.back(), 0, 'f', 2)
-                                       .arg(triangleCount())
-                                       .arg(m_graphicsApi));
+            emit benchmarkFinished(
+                QStringLiteral("orbit benchmark: %1 frames in %2 s = %3 FPS; frame time median "
+                               "%4 ms, p95 %5 ms, p99 %6 ms, max %7 ms; %8 triangles, %9")
+                    .arg(intervals.size())
+                    .arg(total, 0, 'f', 2)
+                    .arg(total > 0 ? double(intervals.size()) / total : 0.0, 0, 'f', 1)
+                    .arg(pct(0.5), 0, 'f', 2)
+                    .arg(pct(0.95), 0, 'f', 2)
+                    .arg(pct(0.99), 0, 'f', 2)
+                    .arg(intervals.empty() ? 0.0 : intervals.back(), 0, 'f', 2)
+                    .arg(triangleCount())
+                    .arg(m_graphicsApi));
         }
         return;
     }
@@ -438,8 +556,10 @@ void ViewportItem::advanceSpaceMouse()
         return;
     }
     const float dt = std::clamp(static_cast<float>(m_smClock.restart()) / 1000.0f, 0.0f, 0.05f);
-    const core::Axes6 axes{{m_smState.tx, m_smState.ty, m_smState.tz, m_smState.rx, m_smState.ry, m_smState.rz}};
-    const core::CameraDelta delta = core::mapSpaceMouse(axes, m_spaceMouseSettings, dt, m_camera.distance());
+    const core::Axes6 axes{
+        {m_smState.tx, m_smState.ty, m_smState.tz, m_smState.rx, m_smState.ry, m_smState.rz}};
+    const core::CameraDelta delta =
+        core::mapSpaceMouse(axes, m_spaceMouseSettings, dt, m_camera.speedDistance());
     if (delta.isZero()) {
         m_smActive = false; // cap released (or inside the dead zone): stop requesting frames
         return;
@@ -472,9 +592,30 @@ void ViewportItem::onFrameSwapped()
 
     if (m_pendingLoadMs >= 0.0 && m_itemsTakenGeneration >= m_awaitedGeneration) {
         // Time to load plus the wait until this frame showed the new model.
-        m_lastLoadMs = m_pendingLoadMs + static_cast<double>(m_frameClock.nsecsElapsed() - m_loadedAtNs) / 1e6;
+        m_lastLoadMs =
+            m_pendingLoadMs + static_cast<double>(m_frameClock.nsecsElapsed() - m_loadedAtNs) / 1e6;
         m_pendingLoadMs = -1.0;
         emit lastLoadMsChanged();
+    }
+
+    // Orbit center marker: any camera motion shows it and restarts its hide timer.
+    {
+        const core::Vec3 eye = m_camera.eye();
+        const core::Quat q = m_camera.orientation();
+        const core::Vec3 center = m_camera.orbitCenter();
+        const bool moved = core::length(eye - m_lastEye) > 1e-5f ||
+                           std::abs(q.w - m_lastOrientation.w) + std::abs(q.x - m_lastOrientation.x) +
+                                   std::abs(q.y - m_lastOrientation.y) + std::abs(q.z - m_lastOrientation.z) >
+                               1e-6f ||
+                           core::length(center - m_lastOrbitCenter) > 1e-5f;
+        m_lastEye = eye;
+        m_lastOrientation = q;
+        m_lastOrbitCenter = center;
+        if (moved && m_frameCount > 1) {
+            touchPivotMarker();
+        } else if (m_pivotVisible) {
+            updatePivotPos(); // resize etc.
+        }
     }
 
     if (m_graphicsApi.isEmpty() && window() && window()->rendererInterface()) {

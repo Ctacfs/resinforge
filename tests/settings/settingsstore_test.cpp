@@ -141,3 +141,24 @@ TEST_F(SettingsStoreTest, ArrangeSpacing)
     writeRaw(QStringLiteral("[models]\narrangeSpacing=wide\n"));
     EXPECT_EQ(SettingsStore(path()).loadModels().arrangeSpacing, 5.0);
 }
+
+TEST_F(SettingsStoreTest, Navigation)
+{
+    {
+        SettingsStore store(path());
+        EXPECT_EQ(store.loadNavigation(), core::NavigationSettings{});
+        core::NavigationSettings n;
+        n.doubleClickPivot = false;
+        n.showPivot = false;
+        n.closeRangeMm = 40.0f;
+        store.save(n);
+    }
+    const auto n = SettingsStore(path()).loadNavigation();
+    EXPECT_FALSE(n.doubleClickPivot);
+    EXPECT_FALSE(n.showPivot);
+    EXPECT_FLOAT_EQ(n.closeRangeMm, 40.0f);
+    writeRaw(QStringLiteral("[navigation]\ncloseRangeMm=500\nshowPivot=maybe\n"));
+    const auto c = SettingsStore(path()).loadNavigation();
+    EXPECT_FLOAT_EQ(c.closeRangeMm, 100.0f);
+    EXPECT_TRUE(c.showPivot);
+}

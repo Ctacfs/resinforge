@@ -33,6 +33,12 @@ class Preferences : public QObject
     Q_PROPERTY(double smTranslationSpeed READ smTranslationSpeed WRITE setSmTranslationSpeed NOTIFY spaceMouseChanged)
     Q_PROPERTY(double smRotationSpeed READ smRotationSpeed WRITE setSmRotationSpeed NOTIFY spaceMouseChanged)
     Q_PROPERTY(double smDeadZone READ smDeadZone WRITE setSmDeadZone NOTIFY spaceMouseChanged)
+    // Navigation (mouse and SpaceMouse)
+    Q_PROPERTY(bool navDoubleClickPivot READ navDoubleClickPivot WRITE setNavDoubleClickPivot NOTIFY navigationChanged)
+    Q_PROPERTY(bool navShowPivot READ navShowPivot WRITE setNavShowPivot NOTIFY navigationChanged)
+    Q_PROPERTY(double navCloseRange READ navCloseRange WRITE setNavCloseRange NOTIFY navigationChanged)
+    Q_PROPERTY(double minCloseRange READ minCloseRange CONSTANT)
+    Q_PROPERTY(double maxCloseRange READ maxCloseRange CONSTANT)
     // Mouse
     Q_PROPERTY(bool mouseOrbitMiddle READ mouseOrbitMiddle WRITE setMouseOrbitMiddle NOTIFY mouseChanged)
     Q_PROPERTY(bool mouseInvertWheel READ mouseInvertWheel WRITE setMouseInvertWheel NOTIFY mouseChanged)
@@ -60,6 +66,15 @@ public:
 
     const resinforge::core::SpaceMouseSettings& spaceMouse() const { return m_sm; }
     const resinforge::core::MouseSettings& mouse() const { return m_mouse; }
+    const resinforge::core::NavigationSettings& navigation() const { return m_nav; }
+    bool navDoubleClickPivot() const { return m_nav.doubleClickPivot; }
+    bool navShowPivot() const { return m_nav.showPivot; }
+    double navCloseRange() const { return m_nav.closeRangeMm; }
+    static double minCloseRange() { return resinforge::core::NavigationSettings::kMinCloseRange; }
+    static double maxCloseRange() { return resinforge::core::NavigationSettings::kMaxCloseRange; }
+    void setNavDoubleClickPivot(bool v);
+    void setNavShowPivot(bool v);
+    void setNavCloseRange(double v);
     const resinforge::core::ModelSettings& models() const { return m_models; }
 
     bool smCameraMode() const { return m_sm.mode == resinforge::core::SpaceMouseMode::Camera; }
@@ -85,7 +100,11 @@ public:
     static double maxFactor() { return resinforge::core::SpaceMouseSettings::kMaxFactor; }
     static double maxDeadZone() { return resinforge::core::SpaceMouseSettings::kMaxDeadZone; }
     QString fileName() const;
-    bool dirty() const { return m_sm != m_appliedSm || m_mouse != m_appliedMouse || m_models != m_appliedModels; }
+    bool dirty() const
+    {
+        return m_sm != m_appliedSm || m_mouse != m_appliedMouse || m_models != m_appliedModels ||
+               m_nav != m_appliedNav;
+    }
 
     void setSmCameraMode(bool v);
     void setSmRoll(bool v);
@@ -106,7 +125,7 @@ public:
     void setImportDefaultUnit(int v);
     void setModelSpacing(double v);
 
-    // section: "spacemouse", "mouse" or "models". Like any edit, it needs apply() to be saved.
+    // section: "navigation", "spacemouse", "mouse" or "models". Like any edit, it needs apply() to be saved.
     Q_INVOKABLE void restoreDefaults(const QString& section);
     // Saves the current values.
     Q_INVOKABLE void apply();
@@ -120,6 +139,7 @@ public:
 signals:
     void spaceMouseChanged();
     void mouseChanged();
+    void navigationChanged();
     void modelsChanged();
     void dirtyChanged();
 
@@ -127,6 +147,7 @@ private:
     void setSmInvert(std::size_t axis, bool v);
     void updateSpaceMouse(resinforge::core::SpaceMouseSettings next);
     void updateMouse(resinforge::core::MouseSettings next);
+    void updateNavigation(resinforge::core::NavigationSettings next);
     void updateModels(resinforge::core::ModelSettings next);
 
     std::unique_ptr<resinforge::settings::SettingsStore> m_store;
@@ -136,4 +157,6 @@ private:
     resinforge::core::MouseSettings m_appliedMouse;
     resinforge::core::ModelSettings m_models;
     resinforge::core::ModelSettings m_appliedModels;
+    resinforge::core::NavigationSettings m_nav;
+    resinforge::core::NavigationSettings m_appliedNav;
 };

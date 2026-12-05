@@ -196,3 +196,97 @@ TEST(OrbitCamera, DollyFarAwayIsMultiplicative)
     EXPECT_NEAR(cam.distance(), 150.0f, 1e-3f);
     EXPECT_EQ(cam.target(), target);
 }
+
+TEST(OrbitCamera, CloseRangeFloor)
+{
+    OrbitCamera cam;
+    cam.setCloseRange(15.0f);
+    cam.setDistance(15.0f);
+    Vec3 eye = cam.eye();
+    cam.dolly(0.9f);
+    const float stepAtFloor = length(cam.eye() - eye);
+    cam.setDistance(2.0f);
+    eye = cam.eye();
+    cam.dolly(0.9f);
+    EXPECT_NEAR(length(cam.eye() - eye), stepAtFloor, 1e-3f);
+    EXPECT_FLOAT_EQ(cam.speedDistance(), 15.0f);
+    EXPECT_NEAR(cam.worldPerPixelAtTarget(1000.0f), [&] {
+        OrbitCamera far;
+        far.setDistance(15.0f);
+        return far.worldPerPixelAtTarget(1000.0f);
+    }(), 1e-6f);
+    cam.setDistance(200.0f);
+    EXPECT_FLOAT_EQ(cam.speedDistance(), 200.0f);
+}
+
+namespace {
+bool vecNear(Vec3 a, Vec3 b, float eps) { return length(a - b) < eps; }
+} // namespace
+
+TEST(OrbitCamera, SetPivotKeepsTheView)
+{
+    OrbitCamera cam;
+    cam.setDistance(200.0f);
+    const Vec3 eye = cam.eye();
+    const Vec3 fwd = cam.forward();
+    const Vec3 p = cam.target() + cam.right() * 20.0f + cam.up() * 10.0f - fwd * 30.0f; // off-axis
+    cam.setPivot(p);
+    ASSERT_TRUE(cam.pivot().has_value());
+    EXPECT_TRUE(vecNear(cam.eye(), eye, 1e-3f));
+    EXPECT_TRUE(vecNear(cam.forward(), fwd, 1e-6f));
+    EXPECT_NEAR(cam.distance(), dot(p - eye, fwd), 1e-3f);
+    EXPECT_TRUE(vecNear(cam.orbitCenter(), p, 1e-6f));
+}
+
+TEST(OrbitCamera, RotationTurnsAroundThePivot)
+{
+    OrbitCamera cam;
+    cam.setDistance(200.0f);
+    const Vec3 p = cam.target() + cam.right() * 25.0f;
+    cam.setPivot(p);
+    const float before = length(cam.eye() - p);
+    // Direction from the eye to the pivot, in camera-local terms, must not change: the pivot stays put
+    // on screen while orbiting and rotating.
+    auto local = [&] {
+        const Vec3 d = normalize(p - cam.eye());
+        return Vec3{dot(d, cam.right()), dot(d, cam.up()), dot(d, cam.forward())};
+    };
+    const Vec3 l0 = local();
+    cam.orbit(0.4f, 0.2f);
+    EXPECT_NEAR(length(cam.eye() - p), before, 1e-2f);
+    EXPECT_TRUE(vecNear(local(), l0, 1e-4f));
+    cam.rotateLocal(0.1f, -0.3f, 0.2f);
+    EXPECT_NEAR(length(cam.eye() - p), before, 1e-2f);
+    EXPECT_TRUE(vecNear(local(), l0, 1e-4f));
+    ASSERT_TRUE(cam.pivot().has_value());
+}
+
+TEST(OrbitCamera, DollyMovesTowardsThePivotAndPassesIt)
+{
+    OrbitCamera cam;
+    cam.setCloseRange(15.0f);
+    cam.setDistance(200.0f);
+    const Vec3 p = cam.target() + cam.right() * 30.0f;
+    cam.setPivot(p);
+    const Vec3 dir0 = normalize(p - cam.eye());
+    cam.dolly(0.5f);
+    EXPECT_TRUE(vecNear(normalize(p - cam.eye()), dir0, 1e-4f)); // straight towards the pivot
+    Vec3 eye = cam.eye();
+    for (int i = 0; i < 200; ++i) {
+        cam.dolly(0.9f);
+        ASSERT_GT(length(cam.eye() - eye), 0.4f) << "step " << i;
+        eye = cam.eye();
+    }
+    EXPECT_FALSE(cam.pivot().has_value()); // passed it
+}
+
+TEST(OrbitCamera, FitAndResetClearThePivot)
+{
+    OrbitCamera cam;
+    cam.setPivot(cam.target() + Vec3{5, 0, 0});
+    cam.fit(Aabb{{-10, -10, -10}, {10, 10, 10}, true}, 1.5f);
+    EXPECT_FALSE(cam.pivot().has_value());
+    cam.setPivot(cam.target() + Vec3{5, 0, 0});
+    cam.setViewDirection({0, -1, 1});
+    EXPECT_FALSE(cam.pivot().has_value());
+}
