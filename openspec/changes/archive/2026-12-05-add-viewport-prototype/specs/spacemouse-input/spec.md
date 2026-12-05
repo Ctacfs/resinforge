@@ -6,8 +6,12 @@ Lets users navigate the 3D scene with a 3Dconnexion SpaceMouse, which is the mos
 
 ## ADDED Requirements
 
-### Requirement: Six-axis navigation
-When a SpaceMouse is available, the system SHALL map its six axes to camera motion: pushing/pulling and sliding the cap pans and zooms, tilting and twisting rotates the view around the model, with motion speed proportional to deflection.
+### Requirement: SpaceMouse navigation
+When a SpaceMouse is available, the system SHALL map its axes to camera motion: sliding the cap pans, pushing/pulling it zooms, tilting it forward/backward and twisting it rotates the view around the model, with motion speed proportional to deflection. Sideways tilt (roll) SHALL be ignored so that the horizon stays level. In the default "object" mapping the scene follows the cap.
+
+#### Scenario: Horizon stays level
+- **WHEN** the user tilts the cap sideways
+- **THEN** the view does not bank (roll)
 
 #### Scenario: Rotate with the cap
 - **WHEN** the user twists or tilts the SpaceMouse cap while the window is focused
