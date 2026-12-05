@@ -1,5 +1,7 @@
 # ResinForge
 
+[![CI](https://github.com/Ctacfs/resinforge/actions/workflows/ci.yml/badge.svg)](https://github.com/Ctacfs/resinforge/actions/workflows/ci.yml)
+
 A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 
 > Status: early development. Not usable yet.

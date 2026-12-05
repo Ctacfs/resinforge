@@ -41,8 +41,30 @@ Development options of the app (also usable for automated checks):
 - `--bench-orbit <seconds>`: orbit continuously, print load time and frame statistics, quit.
 - `--self-test-zoom`: send wheel events over the model and empty space, log the picks, quit.
 
+## CI
+
+GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA (Dependabot updates them).
+
+| Job | What | When |
+|---|---|---|
+| `linux-arch` | Arch container, `dev` preset (ASan/UBSan), unit + GUI smoke tests under Xvfb (llvmpipe) | push to `main`, PRs, manual |
+| `linux-qt-lts` | Ubuntu 24.04 + Qt 6.8 LTS (minimum supported), `release`, unit tests | push to `main`, PRs, manual |
+| `windows` | MSVC + Qt 6.8, `release`, unit tests | PRs, manual |
+| `macos` | Apple Clang + Qt 6.8, `release`, unit tests | manual, or PRs labeled `ci:macos` |
+
+- CI builds with `-DRESINFORGE_WARNINGS_AS_ERRORS=ON`.
+- Windows/macOS triggers are limited because the repo is private (paid minutes). When it becomes
+  public, remove the `if:` on `windows` and run `macos` on every PR.
+- GUI smoke tests locally (they open windows unless run headless):
+  ```sh
+  cmake --preset release -DRESINFORGE_GUI_TESTS=ON && cmake --build --preset release
+  env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 \
+      xvfb-run -a -s "-screen 0 1600x1000x24" ctest --preset release -L gui
+  ```
+
 ## Layout
 
 - `src/core` — geometry, mesh, STL I/O, camera math. No Qt. Unit-tested in `tests/core`.
 - `src/input` — SpaceMouse abstraction (libspnav backend on Linux). Qt Core only.
 - `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML.
+- `tests/app` — GUI smoke tests (CTest, opt-in via `RESINFORGE_GUI_TESTS`).

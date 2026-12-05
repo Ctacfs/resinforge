@@ -8,7 +8,7 @@
 
 ## 2. Workflow
 
-- [ ] 2.1 Resolve current commit SHAs for `actions/checkout`, `actions/cache` (if used) and `jurplel/install-qt-action`, and the newest Qt 6.8.x available in aqtinstall; record them in the workflow with version comments
+- [x] 2.1 Resolve current commit SHAs for `actions/checkout`, `actions/cache` (if used) and `jurplel/install-qt-action`, and the newest Qt 6.8.x available in aqtinstall; record them in the workflow with version comments
 - [ ] 2.2 Write `.github/workflows/ci.yml` with the `linux-arch` job (container, pacman deps, `dev` preset + warnings as errors, unit + GUI tests under xvfb), `permissions: contents: read`, concurrency; verify the job passes on a pushed branch
 - [ ] 2.3 Add the `linux-qt-lts` job (Ubuntu 24.04, Qt 6.8 via aqtinstall, libspnav-dev, release + warnings as errors, unit tests); verify it passes
 - [ ] 2.4 Add the `windows` job (MSVC, Qt 6.8, release + warnings as errors, unit tests; trigger on PR/manual) and fix any portability errors/warnings without behavior changes; verify it passes on the PR
