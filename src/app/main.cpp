@@ -13,6 +13,8 @@
 #include <QUrl>
 #include <QWheelEvent>
 
+#include <memory>
+
 namespace {
 QPalette darkPalette()
 {
@@ -134,9 +136,27 @@ int main(int argc, char* argv[])
                                Qt::NoModifier, Qt::NoScrollPhase, false);
                 QCoreApplication::sendEvent(window, &ev);
             };
+            // Expectation: three wheel events -> three picks, and the first one (screen center, over
+            // the freshly fitted model) hits the model. Anything else exits with code 1 (used by CI).
+            auto sources = std::make_shared<QStringList>();
+            QObject::connect(viewport, &ViewportItem::pickApplied, &app,
+                             [sources](const QString& source) { sources->append(source); });
+            auto finish = [sources] {
+                const bool ok = sources->size() == 3 && sources->constFirst() == QLatin1String("model");
+                qInfo("self-test-zoom: %s (picks: %s)", ok ? "PASS" : "FAIL",
+                      qPrintable(sources->join(QStringLiteral(", "))));
+                QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+            };
             auto* poll = new QTimer(&app);
+            auto* deadline = new QElapsedTimer;
+            deadline->start();
             QObject::connect(poll, &QTimer::timeout, &app, [=] {
-                if (viewport->property("loading").toBool() || viewport->lastLoadMs() <= 0) {
+                if (viewport->loading() || viewport->lastLoadMs() <= 0) {
+                    if (deadline->elapsed() > 30000) {
+                        poll->stop();
+                        qWarning("self-test-zoom: FAIL (model was not shown within 30 s)");
+                        QCoreApplication::exit(EXIT_FAILURE);
+                    }
                     return;
                 }
                 poll->stop();
@@ -144,7 +164,7 @@ int main(int argc, char* argv[])
                 wheelAt(center);
                 QTimer::singleShot(700, viewport, [=] { wheelAt({viewport->width() * 0.5, viewport->height() * 0.97}); });
                 QTimer::singleShot(1400, viewport, [=] { wheelAt({viewport->width() * 0.5, 3.0}); });
-                QTimer::singleShot(2100, viewport, &QCoreApplication::quit);
+                QTimer::singleShot(2500, viewport, finish);
             });
             poll->start(250);
         }

@@ -4,10 +4,12 @@
 
 #include "resinforge/core/mesh.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace resinforge::test {

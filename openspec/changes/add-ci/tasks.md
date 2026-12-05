@@ -2,9 +2,9 @@
 
 ## 1. Testable smoke checks
 
-- [ ] 1.1 Make `--self-test-zoom` exit 1 unless all three wheel events produced picks and the first hit the model (expose the pick result via a signal); verify locally: exit 0 on a generated sphere, and exit 1 when the first wheel event is temporarily aimed at an empty corner (failure path)
-- [ ] 1.2 Add `RESINFORGE_GUI_TESTS` option and `tests/app` CTest tests `gui.grab`, `gui.zoom`, `gui.bad-file` (mesh generated at test time); verify with `-DRESINFORGE_GUI_TESTS=ON` locally and that they are absent by default
-- [ ] 1.3 Verify the GUI tests pass headless under `xvfb-run` with `QT_QPA_PLATFORM=xcb` and `LIBGL_ALWAYS_SOFTWARE=1` on the dev machine (software OpenGL path)
+- [x] 1.1 Make `--self-test-zoom` exit 1 unless all three wheel events produced picks and the first hit the model (expose the pick result via a signal); verify locally: exit 0 on a generated sphere, and exit 1 when the first wheel event is temporarily aimed at an empty corner (failure path)
+- [x] 1.2 Add `RESINFORGE_GUI_TESTS` option and `tests/app` CTest tests `gui.grab`, `gui.zoom`, `gui.bad-file` (mesh generated at test time); verify with `-DRESINFORGE_GUI_TESTS=ON` locally and that they are absent by default
+- [x] 1.3 Verify the GUI tests pass headless under `xvfb-run` with `QT_QPA_PLATFORM=xcb` and `LIBGL_ALWAYS_SOFTWARE=1` on the dev machine (software OpenGL path)
 
 ## 2. Workflow
 
