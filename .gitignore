@@ -1,0 +1,18 @@
+# Build output
+/build/
+/build-*/
+/out/
+CMakeUserPresets.json
+
+# IDE
+.idea/
+.vscode/
+*.user
+.cache/
+compile_commands.json
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Large test models live in Git LFS or outside the repo
+/testdata/local/

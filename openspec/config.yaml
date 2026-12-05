@@ -1,0 +1,53 @@
+schema: spec-driven
+
+context: |
+  Language: English
+  All artifacts must be written in English.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: ResinForge — open-source (AGPL-3.0-or-later) slicer for MSLA resin
+  3D printers, a lightweight alternative to ChituBox / Lychee.
+
+  Product principles (apply to every change):
+  - Responsiveness first: the UI thread never blocks on I/O, slicing or
+    hollowing; long work runs in background threads with progress + cancel.
+    Performance targets are written as measurable requirements.
+  - No bloat: no ads, no mandatory accounts, no cloud features in the core.
+  - Network policy: any network feature (resin database, update checks,
+    telemetry) is strictly opt-in, disabled by default, unobtrusive, and the
+    application is fully functional offline.
+  - First-class 3D mouse (3Dconnexion SpaceMouse) support for navigation.
+  - Cross-platform target: Linux (incl. native Wayland), Windows, macOS.
+    Primary development platform: Arch Linux, KDE Plasma, Wayland.
+
+  Scope:
+  - In scope: model import (STL, OBJ, 3MF), placement/transform, manual
+    supports, slicing with anti-aliasing, raster/voxel-based hollowing with
+    drain holes, export to printer formats, layer preview, "Open in UVtools".
+  - Out of scope (for now): automatic support generation, mesh repair.
+  - First target printer: Anycubic Photon Mono 4K (.pwmb, 3840x2400,
+    35 µm pixels). Further printers with open/documented formats later.
+    Format writers may be ported from UVtools (AGPL, compatible).
+
+  Tech stack:
+  - C++20 (C++23 where supported by GCC, Clang and MSVC), CMake + Ninja.
+  - Qt 6 (currently 6.12): Qt Quick / QML UI, viewport via QQuickRhiItem.
+  - Geometry libs as needed: Clipper2, Manifold, lib3mf.
+  - 3D mouse: libspnav/spacenavd on Linux; platform backends behind an
+    interface for Windows/macOS.
+  - Core libraries (geometry, slicing, hollowing, formats) have no Qt GUI
+    dependency and are unit-tested in isolation.
+
+  Reference dev machine (for performance budgets): Ryzen 5 7500F (6C/12T),
+  32 GB RAM, RTX 3080, NVIDIA proprietary driver, KDE Wayland.
+
+rules:
+  proposal:
+    - Always include a "Non-goals" section
+    - State how the change respects the network policy if it touches networking
+  design:
+    - Note threading model for anything that may take more than ~16 ms
+    - Record performance targets and how they are measured
+  tasks:
+    - Break tasks into chunks of at most ~2 hours
+    - Include test/verification tasks, not only implementation
