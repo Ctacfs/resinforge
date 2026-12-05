@@ -30,4 +30,4 @@
 - [x] 5.1 `--self-test-transform` dev option: scripted move/rotate/scale/apply/undo, checks placement values, no vertex re-upload and that frames are produced; add `gui.transform` CTest (Xvfb) and a screenshot of the panel for review
 - [x] 5.2 Run all tests in `release` and `dev` (ASan/UBSan, -Werror); measure `transformedBounds` and orbit FPS after a transform on the 2 M triangle model; record in `docs/perf/transforms.md`
 - [x] 5.3 Update README/CLAUDE.md (Transform mode, shortcuts, new dev option)
-- [ ] 5.4 Manual check with the user: fields, quick rotations, Apply/Reset, units + inch hint on `leaf_mug.stl`, undo/redo, volume tint, overall feel of the mode bar and panel
+- [x] 5.4 Manual check with the user: fields, quick rotations, Apply/Reset, units + inch hint on `leaf_mug.stl`, undo/redo, volume tint, overall feel of the mode bar and panel
