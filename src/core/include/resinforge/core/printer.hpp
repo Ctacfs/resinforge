@@ -1,0 +1,63 @@
+#pragma once
+
+// Printer profile: the machine's screen geometry, build height, image transform and output format.
+// Qt-free; persisted by settings/ProfileStore, imported/exported as PrusaSlicer INI by prusa_ini.hpp.
+
+#include "resinforge/core/placement.hpp"
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace resinforge::core {
+
+enum class ImageOrientation { Landscape, Portrait };
+
+struct FieldError
+{
+    std::string field;   // profile field key, e.g. "resolutionX"
+    std::string message; // human-readable reason (English)
+};
+
+struct PrinterProfile
+{
+    std::string name;
+    std::string vendor;
+    std::string model;
+    std::string notes;
+    int resolutionX = 0;      // px
+    int resolutionY = 0;      // px
+    double screenWidthMm = 0; // X
+    double screenDepthMm = 0; // Y
+    double buildHeightMm = 0;
+    bool mirrorX = false;
+    bool mirrorY = false;
+    ImageOrientation orientation = ImageOrientation::Landscape;
+    std::string outputFormat; // e.g. "pwmb"
+    // Keys this version does not know (from a newer profile file), written back unchanged.
+    std::map<std::string, std::string> extra;
+
+    [[nodiscard]] double pixelWidthUm() const;
+    [[nodiscard]] double pixelDepthUm() const;
+    [[nodiscard]] BuildVolume buildVolume() const { return {screenWidthMm, screenDepthMm, buildHeightMm}; }
+    [[nodiscard]] std::vector<FieldError> validate() const;
+    // Same machine parameters (ignores name and free-text fields)?
+    [[nodiscard]] bool sameGeometry(const PrinterProfile& o) const;
+
+    bool operator==(const PrinterProfile&) const = default;
+};
+
+namespace printer_limits {
+inline constexpr int kMinResolution = 1;
+inline constexpr int kMaxResolution = 32768;
+inline constexpr double kMinSizeMm = 1.0;
+inline constexpr double kMaxSizeMm = 1000.0;
+} // namespace printer_limits
+
+// Built-in default printer; also supplies values for fields missing from imported files.
+PrinterProfile photonMono4K();
+
+// Output formats ResinForge knows about (only "pwmb" is written for now).
+const std::vector<std::string>& knownOutputFormats();
+
+} // namespace resinforge::core

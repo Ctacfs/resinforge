@@ -70,6 +70,8 @@ public:
     [[nodiscard]] int indexOf(ObjectId id) const;
     [[nodiscard]] bool empty() const { return objects().empty(); }
     [[nodiscard]] const BuildVolume& volume() const { return m_volume; }
+    // New printer dimensions; models keep their placements (not an undo step).
+    void setVolume(BuildVolume volume) { m_volume = volume; }
 
     [[nodiscard]] Boundsd worldBounds(ObjectId id);
     [[nodiscard]] unsigned violations(ObjectId id);

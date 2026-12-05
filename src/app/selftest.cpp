@@ -18,6 +18,12 @@
 #include <memory>
 #include <vector>
 
+#include "printercontroller.h"
+#include "preferences.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QImage>
+
 namespace {
 
 struct Checker
@@ -618,6 +624,161 @@ void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
             c->expect(window->grabWindow().save(screenshot), QStringLiteral("screenshot saved"));
             (*next)();
         });
+    });
+    (*next)();
+}
+
+void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                        PrinterController* printers, const QString& screenshot)
+{
+    auto c = std::make_shared<Checker>();
+    auto steps = std::make_shared<std::vector<std::function<void()>>>();
+    auto next = std::make_shared<std::function<void()>>();
+    auto shot = std::make_shared<QImage>();
+    auto finish = [=] {
+        const bool saved = !shot->isNull() && shot->save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-printers: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-printers:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, viewport, [next] { (*next)(); }); };
+    auto uploads = std::make_shared<quint64>(0);
+    auto frames = std::make_shared<qint64>(0);
+    auto tinyId = std::make_shared<QString>();
+    auto manager = [=]() -> QObject* {
+        auto* loader = window->findChild<QObject*>(QStringLiteral("printerManagerLoader"));
+        return loader ? loader->property("item").value<QObject*>() : nullptr;
+    };
+    auto outOfVolume = [=] {
+        const auto& objs = scene->scene().objects();
+        return !objs.empty() && scene->scene().violations(objs.front().id) != resinforge::core::kInsideVolume;
+    };
+
+    steps->push_back([=] {
+        auto* poll = new QTimer(viewport);
+        auto deadline = std::make_shared<QElapsedTimer>();
+        deadline->start();
+        QObject::connect(poll, &QTimer::timeout, viewport, [=] {
+            if (viewport->hasModel() && viewport->lastLoadMs() > 0) {
+                poll->stop();
+                poll->deleteLater();
+                later(300);
+            } else if (deadline->elapsed() > 30000) {
+                poll->stop();
+                c->expect(false, QStringLiteral("model not loaded within 30 s"));
+                finish();
+            }
+        });
+        poll->start(100);
+    });
+    // 1. A small printer, created by duplicating the built-in one.
+    steps->push_back([=] {
+        c->expect(printers->profiles().size() == 1, QStringLiteral("only the built-in profile at start"));
+        c->expect(!outOfVolume(), QStringLiteral("model fits the Mono 4K"));
+        const QVariantMap dup = printers->duplicate(printers->currentId());
+        c->expect(dup.value("ok").toBool(), QStringLiteral("duplicate: %1").arg(dup.value("error").toString()));
+        *tinyId = dup.value("id").toString();
+        QVariantMap fields = printers->profile(*tinyId);
+        fields["name"] = QStringLiteral("Tiny");
+        fields["screenWidthMm"] = QStringLiteral("60");
+        fields["screenDepthMm"] = QStringLiteral("40,5"); // decimal comma
+        fields["buildHeightMm"] = 50;
+        const QVariantMap saved = printers->save(*tinyId, fields);
+        c->expect(saved.value("ok").toBool(), QStringLiteral("save Tiny: %1").arg(saved.value("error").toString()));
+        c->expect(QFileInfo::exists(printers->directory() + QStringLiteral("/tiny.json")) ||
+                      QDir(printers->directory()).entryList({QStringLiteral("*.json")}).size() == 1,
+                  QStringLiteral("profile file written"));
+        *uploads = viewport->vertexUploads();
+        later(100);
+    });
+    // 2. Switch: immediate, plate and volume follow, models stay, no vertex upload.
+    steps->push_back([=] {
+        const auto before = scene->scene().objects().front().placement;
+        QElapsedTimer t;
+        t.start();
+        printers->select(*tinyId);
+        const double ms = static_cast<double>(t.nsecsElapsed()) / 1e6;
+        qInfo("self-test-printers: switch took %.3f ms", ms);
+        c->expect(ms < 16.0, QStringLiteral("switch within a frame (%1 ms)").arg(ms));
+        c->near(scene->scene().volume().width, 60, QStringLiteral("scene volume width"));
+        c->near(scene->scene().volume().depth, 40.5, QStringLiteral("scene volume depth"));
+        c->near(viewport->plateVolume().height, 50, QStringLiteral("viewport plate height"));
+        c->expect(outOfVolume(), QStringLiteral("model no longer fits"));
+        c->expect(scene->scene().objects().front().placement == before, QStringLiteral("model not moved"));
+        c->expect(Preferences::instance()->currentPrinter() == *tinyId, QStringLiteral("choice remembered"));
+        *frames = viewport->frameCount();
+        later(400);
+    });
+    steps->push_back([=] {
+        c->expect(viewport->frameCount() > *frames, QStringLiteral("a frame was rendered after switching"));
+        c->expect(viewport->vertexUploads() == *uploads, QStringLiteral("no vertex upload when switching"));
+        QMetaObject::invokeMethod(window, "openPrinterManager");
+        later(500);
+    });
+    // 3. Manager: invalid value is refused with a field error; revert clears the edit.
+    steps->push_back([=] {
+        QObject* m = manager();
+        c->expect(m != nullptr, QStringLiteral("manager opened"));
+        if (!m) {
+            finish();
+            return;
+        }
+        c->expect(m->property("selectedId").toString() == *tinyId, QStringLiteral("manager shows the current printer"));
+        QMetaObject::invokeMethod(m, "setField", Q_ARG(QVariant, QStringLiteral("resolutionX")),
+                                  Q_ARG(QVariant, QStringLiteral("0")));
+        c->expect(m->property("dirty").toBool(), QStringLiteral("edit makes the profile dirty"));
+        QVariant ok;
+        QMetaObject::invokeMethod(m, "save", Q_RETURN_ARG(QVariant, ok));
+        c->expect(!ok.toBool(), QStringLiteral("invalid resolution refused"));
+        c->expect(m->property("fieldErrors").toMap().contains(QStringLiteral("resolutionX")),
+                  QStringLiteral("resolution field marked"));
+        c->expect(printers->current().resolutionX == 3840, QStringLiteral("stored profile unchanged"));
+        later(300);
+    });
+    steps->push_back([=] {
+        QObject* m = manager();
+        if (auto* w = qobject_cast<QQuickWindow*>(m)) {
+            *shot = w->grabWindow();
+        }
+        QMetaObject::invokeMethod(m, "revert");
+        c->expect(!m->property("dirty").toBool(), QStringLiteral("revert clears the edit"));
+        // 4. PrusaSlicer export and import round trip.
+        const QString ini = printers->directory() + QStringLiteral("/../tiny.ini");
+        const QVariantMap ex = printers->exportPrusa(*tinyId, QUrl::fromLocalFile(ini));
+        c->expect(ex.value("ok").toBool(), QStringLiteral("export: %1").arg(ex.value("error").toString()));
+        const QVariantMap im = printers->importPrusa(QUrl::fromLocalFile(ini));
+        c->expect(im.value("ok").toBool(), QStringLiteral("import: %1").arg(im.value("error").toString()));
+        const QStringList ids = im.value("ids").toStringList();
+        if (!ids.isEmpty()) {
+            const QVariantMap a = printers->profile(*tinyId), b = printers->profile(ids.front());
+            c->expect(b.value("name").toString() == QStringLiteral("Tiny (2)"), QStringLiteral("imported name made unique"));
+            for (const char* k : {"resolutionX", "resolutionY", "screenWidthMm", "screenDepthMm", "buildHeightMm",
+                                  "outputFormat", "vendor", "mirrorX", "portrait"}) {
+                c->expect(a.value(k) == b.value(k), QStringLiteral("round trip keeps %1").arg(QLatin1String(k)));
+            }
+        }
+        c->expect(printers->profiles().size() == 3, QStringLiteral("three profiles listed"));
+        // 5. Deleting the current profile falls back to the built-in one.
+        const QVariantMap rm = printers->remove(*tinyId);
+        c->expect(rm.value("ok").toBool(), QStringLiteral("delete: %1").arg(rm.value("error").toString()));
+        c->expect(printers->currentId() == resinforge::settings::PrinterProfileStore::defaultId(),
+                  QStringLiteral("current falls back to the built-in printer"));
+        c->near(scene->scene().volume().width, 134.4, QStringLiteral("volume back to Mono 4K"));
+        c->expect(!outOfVolume(), QStringLiteral("model fits again"));
+        later(200);
     });
     (*next)();
 }

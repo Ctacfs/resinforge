@@ -1,0 +1,470 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import ResinForge
+
+// Printer profile manager: list on the left, the selected profile's fields on the right.
+// Edits stay in the window until Save; built-in profiles are read-only (Duplicate to customize).
+ApplicationWindow {
+    id: root
+
+    objectName: "printerManager"
+    title: qsTr("Printers — ResinForge")
+    width: 820
+    height: 640
+    minimumWidth: 640
+    minimumHeight: 480
+    modality: Qt.NonModal
+
+    property string selectedId: Printers.currentId
+    property var loaded: ({})      // profile as stored
+    property var draft: ({})       // edited copy (numbers as text)
+    property var fieldErrors: ({})
+    property string message: ""
+    property bool messageIsError: false
+    property var pendingAction: null   // run after "Discard"/"Save" in the unsaved-edits dialog
+    property bool closingConfirmed: false
+
+    readonly property bool builtin: loaded.builtin === true
+    readonly property var editableKeys: ["name", "vendor", "model", "notes", "resolutionX", "resolutionY",
+        "screenWidthMm", "screenDepthMm", "buildHeightMm", "mirrorX", "mirrorY", "portrait", "outputFormat"]
+    readonly property bool dirty: {
+        for (const k of editableKeys) {
+            if (String(draft[k]) !== String(loaded[k]))
+                return true
+        }
+        return false
+    }
+
+    function showAndRaise() {
+        selectProfile(Printers.currentId, true)
+        show()
+        raise()
+        requestActivate()
+    }
+    function load(id) {
+        const p = Printers.profile(id)
+        selectedId = id
+        loaded = p
+        const d = {}
+        for (const k of editableKeys)
+            d[k] = p[k]
+        draft = d
+        fieldErrors = {}
+    }
+    function setField(key, value) {
+        const d = Object.assign({}, draft)
+        d[key] = value
+        draft = d
+        if (fieldErrors[key] !== undefined) {
+            const e = Object.assign({}, fieldErrors)
+            delete e[key]
+            fieldErrors = e
+        }
+    }
+    function showMessage(text, isError) {
+        message = text
+        messageIsError = isError
+    }
+    // Runs `action` now, or after the user resolved unsaved edits.
+    function guarded(action) {
+        if (!dirty) {
+            action()
+            return
+        }
+        pendingAction = action
+        unsavedDialog.open()
+    }
+    function selectProfile(id, force) {
+        if (force) {
+            load(id)
+            return
+        }
+        guarded(() => load(id))
+    }
+    function save() {
+        const r = Printers.save(selectedId, draft)
+        if (r.ok) {
+            load(selectedId)
+            showMessage(qsTr("Saved."), false)
+        } else {
+            fieldErrors = r.fieldErrors
+            showMessage(r.error, true)
+        }
+        return r.ok
+    }
+    function revert() {
+        load(selectedId)
+        message = ""
+    }
+    function afterCreate(r) {
+        if (r.ok) {
+            load(r.id)
+            showMessage(qsTr("Created \"%1\".").arg(loaded.name), false)
+        } else {
+            showMessage(r.error, true)
+        }
+    }
+    function pixelSize(sizeKey, resKey) {
+        const size = Number(String(draft[sizeKey]).replace(",", "."))
+        const res = Number(draft[resKey])
+        return (size > 0 && res > 0) ? (size * 1000 / res).toFixed(1) : "—"
+    }
+
+    onClosing: close => {
+        if (dirty && !closingConfirmed) {
+            close.accepted = false
+            pendingAction = () => { closingConfirmed = true; root.close() }
+            unsavedDialog.open()
+            return
+        }
+        closingConfirmed = false
+        message = ""
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Close]
+        onActivated: root.close()
+    }
+    Shortcut {
+        sequences: [StandardKey.Save]
+        enabled: root.dirty && !root.builtin
+        onActivated: root.save()
+    }
+
+    MessageDialog {
+        id: unsavedDialog
+        title: qsTr("Unsaved changes")
+        text: qsTr("The profile \"%1\" has unsaved changes.").arg(root.loaded.name || "")
+        buttons: MessageDialog.Save | MessageDialog.Discard | MessageDialog.Cancel
+        onButtonClicked: (button, role) => {
+            const action = root.pendingAction
+            root.pendingAction = null
+            if (button === MessageDialog.Save) {
+                if (root.save() && action)
+                    action()
+            } else if (button === MessageDialog.Discard) {
+                root.revert()
+                if (action)
+                    action()
+            }
+        }
+    }
+    MessageDialog {
+        id: deleteDialog
+        title: qsTr("Delete printer profile")
+        text: qsTr("Delete \"%1\"? The profile file is removed.").arg(root.loaded.name || "")
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onButtonClicked: (button, role) => {
+            if (button !== MessageDialog.Yes)
+                return
+            const r = Printers.remove(root.selectedId)
+            if (r.ok) {
+                root.load(Printers.currentId)
+                root.showMessage(qsTr("Deleted."), false)
+            } else {
+                root.showMessage(r.error, true)
+            }
+        }
+    }
+    MessageDialog {
+        id: reportDialog
+        title: qsTr("PrusaSlicer import")
+    }
+    FileDialog {
+        id: importDialog
+        title: qsTr("Import PrusaSlicer printer profile")
+        nameFilters: [qsTr("PrusaSlicer configuration (*.ini)"), qsTr("All files (*)")]
+        fileMode: FileDialog.OpenFile
+        onAccepted: {
+            const r = Printers.importPrusa(selectedFile)
+            if (r.ok) {
+                root.load(r.ids[0])
+                root.showMessage(qsTr("Imported %n profile(s).", "", r.ids.length), false)
+            } else {
+                root.showMessage(r.error, true)
+            }
+            reportDialog.text = r.ok ? r.report : r.error
+            reportDialog.open()
+        }
+    }
+    FileDialog {
+        id: exportDialog
+        title: qsTr("Export as PrusaSlicer printer profile")
+        nameFilters: [qsTr("PrusaSlicer configuration (*.ini)")]
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "ini"
+        onAccepted: {
+            const r = Printers.exportPrusa(root.selectedId, selectedFile)
+            root.showMessage(r.ok ? qsTr("Exported.") : r.error, !r.ok)
+        }
+    }
+
+    footer: ToolBar {
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 4
+            Label {
+                Layout.fillWidth: true
+                text: root.message
+                color: root.messageIsError ? "#ff8a80" : palette.windowText
+                elide: Text.ElideRight
+                ToolTip.visible: msgHover.hovered && truncated
+                ToolTip.text: root.message
+                HoverHandler { id: msgHover }
+            }
+            Button {
+                objectName: "useButton"
+                text: Printers.currentId === root.selectedId ? qsTr("Current printer") : qsTr("Use this printer")
+                enabled: Printers.currentId !== root.selectedId
+                onClicked: root.guarded(() => Printers.select(root.selectedId))
+            }
+            Button {
+                objectName: "revertButton"
+                text: qsTr("Revert")
+                enabled: root.dirty
+                onClicked: root.revert()
+            }
+            Button {
+                objectName: "saveButton"
+                text: qsTr("Save")
+                highlighted: true
+                enabled: root.dirty && !root.builtin
+                onClicked: root.save()
+            }
+            Button {
+                text: qsTr("Close")
+                onClicked: root.close()
+            }
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.margins: 8
+        spacing: 8
+
+        ColumnLayout {
+            Layout.preferredWidth: 250
+            Layout.fillHeight: true
+            ListView {
+                id: list
+                objectName: "printerList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: Printers.profiles
+                delegate: ItemDelegate {
+                    required property var modelData
+                    width: ListView.view.width
+                    highlighted: modelData.id === root.selectedId
+                    text: modelData.name
+                    font.bold: modelData.id === Printers.currentId
+                    contentItem: RowLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.name
+                            font: parent.parent.font
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            text: modelData.builtin ? qsTr("built-in") : ""
+                            opacity: 0.55
+                            font.pixelSize: 11
+                        }
+                    }
+                    onClicked: root.selectProfile(modelData.id, false)
+                }
+                ScrollBar.vertical: ScrollBar {}
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 3
+                Button {
+                    text: qsTr("New")
+                    Layout.fillWidth: true
+                    onClicked: root.guarded(() => root.afterCreate(Printers.createNew()))
+                }
+                Button {
+                    objectName: "duplicateButton"
+                    text: qsTr("Duplicate")
+                    Layout.fillWidth: true
+                    onClicked: root.guarded(() => root.afterCreate(Printers.duplicate(root.selectedId)))
+                }
+                Button {
+                    text: qsTr("Delete")
+                    Layout.fillWidth: true
+                    enabled: !root.builtin
+                    onClicked: deleteDialog.open()
+                }
+                Button {
+                    text: qsTr("Import PrusaSlicer…")
+                    Layout.columnSpan: 3
+                    Layout.fillWidth: true
+                    onClicked: root.guarded(() => importDialog.open())
+                }
+                Button {
+                    text: qsTr("Export PrusaSlicer…")
+                    Layout.columnSpan: 3
+                    Layout.fillWidth: true
+                    onClicked: {
+                        exportDialog.selectedFile = "file:///" + (root.loaded.name || "printer").replace(/[\\/:*?"<>|]/g, "_") + ".ini"
+                        exportDialog.open()
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: Printers.warnings.length > 0
+                text: qsTr("Skipped files:\n%1").arg(Printers.warnings.join("\n"))
+                color: "#ffb74d"
+                wrapMode: Text.Wrap
+                font.pixelSize: 11
+            }
+        }
+
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+
+            ColumnLayout {
+                width: parent.width
+                spacing: 6
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.builtin
+                    text: qsTr("Built-in profile (read-only). Duplicate it to make your own version.")
+                    wrapMode: Text.Wrap
+                    opacity: 0.8
+                }
+
+                component FieldLabel: Label { Layout.alignment: Qt.AlignRight | Qt.AlignVCenter; opacity: 0.85 }
+                component ErrorText: Label {
+                    property string key
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    visible: root.fieldErrors[key] !== undefined
+                    text: root.fieldErrors[key] || ""
+                    color: "#ff8a80"
+                    font.pixelSize: 11
+                }
+                component TextInput: TextField {
+                    property string key
+                    Layout.fillWidth: true
+                    objectName: "field_" + key
+                    enabled: !root.builtin
+                    text: root.draft[key] === undefined ? "" : String(root.draft[key])
+                    onTextEdited: root.setField(key, text)
+                    color: root.fieldErrors[key] !== undefined ? "#ff8a80" : palette.text
+                }
+
+                GroupBox {
+                    title: qsTr("General")
+                    Layout.fillWidth: true
+                    GridLayout {
+                        anchors.fill: parent
+                        columns: 2
+                        FieldLabel { text: qsTr("Name") }
+                        TextInput { key: "name" }
+                        ErrorText { key: "name" }
+                        FieldLabel { text: qsTr("Vendor") }
+                        TextInput { key: "vendor" }
+                        FieldLabel { text: qsTr("Model") }
+                        TextInput { key: "model" }
+                    }
+                }
+
+                GroupBox {
+                    title: qsTr("Screen and plate")
+                    Layout.fillWidth: true
+                    GridLayout {
+                        anchors.fill: parent
+                        columns: 2
+                        FieldLabel { text: qsTr("Resolution X (px)") }
+                        TextInput { key: "resolutionX"; inputMethodHints: Qt.ImhDigitsOnly }
+                        ErrorText { key: "resolutionX" }
+                        FieldLabel { text: qsTr("Resolution Y (px)") }
+                        TextInput { key: "resolutionY"; inputMethodHints: Qt.ImhDigitsOnly }
+                        ErrorText { key: "resolutionY" }
+                        FieldLabel { text: qsTr("Screen width X (mm)") }
+                        TextInput { key: "screenWidthMm" }
+                        ErrorText { key: "screenWidthMm" }
+                        FieldLabel { text: qsTr("Screen depth Y (mm)") }
+                        TextInput { key: "screenDepthMm" }
+                        ErrorText { key: "screenDepthMm" }
+                        FieldLabel { text: qsTr("Pixel size") }
+                        Label {
+                            objectName: "pixelSize"
+                            text: qsTr("%1 × %2 µm").arg(root.pixelSize("screenWidthMm", "resolutionX"))
+                                                     .arg(root.pixelSize("screenDepthMm", "resolutionY"))
+                        }
+                        FieldLabel { text: qsTr("Build height (mm)") }
+                        TextInput { key: "buildHeightMm" }
+                        ErrorText { key: "buildHeightMm" }
+                    }
+                }
+
+                GroupBox {
+                    title: qsTr("Output")
+                    Layout.fillWidth: true
+                    GridLayout {
+                        anchors.fill: parent
+                        columns: 2
+                        FieldLabel { text: qsTr("File format") }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            enabled: !root.builtin
+                            model: {
+                                const f = Printers.outputFormats.slice()
+                                if (root.draft.outputFormat && f.indexOf(root.draft.outputFormat) < 0)
+                                    f.push(root.draft.outputFormat)
+                                return f
+                            }
+                            currentIndex: Math.max(0, model.indexOf(root.draft.outputFormat))
+                            onActivated: index => root.setField("outputFormat", model[index])
+                        }
+                        FieldLabel { text: qsTr("Image orientation") }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            enabled: !root.builtin
+                            model: [qsTr("Landscape"), qsTr("Portrait (image rotated 90°)")]
+                            currentIndex: root.draft.portrait ? 1 : 0
+                            onActivated: index => root.setField("portrait", index === 1)
+                        }
+                        FieldLabel { text: qsTr("Mirror image") }
+                        RowLayout {
+                            CheckBox {
+                                text: qsTr("X")
+                                enabled: !root.builtin
+                                checked: root.draft.mirrorX === true
+                                onToggled: root.setField("mirrorX", checked)
+                            }
+                            CheckBox {
+                                text: qsTr("Y")
+                                enabled: !root.builtin
+                                checked: root.draft.mirrorY === true
+                                onToggled: root.setField("mirrorY", checked)
+                            }
+                        }
+                    }
+                }
+
+                GroupBox {
+                    title: qsTr("Notes")
+                    Layout.fillWidth: true
+                    TextArea {
+                        anchors.fill: parent
+                        implicitHeight: 80
+                        enabled: !root.builtin
+                        wrapMode: TextEdit.Wrap
+                        text: root.draft.notes === undefined ? "" : root.draft.notes
+                        onTextChanged: if (activeFocus) root.setField("notes", text)
+                    }
+                }
+            }
+        }
+    }
+}

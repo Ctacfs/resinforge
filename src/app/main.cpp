@@ -1,5 +1,5 @@
 #include "preferences.h"
-#include "printerprofile.h"
+#include "printercontroller.h"
 #include "scenecontroller.h"
 #include "selftest.h"
 #include "transformcontroller.h"
@@ -10,7 +10,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QLoggingCategory>
 #include <QPalette>
 #include <QQmlApplicationEngine>
@@ -50,7 +50,9 @@ QPalette darkPalette()
 
 int main(int argc, char* argv[])
 {
-    QGuiApplication app(argc, argv);
+    // QApplication (not QGuiApplication): desktop platform themes only provide their native file dialogs
+    // (path entry, hidden files, bookmarks) to widget applications — KDE's dialog is widget-based.
+    QApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("ResinForge"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("ResinForge"));
     QGuiApplication::setOrganizationName(QStringLiteral("ResinForge"));
@@ -94,6 +96,11 @@ int main(int argc, char* argv[])
                                                       "screenshot, then quit."),
                                        QStringLiteral("png"));
     parser.addOption(gizmoTestOption);
+    QCommandLineOption printersTestOption(QStringLiteral("self-test-printers"),
+                                          QStringLiteral("Development: printer profile switching and manager "
+                                                         "checks (use with --profiles-dir), screenshot, exit 0/1."),
+                                          QStringLiteral("png"));
+    parser.addOption(printersTestOption);
     QCommandLineOption copiesOption(QStringLiteral("copies"),
                                     QStringLiteral("Development: duplicate the first loaded model to n copies "
                                                    "and arrange them."),
@@ -104,6 +111,11 @@ int main(int argc, char* argv[])
                                                    "location."),
                                     QStringLiteral("file"));
     parser.addOption(configOption);
+    QCommandLineOption profilesDirOption(QStringLiteral("profiles-dir"),
+                                         QStringLiteral("Use <dir> for user printer profiles instead of the default "
+                                                        "location."),
+                                         QStringLiteral("dir"));
+    parser.addOption(profilesDirOption);
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Model to open (STL)."), QStringLiteral("[file]"));
     parser.process(app);
 
@@ -118,8 +130,14 @@ int main(int argc, char* argv[])
     qInfo("settings: %s", qPrintable(store->fileName()));
     Preferences preferences(std::move(store));
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &preferences, &Preferences::sync);
-    SceneController scene(resinforge::core::BuildVolume{kPhotonMono4K.plateWidthMm, kPhotonMono4K.plateDepthMm,
-                                                         kPhotonMono4K.buildHeightMm});
+    PrinterController printers(
+        parser.isSet(profilesDirOption) ? parser.value(profilesDirOption)
+                                        : resinforge::settings::PrinterProfileStore::defaultDirectory(),
+        preferences.currentPrinter(), [&preferences](const QString& id) { preferences.saveCurrentPrinter(id); });
+    qInfo("printer profiles: %s; current: %s", qPrintable(printers.directory()), qPrintable(printers.currentName()));
+    SceneController scene(printers.current().buildVolume());
+    QObject::connect(&printers, &PrinterController::printerChanged, &scene,
+                     [&] { scene.setBuildVolume(printers.current().buildVolume()); });
     TransformController transform(&scene);
 
     QQmlApplicationEngine engine;
@@ -274,6 +292,13 @@ int main(int argc, char* argv[])
         auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
         if (viewport) {
             runGizmoSelfTest(window, viewport, &scene, &transform, parser.value(gizmoTestOption));
+        }
+    }
+    if (parser.isSet(printersTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
+        if (viewport) {
+            runPrinterSelfTest(window, viewport, &scene, &printers, parser.value(printersTestOption));
         }
     }
     if (parser.isSet(copiesOption)) {

@@ -1,6 +1,5 @@
 #include "viewportrenderer.h"
 
-#include "printerprofile.h"
 #include "viewportitem.h"
 
 #include <QFile>
@@ -52,11 +51,11 @@ constexpr float kSelectedOutOfVolumeColor[4] = {0.94f, 0.60f, 0.56f, 1.0f};
 constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16;
 constexpr quint32 kFlatUboSize = 64;
 
-std::vector<ColorVertex> buildPlateVertices(int& fillCount, int& lineCount)
+std::vector<ColorVertex> buildPlateVertices(const core::BuildVolume& volume, int& fillCount, int& lineCount)
 {
-    const float hw = kPhotonMono4K.plateWidthMm / 2;
-    const float hd = kPhotonMono4K.plateDepthMm / 2;
-    const float h = kPhotonMono4K.buildHeightMm;
+    const float hw = float(volume.width / 2);
+    const float hd = float(volume.depth / 2);
+    const float h = float(volume.height);
     auto v = [](float x, float y, float z, const float* c) { return ColorVertex{x, y, z, c[0], c[1], c[2]}; };
 
     std::vector<ColorVertex> out;
@@ -207,13 +206,6 @@ void ViewportRenderer::createMainPipelines()
         m_meshSrb.reset(m_rhi->newShaderResourceBindings());
         ensureSlots(8);
 
-        int fill = 0, lines = 0;
-        const auto plate = buildPlateVertices(fill, lines);
-        m_plateFillVertices = fill;
-        m_plateLineVertices = lines;
-        m_plateVbuf.reset(m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer,
-                                           static_cast<quint32>(plate.size() * sizeof(ColorVertex))));
-        m_plateVbuf->create();
         m_plateUploaded = false;
     }
 
@@ -329,6 +321,11 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         m_pickAwaitingDelivery = false;
     }
 
+    if (item->m_plateGeneration != m_plateGeneration) {
+        m_plateGeneration = item->m_plateGeneration;
+        m_plateVolume = item->m_plateVolume;
+        m_plateUploaded = false;
+    }
     if (item->m_itemsGeneration != m_itemsGeneration) {
         m_items = item->m_items; // GUI thread is blocked during synchronize
         m_itemsGeneration = item->m_itemsGeneration;
@@ -380,8 +377,16 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     QRhiResourceUpdateBatch* rub = m_rhi->nextResourceUpdateBatch();
 
     if (!m_plateUploaded) {
+        // (Re)built when the printer changes: a few hundred vertices.
         int fill = 0, lines = 0;
-        const auto plate = buildPlateVertices(fill, lines);
+        const auto plate = buildPlateVertices(m_plateVolume, fill, lines);
+        m_plateFillVertices = fill;
+        m_plateLineVertices = lines;
+        const auto bytes = static_cast<quint32>(plate.size() * sizeof(ColorVertex));
+        if (!m_plateVbuf || m_plateVbuf->size() != bytes) {
+            m_plateVbuf.reset(m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, bytes));
+            m_plateVbuf->create();
+        }
         rub->uploadStaticBuffer(m_plateVbuf.get(), plate.data());
         m_plateUploaded = true;
     }

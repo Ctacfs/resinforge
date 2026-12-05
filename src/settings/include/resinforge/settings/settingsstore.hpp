@@ -35,6 +35,9 @@ public:
     void save(const core::MouseSettings& s);
     void save(const core::NavigationSettings& s);
     void save(const core::ModelSettings& s);
+    // Id of the current printer profile (empty if never chosen).
+    [[nodiscard]] QString loadCurrentPrinter() const;
+    void saveCurrentPrinter(const QString& id);
 
     void sync();
     [[nodiscard]] QString fileName() const;

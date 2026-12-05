@@ -16,7 +16,8 @@ A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 - **Cross-platform:** Linux (native Wayland), Windows, macOS.
 - Works alongside [UVtools](https://github.com/sn4k3/UVtools): one click to open the sliced file there.
 
-First supported printer: Anycubic Photon Mono 4K. More printers with open formats will follow.
+Built-in printer: Anycubic Photon Mono 4K. Other printers can be described as your own profiles (or imported
+from PrusaSlicer); more output formats will follow.
 
 ## Building
 
@@ -88,6 +89,20 @@ Fields accept `.` or `,`, commit on Enter or focus loss, and step with the arrow
 gizmo on the selected model. Drag the arrows or plane squares (or the model itself) to move, the rings
 to rotate (the outer ring turns around the view direction), the cubes or the center to scale. Hold Ctrl
 to snap (1 mm, the rotation step, 5 %); Esc or the right button cancels a drag; each drag is one undo step.
+
+## Printers
+
+The printer is chosen in the drop-down list at the top right and applies at once: the plate, the build volume
+check and Arrange use its size. *Manage printers…* (the last entry) opens the profile manager: built-in
+profiles are read-only, *Duplicate* makes your own copy to edit (screen resolution and size — the pixel size
+is shown —, build height, mirroring, orientation, output format), *Save* writes it. Your profiles are JSON
+files in `~/.local/share/ResinForge/profiles/printers/` (macOS: `~/Library/Application Support/ResinForge/…`,
+Windows: `%APPDATA%\ResinForge\…`).
+
+**PrusaSlicer:** *Import PrusaSlicer…* reads an exported configuration (`.ini`) or a configuration bundle with
+SLA printers (for example PrusaSlicer's own `AnycubicSLA.ini`) and tells you which values were missing;
+*Export PrusaSlicer…* writes a profile PrusaSlicer can load as an SLA printer. Fields PrusaSlicer has no
+place for travel as `; resinforge.…` comment lines, so a round trip keeps everything.
 
 ## Settings
 

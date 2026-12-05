@@ -265,6 +265,17 @@ void Preferences::saveModelSpacing(double mm)
     }
 }
 
+QString Preferences::currentPrinter() const
+{
+    return m_store->loadCurrentPrinter();
+}
+
+void Preferences::saveCurrentPrinter(const QString& id)
+{
+    m_store->saveCurrentPrinter(id);
+    m_store->sync();
+}
+
 void Preferences::sync()
 {
     m_store->sync();
