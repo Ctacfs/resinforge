@@ -208,6 +208,22 @@ void Preferences::revert()
     updateModels(m_appliedModels);
 }
 
+void Preferences::saveModelSpacing(double mm)
+{
+    core::ModelSettings applied = m_appliedModels;
+    applied.arrangeSpacing = mm;
+    applied.clamp();
+    m_store->save(applied);
+    m_store->sync();
+    const bool wasDirty = dirty();
+    m_appliedModels = applied;
+    m_models.arrangeSpacing = applied.arrangeSpacing;
+    emit modelsChanged(); // also when unchanged, so the field re-reads a clamped value
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
+}
+
 void Preferences::sync()
 {
     m_store->sync();

@@ -25,7 +25,7 @@ The "Models" section SHALL let the user choose the default unit for models whose
 ## ADDED Requirements
 
 ### Requirement: Model spacing
-The "Models" section SHALL let the user set the spacing used by Arrange and by the placement of added models, from 0 to 50 mm, default 5 mm.
+The "Models" section SHALL let the user set the spacing used by Arrange and by the placement of added models, from 0 to 50 mm, default 5 mm. The same value is also editable next to "Arrange" in the Transform panel, where a change is saved at once.
 
 #### Scenario: Wider spacing
 - **WHEN** the user sets the spacing to 10 mm and presses "Arrange"

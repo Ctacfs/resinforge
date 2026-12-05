@@ -19,7 +19,7 @@ A newly added model SHALL be placed resting on the plate at a free spot: the pos
 - **THEN** the model is placed at the plate center and the user can move or arrange it
 
 ### Requirement: Model list
-The left panel SHALL list all models on the plate in the order they were added. Each row SHALL show the model name, a warning marker when the model is outside the build volume, and a delete button. Below the list the panel SHALL provide "Arrange" and "Clear plate" buttons. The list SHALL show a hint when the plate is empty.
+The left panel SHALL list all models on the plate in the order they were added. Each row SHALL show the model name, a warning marker when the model is outside the build volume, and a delete button. Below the list the panel SHALL provide a "Clear plate" button. The list SHALL show a hint when the plate is empty.
 
 #### Scenario: Out-of-volume marker
 - **WHEN** a model is moved partly off the plate
@@ -27,7 +27,7 @@ The left panel SHALL list all models on the plate in the order they were added. 
 
 #### Scenario: Empty plate
 - **WHEN** no model is on the plate
-- **THEN** the list shows a hint on how to add models and "Arrange" and "Clear plate" are disabled
+- **THEN** the list shows a hint on how to add models and "Clear plate" is disabled
 
 ### Requirement: Selection
 The user SHALL be able to select models by clicking them in the viewport or in the list. A plain click SHALL select only the clicked model; Ctrl+click SHALL toggle a model in the selection; Shift+click in the list SHALL select the range from the last clicked row; Ctrl+A SHALL select all models; Esc and a click on empty space in the viewport SHALL clear the selection. A click SHALL only select when the pointer moved less than 4 pixels between press and release, so that dragging still navigates. A newly added or duplicated model SHALL become the selection.
@@ -67,7 +67,11 @@ The system SHALL duplicate the selected models with `Ctrl+D` or *Edit → Duplic
 - **THEN** a second, identically oriented and scaled copy appears next to it, is selected, and memory use grows by much less than the model's mesh size
 
 ### Requirement: Arrange
-"Arrange" SHALL lay out all models on the plate in rows, ordered by decreasing footprint depth, keeping the configured spacing between footprints and between footprints and the plate edge, without changing orientation or scale. The arrangement SHALL be centered on the plate. Models that do not fit SHALL be placed in further rows beyond the plate (and so be marked as outside the build volume).
+The "Move" section of the Transform panel SHALL provide an "Arrange" button and a spacing field next to it (the arrange spacing from Preferences; editing it there changes and saves that preference). "Arrange" SHALL be available whenever models are on the plate, regardless of the selection, and SHALL lay out all models on the plate in rows, ordered by decreasing footprint depth, keeping the configured spacing between footprints and between footprints and the plate edge, without changing orientation or scale. The arrangement SHALL be centered on the plate. Models that do not fit SHALL be placed in further rows beyond the plate (and so be marked as outside the build volume).
+
+#### Scenario: Arrange without a selection
+- **WHEN** two models are on the plate and none is selected
+- **THEN** "Arrange" and its spacing field in the Move section are enabled
 
 #### Scenario: Arrange several models
 - **WHEN** four small models overlap at the plate center and the user presses "Arrange"

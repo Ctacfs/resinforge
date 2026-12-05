@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Panel without a model
-Mode panels SHALL stay visible when no model is loaded, with their controls disabled. When models are on the plate but the panel needs exactly one selected model, it SHALL show a hint instead of its controls ("Select a model" with none selected, "Select a single model" with several selected).
+Mode panels SHALL stay visible when no model is loaded, with their controls disabled. When models are on the plate but there is not exactly one selected model, the panel SHALL show a hint ("Select a model" with none selected, "Select a single model" with several selected) and disable the controls that act on a single model; controls that act on the whole plate stay enabled.
 
 #### Scenario: Empty scene
 - **WHEN** no model is loaded

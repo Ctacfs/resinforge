@@ -22,3 +22,13 @@ The viewport SHALL display the build plate of the selected printer (initially th
 #### Scenario: Selection highlight
 - **WHEN** a model is selected
 - **THEN** it is drawn in the highlight color while unselected models keep the normal color
+
+## ADDED Requirements
+
+### Requirement: Zoom does not stall
+Zooming in towards the view center (SpaceMouse push, mouse wheel with "zoom to cursor" off) SHALL never stall: once the camera is within 5 mm of its orbit center, further zooming SHALL move the orbit center forward along the view direction, so the camera keeps moving at the speed it had at that distance.
+
+#### Scenario: Holding zoom-in
+- **WHEN** the user keeps pushing the SpaceMouse cap to zoom in
+- **THEN** the view keeps moving forward, also after reaching the orbit center, instead of slowing down to a halt
+

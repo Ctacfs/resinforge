@@ -30,4 +30,9 @@
 - [x] 6.1 `--self-test-scene` + `gui.scene`: load two files, free-spot placement without overlap, click selection in the viewport, per-model transforms, duplicate (time, no upload), delete + undo, clear + undo, arrange; screenshot for review
 - [x] 6.2 All tests in `release` and `dev` (ASan/UBSan, -Werror); `--copies 20 --bench-orbit` on a 1 M triangle model; record in `docs/perf/multiple-models.md`
 - [x] 6.3 Update README/CLAUDE.md (left panel, selection, shortcuts, new dev options)
-- [ ] 6.4 Manual check with the user: adding several models, list and viewport selection, per-model transforms, duplicate, delete, arrange, undo, feel of the three-column layout
+
+## 7. Feedback from the manual check
+
+- [x] 7.1 Zoom stalls near the orbit center (SpaceMouse / center wheel zoom): dolly through the target; core tests
+- [x] 7.2 Move "Arrange" with a spacing field into the Move section (saved preference), keep "Clear plate" in the left panel; panel hint no longer hides plate-wide controls; update `gui.scene`
+- [ ] 7.3 Manual check with the user: adding several models, list and viewport selection, per-model transforms, duplicate, delete, arrange, undo, feel of the three-column layout

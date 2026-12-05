@@ -57,7 +57,8 @@ the orbit button, wheel direction, zoom to cursor and orbit speed. The defaults 
 Open (several files at once) and drag & drop **add** models to the plate; each new model is placed at a
 free spot. The left panel lists all models (⚠ marks a model outside the build volume) and is the same in
 every mode; click a row or the model in the viewport to select it, Ctrl/Shift+click for several.
-*Arrange* lays out all models in rows with the spacing from *Preferences → Models* (5 mm by default);
+*Arrange* (Transform mode, Move section) lays out all models in rows; the spacing field next to it is the same
+value as in *Preferences → Models* (5 mm by default);
 *Clear plate* removes everything. Adding, deleting, duplicating, arranging and transforming share one
 undo history.
 

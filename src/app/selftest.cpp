@@ -10,6 +10,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QMouseEvent>
+#include <QQuickItem>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -149,6 +150,23 @@ bool footprintsOverlap(SceneController* scene)
     return false;
 }
 
+// QML items are found through the visual tree (Flickable content is not a QObject child of the window).
+QQuickItem* findItem(QQuickItem* root, const QString& name)
+{
+    if (!root) {
+        return nullptr;
+    }
+    if (root->objectName() == name) {
+        return root;
+    }
+    for (QQuickItem* child : root->childItems()) {
+        if (QQuickItem* found = findItem(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
 void clickAt(QQuickWindow* window, ViewportItem* viewport, QPointF itemPos)
 {
     const QPointF scenePos = viewport->mapToScene(itemPos);
@@ -252,6 +270,11 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
     });
     steps->push_back([=] {
         c->expect(scene->selectionCount() == 0, QStringLiteral("click on empty space clears the selection"));
+        auto* arrange = findItem(window->contentItem(), QStringLiteral("arrangeButton"));
+        auto* spacing = findItem(window->contentItem(), QStringLiteral("arrangeSpacing"));
+        c->expect(arrange && arrange->isEnabled() && arrange->isVisible(),
+                  QStringLiteral("Arrange is usable without a selection"));
+        c->expect(spacing && spacing->isEnabled(), QStringLiteral("spacing field is usable without a selection"));
         viewport->resetView();
         // 3. Per-model transforms.
         scene->selectObject((*ids)[0], Qt::NoModifier);

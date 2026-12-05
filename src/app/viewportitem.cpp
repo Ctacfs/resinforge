@@ -300,8 +300,7 @@ void ViewportItem::wheelEvent(QWheelEvent* event)
     m_pendingZoomSteps += steps;
     if (!m_mouseSettings.zoomToCursor) {
         // Zoom towards the center of the view: no pick needed.
-        m_camera.zoomTowards(m_camera.target(),
-                             static_cast<float>(std::pow(core::nav::kZoomPerWheelStep, m_pendingZoomSteps)));
+        m_camera.dolly(static_cast<float>(std::pow(core::nav::kZoomPerWheelStep, m_pendingZoomSteps)));
         m_pendingZoomSteps = 0.0;
         update();
         event->accept();

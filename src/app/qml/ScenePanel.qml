@@ -105,15 +105,6 @@ Pane {
         RowLayout {
             Layout.fillWidth: true
             Button {
-                text: qsTr("Arrange")
-                Layout.fillWidth: true
-                enabled: Scene.count > 0
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Lay out all models in rows on the plate")
-                onClicked: Scene.arrange()
-            }
-            Button {
                 text: qsTr("Clear plate")
                 Layout.fillWidth: true
                 enabled: Scene.count > 0

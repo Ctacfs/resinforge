@@ -113,6 +113,9 @@ public:
     // Discards unsaved changes.
     Q_INVOKABLE void revert();
     Q_INVOKABLE void sync();
+    // Changes and saves only the arrange spacing (used by the field next to "Arrange"); other unsaved
+    // edits in the Preferences window stay unsaved.
+    Q_INVOKABLE void saveModelSpacing(double mm);
 
 signals:
     void spaceMouseChanged();

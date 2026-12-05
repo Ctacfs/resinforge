@@ -115,8 +115,11 @@ of volume `#f09a8f`. Outlines are a possible later refinement.
 ### D9. Window layout
 
 `Main.qml`: `RowLayout { ScenePanel (≈ 240 px) | divider | viewport area | divider | mode StackLayout
-(340 px) }`. `ScenePanel.qml` contains the list (`ListView` over `Scene.models`), row delete button,
-"Arrange" and "Clear plate". Edit menu gains Delete, Duplicate, Select All; Esc clears the selection
+(340 px) }`. `ScenePanel.qml` contains the list (`ListView` over `Scene.models`), row delete button and
+"Clear plate". "Arrange" and its spacing field sit at the bottom of the Transform panel's Move
+section and stay enabled without a single selection (only the per-model controls are disabled and a
+hint is shown); the spacing field saves `models/arrangeSpacing` directly
+(`Preferences.saveModelSpacing`), without touching other unsaved preference edits. Edit menu gains Delete, Duplicate, Select All; Esc clears the selection
 when the viewport or list has focus (text fields keep Esc for reverting).
 
 ### D10. Settings
