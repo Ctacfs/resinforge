@@ -44,7 +44,8 @@ Development options of the app (also usable for automated checks):
 - `--self-test-transform <png>`: scripted move/rotate/scale/Apply/undo on the model, volume check, zoom pick on the
   transformed model, no vertex re-upload; screenshot with the model out of the volume; exit 0/1.
 - `--self-test-scene <png>`: adds the given model twice; checks free-spot placement, click selection in the
-  viewport, double-click orbit center (on the surface, camera unmoved, marker), per-model transforms, duplicate
+  viewport, double-click orbit center (on the surface, camera unmoved, marker; right double-click to the selection
+  or plate center), per-model transforms, duplicate
   (time, no upload), delete/clear + undo, arrange; exit 0/1.
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
 - `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`

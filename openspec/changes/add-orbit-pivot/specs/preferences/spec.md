@@ -15,7 +15,7 @@ The system SHALL provide a Preferences window, opened from the menu and with the
 
 ### Requirement: Navigation settings
 The "Navigation" section SHALL hold settings shared by mouse and SpaceMouse navigation:
-- "Double-click sets the orbit center" (on by default);
+- "Double-click sets the orbit center" (on by default; covers both the left double-click on the surface and the right double-click reset);
 - "Show orbit center" (on by default);
 - close-range distance for zoom and pan speed, 1–100 mm (default 15 mm).
 

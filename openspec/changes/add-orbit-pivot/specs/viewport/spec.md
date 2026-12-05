@@ -28,6 +28,17 @@ When enabled (default), double-clicking a model with the left mouse button SHALL
 - **WHEN** "Double-click sets the orbit center" is off and the user double-clicks a model
 - **THEN** only the selection changes
 
+### Requirement: Orbit center reset on right double-click
+When double-click orbit center is enabled, double-clicking with the right mouse button SHALL move the orbit center, without moving the camera, to the center of the bounding box of the selected models; with no selection, to the center of the build plate (on the plate surface).
+
+#### Scenario: Back to the model center
+- **WHEN** one model is selected and the user right-double-clicks anywhere in the viewport
+- **THEN** the orbit center moves to the center of that model's bounding box and the view does not move
+
+#### Scenario: No selection
+- **WHEN** no model is selected and the user right-double-clicks
+- **THEN** the orbit center moves to the center of the plate
+
 ### Requirement: Orbit center marker
 When enabled (default), the viewport SHALL show a small marker at the orbit center while the view is being rotated, panned or zoomed and for about one second afterwards, and right after the orbit center was set by double-click. The marker SHALL keep a constant size on screen and be drawn on top of the models.
 

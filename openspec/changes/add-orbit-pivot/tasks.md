@@ -8,6 +8,7 @@
 - [x] 2.1 `Preferences`: navigation settings (current/applied, dirty, restore defaults, cancel); `NavigationPage.qml` first in the section list; viewport follows changes
 - [x] 2.2 Double-click pivot via the pick pass (`PickPurpose::Pivot`), view does not move, miss keeps the pivot; disabled by the setting
 - [x] 2.3 Orbit center marker overlay with the visibility rules from D4; disabled by the setting
+- [x] 2.4 Right double-click: orbit center to the center of the selected models' bounds, plate center without a selection; self-test
 
 ## 3. Verification
 

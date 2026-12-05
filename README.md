@@ -39,7 +39,7 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Orbit | left drag | tilt / twist the cap |
 | Pan | middle or right drag (or Shift + left) | slide the cap |
 | Zoom | wheel (towards the cursor) | push / pull the cap |
-| Set the orbit center | double-click the model surface | |
+| Set the orbit center | double-click the model surface; right double-click: center of the selection (plate center without one) | |
 | Fit to view | `F` | button 1 |
 | Reset view | `Home` | button 2 |
 | Performance overlay | `F12` | |

@@ -12,6 +12,8 @@ center on the surface with a click; ResinForge should too, and close-range speed
 - Double-click on a model sets the orbit center to the surface point under the cursor; the eye stays
   where it is, so the view does not jump. Navigation (SpaceMouse and mouse) then rotates around that point
   and zooms towards it.
+- Right double-click moves the orbit center to the center of the selected models, or to the plate center
+  with no selection.
 - An optional marker shows the orbit center while the view is moving and briefly afterwards.
 - Close-range speed floor: zoom and pan speed are computed from at least a configurable distance
   (default 15 mm), so motion near the surface slows down but never crawls. This replaces the fixed 5 mm

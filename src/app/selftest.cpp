@@ -6,13 +6,12 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QMouseEvent>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QStringList>
 #include <QTimer>
-#include <QMouseEvent>
-#include <QQuickItem>
 #include <QWheelEvent>
-
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -56,78 +55,86 @@ void runTransformSelfTest(QQuickWindow* window, ViewportItem* viewport, Transfor
         poll->stop();
         // The renderer reports uploads one frame late; let the initial upload be counted first.
         QTimer::singleShot(500, viewport, [=] {
-        auto c = std::make_shared<Checker>();
-        const quint64 uploads = viewport->vertexUploads();
-        const qint64 frames = viewport->frameCount();
-        const double size0 = t->sizeX();
+            auto c = std::make_shared<Checker>();
+            const quint64 uploads = viewport->vertexUploads();
+            const qint64 frames = viewport->frameCount();
+            const double size0 = t->sizeX();
 
-        t->setPosition(0, 20);
-        c->near(t->posX(), 20, QStringLiteral("posX after move"));
-        c->near(t->worldBounds().center().x, 20, QStringLiteral("world center X after move"));
+            t->setPosition(0, 20);
+            c->near(t->posX(), 20, QStringLiteral("posX after move"));
+            c->near(t->worldBounds().center().x, 20, QStringLiteral("world center X after move"));
 
-        t->rotateStep(0, +1);
-        c->near(t->rotX(), 90, QStringLiteral("rotX after +90"));
-        c->near(t->worldBounds().min.z, 0, QStringLiteral("min Z after rotation (keep on plate)"));
-        c->near(t->worldBounds().center().x, 20, QStringLiteral("world center X after rotation"));
+            t->rotateStep(0, +1);
+            c->near(t->rotX(), 90, QStringLiteral("rotX after +90"));
+            c->near(t->worldBounds().min.z, 0, QStringLiteral("min Z after rotation (keep on plate)"));
+            c->near(t->worldBounds().center().x, 20, QStringLiteral("world center X after rotation"));
 
-        t->setScalePercent(0, 120);
-        c->near(t->scaleY(), 120, QStringLiteral("proportional scale Y"));
-        c->near(t->sizeX(), 1.2 * size0, QStringLiteral("size X after 120%"), 1e-2);
+            t->setScalePercent(0, 120);
+            c->near(t->scaleY(), 120, QStringLiteral("proportional scale Y"));
+            c->near(t->sizeX(), 1.2 * size0, QStringLiteral("size X after 120%"), 1e-2);
 
-        const auto before = t->worldBounds();
-        t->apply();
-        c->near(t->rotX(), 0, QStringLiteral("rotX after Apply"));
-        c->near(t->scaleX(), 100, QStringLiteral("scaleX after Apply"));
-        c->near(t->worldBounds().min.z, before.min.z, QStringLiteral("model did not move on Apply (min Z)"));
-        c->near(t->worldBounds().max.y, before.max.y, QStringLiteral("model did not move on Apply (max Y)"));
+            const auto before = t->worldBounds();
+            t->apply();
+            c->near(t->rotX(), 0, QStringLiteral("rotX after Apply"));
+            c->near(t->scaleX(), 100, QStringLiteral("scaleX after Apply"));
+            c->near(t->worldBounds().min.z, before.min.z,
+                    QStringLiteral("model did not move on Apply (min Z)"));
+            c->near(t->worldBounds().max.y, before.max.y,
+                    QStringLiteral("model did not move on Apply (max Y)"));
 
-        SceneController::instance()->undo();
-        c->near(t->rotX(), 90, QStringLiteral("rotX after undo of Apply"));
-        c->near(t->scaleX(), 120, QStringLiteral("scaleX after undo of Apply"));
-        SceneController::instance()->redo();
-        c->expect(!t->canApply(), QStringLiteral("nothing to apply after redo of Apply"));
-
-        c->expect(!t->outOfVolume(), QStringLiteral("model inside the volume before moving it out: %1, size %2 x %3 x %4")
-                                         .arg(t->volumeWarning()).arg(t->sizeX()).arg(t->sizeY()).arg(t->sizeZ()));
-        t->setPosition(0, 60); // partly beyond the +X edge, still in view
-        c->expect(t->outOfVolume() && t->volumeWarning().contains(QStringLiteral("+X")),
-                  QStringLiteral("out-of-volume warning names +X"));
-        c->near(t->posX(), 60, QStringLiteral("posX near the edge"));
-
-        // Screenshot with the red tint, then come back and zoom at the (moved, rotated) model.
-        QTimer::singleShot(600, viewport, [=] {
-            const bool saved = window->grabWindow().save(screenshot);
-            c->expect(saved, QStringLiteral("screenshot saved"));
             SceneController::instance()->undo();
-            c->expect(!t->outOfVolume(), QStringLiteral("back inside after undo"));
-            viewport->fitView();
+            c->near(t->rotX(), 90, QStringLiteral("rotX after undo of Apply"));
+            c->near(t->scaleX(), 120, QStringLiteral("scaleX after undo of Apply"));
+            SceneController::instance()->redo();
+            c->expect(!t->canApply(), QStringLiteral("nothing to apply after redo of Apply"));
 
-            auto sources = std::make_shared<QStringList>();
-            QObject::connect(viewport, &ViewportItem::pickApplied, viewport,
-                             [sources](const QString& s) { sources->append(s); });
-            QTimer::singleShot(400, viewport, [=] {
-                const QPointF scenePos = viewport->mapToScene({viewport->width() / 2, viewport->height() / 2});
-                QWheelEvent ev(scenePos, window->mapToGlobal(scenePos), QPoint(), QPoint(0, 120), Qt::NoButton,
-                               Qt::NoModifier, Qt::NoScrollPhase, false);
-                QCoreApplication::sendEvent(window, &ev);
+            c->expect(!t->outOfVolume(),
+                      QStringLiteral("model inside the volume before moving it out: %1, size %2 x %3 x %4")
+                          .arg(t->volumeWarning())
+                          .arg(t->sizeX())
+                          .arg(t->sizeY())
+                          .arg(t->sizeZ()));
+            t->setPosition(0, 60); // partly beyond the +X edge, still in view
+            c->expect(t->outOfVolume() && t->volumeWarning().contains(QStringLiteral("+X")),
+                      QStringLiteral("out-of-volume warning names +X"));
+            c->near(t->posX(), 60, QStringLiteral("posX near the edge"));
+
+            // Screenshot with the red tint, then come back and zoom at the (moved, rotated) model.
+            QTimer::singleShot(600, viewport, [=] {
+                const bool saved = window->grabWindow().save(screenshot);
+                c->expect(saved, QStringLiteral("screenshot saved"));
+                SceneController::instance()->undo();
+                c->expect(!t->outOfVolume(), QStringLiteral("back inside after undo"));
+                viewport->fitView();
+
+                auto sources = std::make_shared<QStringList>();
+                QObject::connect(viewport, &ViewportItem::pickApplied, viewport,
+                                 [sources](const QString& s) { sources->append(s); });
+                QTimer::singleShot(400, viewport, [=] {
+                    const QPointF scenePos =
+                        viewport->mapToScene({viewport->width() / 2, viewport->height() / 2});
+                    QWheelEvent ev(scenePos, window->mapToGlobal(scenePos), QPoint(), QPoint(0, 120),
+                                   Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                    QCoreApplication::sendEvent(window, &ev);
+                });
+                QTimer::singleShot(1500, viewport, [=] {
+                    c->expect(!sources->isEmpty() && sources->constFirst() == QLatin1String("model"),
+                              QStringLiteral("zoom pick hits the transformed model (got: %1)")
+                                  .arg(sources->join(QStringLiteral(", "))));
+                    c->expect(viewport->frameCount() > frames, QStringLiteral("frames were rendered"));
+                    c->expect(viewport->vertexUploads() == uploads,
+                              QStringLiteral("no vertex re-upload (before %1, after %2)")
+                                  .arg(uploads)
+                                  .arg(viewport->vertexUploads()));
+                    const bool ok = c->failures.isEmpty();
+                    qInfo("self-test-transform: %s, screenshot %s", ok ? "PASS" : "FAIL",
+                          qPrintable(screenshot));
+                    for (const QString& f : c->failures) {
+                        qWarning("self-test-transform:   %s", qPrintable(f));
+                    }
+                    QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+                });
             });
-            QTimer::singleShot(1500, viewport, [=] {
-                c->expect(!sources->isEmpty() && sources->constFirst() == QLatin1String("model"),
-                          QStringLiteral("zoom pick hits the transformed model (got: %1)")
-                              .arg(sources->join(QStringLiteral(", "))));
-                c->expect(viewport->frameCount() > frames, QStringLiteral("frames were rendered"));
-                c->expect(viewport->vertexUploads() == uploads,
-                          QStringLiteral("no vertex re-upload (before %1, after %2)")
-                              .arg(uploads)
-                              .arg(viewport->vertexUploads()));
-                const bool ok = c->failures.isEmpty();
-                qInfo("self-test-transform: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
-                for (const QString& f : c->failures) {
-                    qWarning("self-test-transform:   %s", qPrintable(f));
-                }
-                QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
-            });
-        });
         });
     });
     poll->start(250);
@@ -167,19 +174,20 @@ QQuickItem* findItem(QQuickItem* root, const QString& name)
     return nullptr;
 }
 
-void doubleClickAt(QQuickWindow* window, ViewportItem* viewport, QPointF itemPos)
+void doubleClickAt(QQuickWindow* window, ViewportItem* viewport, QPointF itemPos,
+                   Qt::MouseButton button = Qt::LeftButton)
 {
     const QPointF scenePos = viewport->mapToScene(itemPos);
     const QPointF global = window->mapToGlobal(scenePos);
     auto send = [&](QEvent::Type type, Qt::MouseButtons buttons) {
-        QMouseEvent e(type, scenePos, global, Qt::LeftButton, buttons, Qt::NoModifier);
+        QMouseEvent e(type, scenePos, global, button, buttons, Qt::NoModifier);
         QCoreApplication::sendEvent(window, &e);
     };
     // Same order as real input in Qt 6.
-    send(QEvent::MouseButtonPress, Qt::LeftButton);
+    send(QEvent::MouseButtonPress, button);
     send(QEvent::MouseButtonRelease, Qt::NoButton);
-    send(QEvent::MouseButtonPress, Qt::LeftButton);
-    send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+    send(QEvent::MouseButtonPress, button);
+    send(QEvent::MouseButtonDblClick, button);
     send(QEvent::MouseButtonRelease, Qt::NoButton);
 }
 
@@ -187,16 +195,18 @@ void clickAt(QQuickWindow* window, ViewportItem* viewport, QPointF itemPos)
 {
     const QPointF scenePos = viewport->mapToScene(itemPos);
     const QPointF global = window->mapToGlobal(scenePos);
-    QMouseEvent press(QEvent::MouseButtonPress, scenePos, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent press(QEvent::MouseButtonPress, scenePos, global, Qt::LeftButton, Qt::LeftButton,
+                      Qt::NoModifier);
     QCoreApplication::sendEvent(window, &press);
-    QMouseEvent release(QEvent::MouseButtonRelease, scenePos, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, scenePos, global, Qt::LeftButton, Qt::NoButton,
+                        Qt::NoModifier);
     QCoreApplication::sendEvent(window, &release);
 }
 
 } // namespace
 
-void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene, TransformController* t,
-                      const QUrl& file, const QString& screenshot)
+void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                      TransformController* t, const QUrl& file, const QString& screenshot)
 {
     using resinforge::core::ObjectId;
     auto c = std::make_shared<Checker>();
@@ -285,12 +295,14 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         // the camera does not move.
         auto eyeBefore = std::make_shared<resinforge::core::Vec3>(viewport->camera().eye());
         auto pivotSignal = std::make_shared<int>(-1);
-        QObject::connect(viewport, &ViewportItem::pivotPickApplied, viewport,
-                         [pivotSignal](bool hit) { *pivotSignal = hit ? 1 : 0; }, Qt::SingleShotConnection);
+        QObject::connect(
+            viewport, &ViewportItem::pivotPickApplied, viewport,
+            [pivotSignal](bool hit) { *pivotSignal = hit ? 1 : 0; }, Qt::SingleShotConnection);
         doubleClickAt(window, viewport, {viewport->width() / 2 + 15, viewport->height() / 2 + 10});
         QTimer::singleShot(800, viewport, [=] {
             const auto& cam = viewport->camera();
-            c->expect(*pivotSignal == 1, QStringLiteral("double-click on the model hit it (%1)").arg(*pivotSignal));
+            c->expect(*pivotSignal == 1,
+                      QStringLiteral("double-click on the model hit it (%1)").arg(*pivotSignal));
             c->expect(cam.pivot().has_value(), QStringLiteral("double-click sets the orbit center"));
             c->expect(resinforge::core::length(cam.eye() - *eyeBefore) < 1e-2f,
                       QStringLiteral("camera does not move when the orbit center is set"));
@@ -302,10 +314,30 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
                               p.y < b.max.y + 0.5 && p.z > b.min.z - 0.5 && p.z < b.max.z + 0.5,
                           QStringLiteral("orbit center on model A (%1, %2, %3)").arg(p.x).arg(p.y).arg(p.z));
             }
-            c->expect(viewport->pivotVisible(), QStringLiteral("orbit center marker shown after double-click"));
+            c->expect(viewport->pivotVisible(),
+                      QStringLiteral("orbit center marker shown after double-click"));
+            // Right double-click: back to the selected model's center (A is selected by the clicks above).
+            const auto eye = viewport->camera().eye();
+            doubleClickAt(window, viewport, {40, 40}, Qt::RightButton);
+            const auto centerA = scene->worldTransform(*scene->scene().find((*ids)[0])).bounds.center();
+            const auto* pv = &viewport->camera().pivot();
+            c->expect(pv->has_value() && resinforge::core::length(
+                                             **pv - resinforge::core::Vec3{float(centerA.x), float(centerA.y),
+                                                                           float(centerA.z)}) < 1e-3f,
+                      QStringLiteral("right double-click: orbit center at the selected model's center"));
+            c->expect(resinforge::core::length(viewport->camera().eye() - eye) < 1e-2f,
+                      QStringLiteral("right double-click does not move the camera"));
             clickAt(window, viewport, {4, 4}); // background in the top-left corner
             later(800);
         });
+    });
+    steps->push_back([=] {
+        // No selection: right double-click puts the orbit center on the plate center.
+        doubleClickAt(window, viewport, {40, 40}, Qt::RightButton);
+        const auto& pv = viewport->camera().pivot();
+        c->expect(pv.has_value() && resinforge::core::length(*pv) < 1e-3f,
+                  QStringLiteral("right double-click without selection: orbit center at the plate center"));
+        later(0);
     });
     steps->push_back([=] {
         c->expect(scene->selectionCount() == 0, QStringLiteral("click on empty space clears the selection"));
@@ -313,16 +345,19 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         auto* spacing = findItem(window->contentItem(), QStringLiteral("arrangeSpacing"));
         c->expect(arrange && arrange->isEnabled() && arrange->isVisible(),
                   QStringLiteral("Arrange is usable without a selection"));
-        c->expect(spacing && spacing->isEnabled(), QStringLiteral("spacing field is usable without a selection"));
+        c->expect(spacing && spacing->isEnabled(),
+                  QStringLiteral("spacing field is usable without a selection"));
         viewport->resetView();
         // 3. Per-model transforms.
         scene->selectObject((*ids)[0], Qt::NoModifier);
         t->rotateStep(0, +1);
         scene->selectObject((*ids)[1], Qt::NoModifier);
         c->near(t->rotX(), 0, QStringLiteral("model B keeps its own rotation"));
-        c->near(scene->scene().find((*ids)[0])->placement.rotationDeg.x, 90, QStringLiteral("model A rotated"));
+        c->near(scene->scene().find((*ids)[0])->placement.rotationDeg.x, 90,
+                QStringLiteral("model A rotated"));
         scene->selectObject((*ids)[0], Qt::ControlModifier);
-        c->expect(t->hint() == QLatin1String("Select a single model"), QStringLiteral("hint with two selected"));
+        c->expect(t->hint() == QLatin1String("Select a single model"),
+                  QStringLiteral("hint with two selected"));
         scene->selectObject((*ids)[1], Qt::NoModifier);
         later(300);
     });
