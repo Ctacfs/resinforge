@@ -11,7 +11,8 @@ Preferences* s_instance = nullptr;
 
 Preferences::Preferences(std::unique_ptr<settings::SettingsStore> store, QObject* parent)
     : QObject(parent), m_store(std::move(store)), m_sm(m_store->loadSpaceMouse()), m_mouse(m_store->loadMouse()),
-      m_appliedSm(m_sm), m_appliedMouse(m_mouse), m_models(m_store->loadModels()), m_appliedModels(m_models)
+      m_appliedSm(m_sm), m_appliedMouse(m_mouse), m_models(m_store->loadModels()), m_appliedModels(m_models),
+      m_nav(m_store->loadNavigation()), m_appliedNav(m_nav)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
@@ -68,6 +69,41 @@ void Preferences::updateMouse(core::MouseSettings next)
     if (dirty() != wasDirty) {
         emit dirtyChanged();
     }
+}
+
+void Preferences::updateNavigation(core::NavigationSettings next)
+{
+    next.clamp();
+    if (next == m_nav) {
+        return;
+    }
+    const bool wasDirty = dirty();
+    m_nav = next;
+    emit navigationChanged();
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
+}
+
+void Preferences::setNavDoubleClickPivot(bool v)
+{
+    auto n = m_nav;
+    n.doubleClickPivot = v;
+    updateNavigation(n);
+}
+
+void Preferences::setNavShowPivot(bool v)
+{
+    auto n = m_nav;
+    n.showPivot = v;
+    updateNavigation(n);
+}
+
+void Preferences::setNavCloseRange(double v)
+{
+    auto n = m_nav;
+    n.closeRangeMm = static_cast<float>(v);
+    updateNavigation(n);
 }
 
 void Preferences::updateModels(core::ModelSettings next)
@@ -177,7 +213,9 @@ void Preferences::setMouseOrbitSpeed(double v)
 
 void Preferences::restoreDefaults(const QString& section)
 {
-    if (section == QLatin1String("spacemouse")) {
+    if (section == QLatin1String("navigation")) {
+        updateNavigation({});
+    } else if (section == QLatin1String("spacemouse")) {
         updateSpaceMouse({});
     } else if (section == QLatin1String("mouse")) {
         updateMouse({});
@@ -194,7 +232,9 @@ void Preferences::apply()
     m_store->save(m_sm);
     m_store->save(m_mouse);
     m_store->save(m_models);
+    m_store->save(m_nav);
     m_store->sync();
+    m_appliedNav = m_nav;
     m_appliedSm = m_sm;
     m_appliedMouse = m_mouse;
     m_appliedModels = m_models;
@@ -206,6 +246,7 @@ void Preferences::revert()
     updateSpaceMouse(m_appliedSm);
     updateMouse(m_appliedMouse);
     updateModels(m_appliedModels);
+    updateNavigation(m_appliedNav);
 }
 
 void Preferences::saveModelSpacing(double mm)

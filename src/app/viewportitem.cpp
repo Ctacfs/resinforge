@@ -58,15 +58,31 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
     connect(m_spaceMouse.get(), &input::SpaceMouseSource::motion, this, &ViewportItem::onSpaceMouseMotion);
     connect(m_spaceMouse.get(), &input::SpaceMouseSource::button, this, &ViewportItem::onSpaceMouseButton);
 
+    m_pivotHideTimer.setSingleShot(true);
+    m_pivotHideTimer.setInterval(1000);
+    connect(&m_pivotHideTimer, &QTimer::timeout, this, [this] {
+        if (m_pivotVisible) {
+            m_pivotVisible = false;
+            emit pivotChanged();
+        }
+    });
+
     // Navigation settings: copied now and on every change (live application).
     if (Preferences* prefs = Preferences::instance()) {
         auto apply = [this, prefs] {
             m_spaceMouseSettings = prefs->spaceMouse();
             m_mouseSettings = prefs->mouse();
+            m_navSettings = prefs->navigation();
+            m_camera.setCloseRange(m_navSettings.closeRangeMm);
+            if (!m_navSettings.showPivot && m_pivotVisible) {
+                m_pivotVisible = false;
+                emit pivotChanged();
+            }
         };
         apply();
         connect(prefs, &Preferences::spaceMouseChanged, this, apply);
         connect(prefs, &Preferences::mouseChanged, this, apply);
+        connect(prefs, &Preferences::navigationChanged, this, apply);
     }
 
     if (SceneController* scene = SceneController::instance()) {
@@ -290,6 +306,48 @@ void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
     event->accept();
 }
 
+void ViewportItem::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    // Qt sends press, release, press, double-click, release: both clicks select as usual (the same model),
+    // the pivot pick runs after the selection pick.
+    if (event->button() == Qt::LeftButton && m_navSettings.doubleClickPivot && hasModel()) {
+        if (m_pickInFlight) {
+            m_pendingPivotPick = event->position(); // usually the selection pick of the first click
+        } else {
+            requestPick(event->position(), PickPurpose::Pivot, event->modifiers());
+        }
+    }
+    event->accept();
+}
+
+void ViewportItem::touchPivotMarker()
+{
+    if (!m_navSettings.showPivot) {
+        return;
+    }
+    updatePivotPos();
+    m_pivotHideTimer.start();
+}
+
+void ViewportItem::updatePivotPos()
+{
+    const core::Vec3 p = m_camera.orbitCenter() - m_camera.eye();
+    const float z = core::dot(p, m_camera.forward());
+    const bool visible = m_navSettings.showPivot && z > 1e-3f;
+    QPointF pos = m_pivotPos;
+    if (visible) {
+        const float t = std::tan(m_camera.fovY() * 0.5f);
+        const float x = core::dot(p, m_camera.right()) / (z * t * aspect());
+        const float y = core::dot(p, m_camera.up()) / (z * t);
+        pos = {(x + 1.0) * 0.5 * width(), (1.0 - y) * 0.5 * height()};
+    }
+    if (visible != m_pivotVisible || pos != m_pivotPos) {
+        m_pivotVisible = visible;
+        m_pivotPos = pos;
+        emit pivotChanged();
+    }
+}
+
 void ViewportItem::wheelEvent(QWheelEvent* event)
 {
     const double steps = core::wheelSteps(event->angleDelta().y(), m_mouseSettings);
@@ -330,12 +388,35 @@ void ViewportItem::applyPick(quint64 pickId, float distance, quint64 objectId)
     if (!m_pickInFlight || pickId != m_pickId) {
         return;
     }
+    auto runPendingPivot = [this] {
+        if (m_pendingPivotPick) {
+            const QPointF pos = *m_pendingPivotPick;
+            m_pendingPivotPick.reset();
+            requestPick(pos, PickPurpose::Pivot, Qt::NoModifier);
+        }
+    };
     if (m_pickPurpose == PickPurpose::Select) {
         m_pickInFlight = false;
         if (SceneController* scene = SceneController::instance()) {
             scene->selectObject(objectId, m_pickModifiers);
         }
         emit selectPickApplied(objectId);
+        runPendingPivot();
+        return;
+    }
+    if (m_pickPurpose == PickPurpose::Pivot) {
+        m_pickInFlight = false;
+        const bool hit = distance > 0.0f;
+        if (hit) {
+            const core::Ray ray = m_pickCamera.rayThroughNdc(static_cast<float>(m_pickNdc.x()),
+                                                             static_cast<float>(m_pickNdc.y()), aspect());
+            const core::Vec3 point = ray.origin + ray.direction * distance;
+            m_camera.setPivot(point);
+            qCDebug(lcViewport, "orbit center: (%.2f, %.2f, %.2f)", point.x, point.y, point.z);
+            touchPivotMarker();
+            update();
+        }
+        emit pivotPickApplied(hit);
         return;
     }
     const core::Ray ray = m_pickCamera.rayThroughNdc(static_cast<float>(m_pickNdc.x()),
@@ -356,6 +437,7 @@ void ViewportItem::applyPick(quint64 pickId, float distance, quint64 objectId)
     m_pickInFlight = false;
     update();
     emit pickApplied(QString::fromLatin1(source));
+    runPendingPivot();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -439,7 +521,7 @@ void ViewportItem::advanceSpaceMouse()
     }
     const float dt = std::clamp(static_cast<float>(m_smClock.restart()) / 1000.0f, 0.0f, 0.05f);
     const core::Axes6 axes{{m_smState.tx, m_smState.ty, m_smState.tz, m_smState.rx, m_smState.ry, m_smState.rz}};
-    const core::CameraDelta delta = core::mapSpaceMouse(axes, m_spaceMouseSettings, dt, m_camera.distance());
+    const core::CameraDelta delta = core::mapSpaceMouse(axes, m_spaceMouseSettings, dt, m_camera.speedDistance());
     if (delta.isZero()) {
         m_smActive = false; // cap released (or inside the dead zone): stop requesting frames
         return;
@@ -475,6 +557,26 @@ void ViewportItem::onFrameSwapped()
         m_lastLoadMs = m_pendingLoadMs + static_cast<double>(m_frameClock.nsecsElapsed() - m_loadedAtNs) / 1e6;
         m_pendingLoadMs = -1.0;
         emit lastLoadMsChanged();
+    }
+
+    // Orbit center marker: any camera motion shows it and restarts its hide timer.
+    {
+        const core::Vec3 eye = m_camera.eye();
+        const core::Quat q = m_camera.orientation();
+        const core::Vec3 center = m_camera.orbitCenter();
+        const bool moved = core::length(eye - m_lastEye) > 1e-5f ||
+                           std::abs(q.w - m_lastOrientation.w) + std::abs(q.x - m_lastOrientation.x) +
+                                   std::abs(q.y - m_lastOrientation.y) + std::abs(q.z - m_lastOrientation.z) >
+                               1e-6f ||
+                           core::length(center - m_lastOrbitCenter) > 1e-5f;
+        m_lastEye = eye;
+        m_lastOrientation = q;
+        m_lastOrbitCenter = center;
+        if (moved && m_frameCount > 1) {
+            touchPivotMarker();
+        } else if (m_pivotVisible) {
+            updatePivotPos(); // resize etc.
+        }
     }
 
     if (m_graphicsApi.isEmpty() && window() && window()->rendererInterface()) {

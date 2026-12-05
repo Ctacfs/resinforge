@@ -51,7 +51,7 @@ ApplicationWindow {
             id: sections
             Layout.preferredWidth: 170
             Layout.fillHeight: true
-            model: [qsTr("SpaceMouse"), qsTr("Mouse"), qsTr("Models")]
+            model: [qsTr("Navigation"), qsTr("SpaceMouse"), qsTr("Mouse"), qsTr("Models")]
             currentIndex: 0
             topMargin: 8
             delegate: ItemDelegate {
@@ -76,6 +76,7 @@ ApplicationWindow {
             Layout.margins: 16
             currentIndex: sections.currentIndex
 
+            NavigationPage {}
             SpaceMousePage { viewport: root.viewport }
             MousePage {}
             ModelsPage {}

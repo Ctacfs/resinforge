@@ -194,3 +194,17 @@ TEST(MouseMapping, WheelDirectionAndOrbitSpeed)
     s.orbitSpeed = 2.0f;
     EXPECT_FLOAT_EQ(mouseOrbitRadiansPerPixel(s), 2.0f * nav::kOrbitRadiansPerPixel);
 }
+
+TEST(NavigationSettings, ClampCloseRange)
+{
+    NavigationSettings s;
+    s.closeRangeMm = 500.0f;
+    s.clamp();
+    EXPECT_FLOAT_EQ(s.closeRangeMm, 100.0f);
+    s.closeRangeMm = 0.0f;
+    s.clamp();
+    EXPECT_FLOAT_EQ(s.closeRangeMm, 1.0f);
+    s.closeRangeMm = std::numeric_limits<float>::quiet_NaN();
+    s.clamp();
+    EXPECT_FLOAT_EQ(s.closeRangeMm, 15.0f);
+}

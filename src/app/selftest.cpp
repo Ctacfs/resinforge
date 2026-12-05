@@ -167,6 +167,22 @@ QQuickItem* findItem(QQuickItem* root, const QString& name)
     return nullptr;
 }
 
+void doubleClickAt(QQuickWindow* window, ViewportItem* viewport, QPointF itemPos)
+{
+    const QPointF scenePos = viewport->mapToScene(itemPos);
+    const QPointF global = window->mapToGlobal(scenePos);
+    auto send = [&](QEvent::Type type, Qt::MouseButtons buttons) {
+        QMouseEvent e(type, scenePos, global, Qt::LeftButton, buttons, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &e);
+    };
+    // Same order as real input in Qt 6.
+    send(QEvent::MouseButtonPress, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, Qt::NoButton);
+    send(QEvent::MouseButtonPress, Qt::LeftButton);
+    send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, Qt::NoButton);
+}
+
 void clickAt(QQuickWindow* window, ViewportItem* viewport, QPointF itemPos)
 {
     const QPointF scenePos = viewport->mapToScene(itemPos);
@@ -265,8 +281,31 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         c->expect(scene->scene().selection() == std::vector<ObjectId>{(*ids)[0]},
                   QStringLiteral("click in the viewport selects model A (selection size %1)")
                       .arg(scene->selectionCount()));
-        clickAt(window, viewport, {4, 4}); // background in the top-left corner
-        later(800);
+        // Double-click slightly off the center of model A: the orbit center moves onto its surface,
+        // the camera does not move.
+        auto eyeBefore = std::make_shared<resinforge::core::Vec3>(viewport->camera().eye());
+        auto pivotSignal = std::make_shared<int>(-1);
+        QObject::connect(viewport, &ViewportItem::pivotPickApplied, viewport,
+                         [pivotSignal](bool hit) { *pivotSignal = hit ? 1 : 0; }, Qt::SingleShotConnection);
+        doubleClickAt(window, viewport, {viewport->width() / 2 + 15, viewport->height() / 2 + 10});
+        QTimer::singleShot(800, viewport, [=] {
+            const auto& cam = viewport->camera();
+            c->expect(*pivotSignal == 1, QStringLiteral("double-click on the model hit it (%1)").arg(*pivotSignal));
+            c->expect(cam.pivot().has_value(), QStringLiteral("double-click sets the orbit center"));
+            c->expect(resinforge::core::length(cam.eye() - *eyeBefore) < 1e-2f,
+                      QStringLiteral("camera does not move when the orbit center is set"));
+            if (cam.pivot()) {
+                // The pivot lies on model A's surface: inside its world bounds (slightly inflated).
+                const auto b = scene->worldTransform(*scene->scene().find((*ids)[0])).bounds;
+                const auto p = *cam.pivot();
+                c->expect(p.x > b.min.x - 0.5 && p.x < b.max.x + 0.5 && p.y > b.min.y - 0.5 &&
+                              p.y < b.max.y + 0.5 && p.z > b.min.z - 0.5 && p.z < b.max.z + 0.5,
+                          QStringLiteral("orbit center on model A (%1, %2, %3)").arg(p.x).arg(p.y).arg(p.z));
+            }
+            c->expect(viewport->pivotVisible(), QStringLiteral("orbit center marker shown after double-click"));
+            clickAt(window, viewport, {4, 4}); // background in the top-left corner
+            later(800);
+        });
     });
     steps->push_back([=] {
         c->expect(scene->selectionCount() == 0, QStringLiteral("click on empty space clears the selection"));

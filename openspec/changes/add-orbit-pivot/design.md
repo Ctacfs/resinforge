@@ -35,6 +35,17 @@ to item coordinates, updated in `updatePaintNode`-time camera sync, i.e. once pe
 last 1 s OR pivot set in the last 1 s); a single-shot timer hides it. No extra frames are rendered while
 idle (the timer only flips a QML property). Hidden when the target is behind the camera.
 
+## Implementation notes
+
+- The pivot lies off the view axis in general, so `OrbitCamera` stores it separately (`pivot()`,
+  `orbitCenter()`); rotations turn the eye around it (`applyOrientation`), zoom moves the eye along the
+  line to it, and the target is kept on the view axis at the pivot's depth (`syncTargetToPivot`), so
+  `distance()`/`speedDistance()` still mean "depth of the orbit center". Passing the pivot clears it.
+- Qt 6 delivers press, release, press, double-click, release; the double-click usually arrives while
+  the selection pick of the second click is in flight, so the pivot pick is queued behind it.
+- Camera motion for the marker is detected per rendered frame in `onFrameSwapped` (eye, orientation,
+  orbit center compared with the previous frame); the marker position is projected on the GUI thread.
+
 ## Risks
 
 - Double-click delay: none, Qt reports double-clicks without delaying the single click.

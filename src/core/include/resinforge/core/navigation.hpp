@@ -37,6 +37,20 @@ struct SpaceMouseSettings
 
 enum class OrbitButton { Left, Middle };
 
+// Shared by mouse and SpaceMouse navigation.
+struct NavigationSettings
+{
+    static constexpr float kMinCloseRange = 1.0f;   // mm
+    static constexpr float kMaxCloseRange = 100.0f; // mm
+
+    bool doubleClickPivot = true;
+    bool showPivot = true;
+    float closeRangeMm = 15.0f;
+
+    void clamp();
+    bool operator==(const NavigationSettings&) const = default;
+};
+
 struct MouseSettings
 {
     OrbitButton orbitButton = OrbitButton::Left;

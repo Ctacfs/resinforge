@@ -36,6 +36,7 @@ qt_add_qml_module(resinforge
         qml/InfoBanner.qml
         qml/SegmentButton.qml
         qml/ScenePanel.qml
+        qml/NavigationPage.qml
     SOURCES
         viewportitem.h viewportitem.cpp
         viewportrenderer.h viewportrenderer.cpp

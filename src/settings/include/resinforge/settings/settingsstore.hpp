@@ -29,9 +29,11 @@ public:
 
     [[nodiscard]] core::SpaceMouseSettings loadSpaceMouse() const;
     [[nodiscard]] core::MouseSettings loadMouse() const;
+    [[nodiscard]] core::NavigationSettings loadNavigation() const;
     [[nodiscard]] core::ModelSettings loadModels() const;
     void save(const core::SpaceMouseSettings& s);
     void save(const core::MouseSettings& s);
+    void save(const core::NavigationSettings& s);
     void save(const core::ModelSettings& s);
 
     void sync();

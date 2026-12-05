@@ -39,6 +39,7 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Orbit | left drag | tilt / twist the cap |
 | Pan | middle or right drag (or Shift + left) | slide the cap |
 | Zoom | wheel (towards the cursor) | push / pull the cap |
+| Set the orbit center | double-click the model surface | |
 | Fit to view | `F` | button 1 |
 | Reset view | `Home` | button 2 |
 | Performance overlay | `F12` | |
@@ -48,7 +49,9 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Delete / duplicate selected | `Delete` / `Ctrl+D` | |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y` on Windows) | |
 
-Navigation is configurable in *Edit → Preferences…*: SpaceMouse mode (object / camera), roll,
+Mouse and SpaceMouse rotate around the orbit center and zoom towards it; a yellow dot marks it while the
+view moves. Navigation is configurable in *Edit → Preferences…*: double-click orbit center, the marker and
+the close-range speed floor (*Navigation*), SpaceMouse mode (object / camera), roll,
 per-axis inversion, speeds and dead zone (with a live view of the device input), and for the mouse
 the orbit button, wheel direction, zoom to cursor and orbit speed. The defaults are shown above.
 

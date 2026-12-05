@@ -20,6 +20,11 @@ void SpaceMouseSettings::clamp()
     deadZone = clampFactor(deadZone, 0.0f, kMaxDeadZone, d.deadZone);
 }
 
+void NavigationSettings::clamp()
+{
+    closeRangeMm = clampFactor(closeRangeMm, kMinCloseRange, kMaxCloseRange, NavigationSettings{}.closeRangeMm);
+}
+
 void MouseSettings::clamp()
 {
     orbitSpeed = clampFactor(orbitSpeed, SpaceMouseSettings::kMinFactor, SpaceMouseSettings::kMaxFactor,

@@ -65,6 +65,8 @@ struct Quat
         return v + t * w + cross(q, t);
     }
 
+    Quat conjugate() const { return {w, -x, -y, -z}; }
+
     Quat normalized() const
     {
         const float n = std::sqrt(w * w + x * x + y * y + z * z);
