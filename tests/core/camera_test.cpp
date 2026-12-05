@@ -1,0 +1,135 @@
+#include "resinforge/core/camera.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+using namespace resinforge::core;
+
+namespace {
+constexpr float kEps = 1e-3f;
+
+void expectNear(Vec3 a, Vec3 b, float eps = kEps)
+{
+    EXPECT_NEAR(a.x, b.x, eps);
+    EXPECT_NEAR(a.y, b.y, eps);
+    EXPECT_NEAR(a.z, b.z, eps);
+}
+
+// Direction from the eye to `p` expressed in camera space (what determines the screen position).
+Vec3 cameraSpaceDir(const OrbitCamera& cam, Vec3 p)
+{
+    const Vec3 d = normalize(p - cam.eye());
+    return {dot(d, cam.right()), dot(d, cam.up()), dot(d, cam.forward())};
+}
+} // namespace
+
+TEST(OrbitCamera, BasisIsOrthonormalAndZUp)
+{
+    OrbitCamera cam;
+    EXPECT_NEAR(length(cam.right()), 1.0f, kEps);
+    EXPECT_NEAR(dot(cam.right(), cam.up()), 0.0f, kEps);
+    EXPECT_NEAR(dot(cam.up(), cam.forward()), 0.0f, kEps);
+    EXPECT_NEAR(cam.right().z, 0.0f, kEps); // no roll
+    EXPECT_GT(cam.up().z, 0.0f);
+}
+
+TEST(OrbitCamera, SetViewDirectionLooksAtTarget)
+{
+    OrbitCamera cam;
+    cam.setViewDirection({0, -1, 0});
+    cam.setDistance(100);
+    expectNear(cam.eye(), {0, -100, 0});
+    expectNear(cam.forward(), {0, 1, 0});
+    expectNear(cam.up(), {0, 0, 1});
+}
+
+TEST(OrbitCamera, OrbitKeepsDistanceAndTarget)
+{
+    OrbitCamera cam;
+    cam.setTarget({5, 5, 5});
+    cam.setDistance(80);
+    cam.orbit(0.7f, -0.3f);
+    EXPECT_NEAR(length(cam.eye() - cam.target()), 80.0f, 1e-2f);
+    expectNear(cam.target(), {5, 5, 5});
+    EXPECT_NEAR(cam.right().z, 0.0f, kEps); // turntable orbit never introduces roll
+}
+
+TEST(OrbitCamera, ZoomTowardsKeepsPointOnScreen)
+{
+    OrbitCamera cam;
+    cam.setDistance(200);
+    const Vec3 p{30, -10, 15};
+    const Vec3 before = cameraSpaceDir(cam, p);
+    cam.zoomTowards(p, 0.5f);
+    EXPECT_NEAR(cam.distance(), 100.0f, 1e-3f);
+    expectNear(cameraSpaceDir(cam, p), before);
+}
+
+TEST(OrbitCamera, FitContainsBoundingSphere)
+{
+    OrbitCamera cam;
+    Aabb box;
+    box.extend({-50, -30, 0});
+    box.extend({50, 30, 80});
+    for (float aspect : {0.5f, 1.0f, 2.0f}) {
+        cam.fit(box, aspect);
+        expectNear(cam.target(), box.center());
+        const float halfFovY = cam.fovY() / 2;
+        const float halfFovX = std::atan(std::tan(halfFovY) * aspect);
+        const float angular = std::asin(box.radius() / cam.distance());
+        EXPECT_LE(angular, std::min(halfFovX, halfFovY)) << "aspect " << aspect;
+    }
+}
+
+TEST(OrbitCamera, CenterRayIsForwardAndHitsPlate)
+{
+    OrbitCamera cam;
+    cam.setTarget({10, 20, 0});
+    const Ray ray = cam.rayThroughNdc(0, 0, 1.5f);
+    expectNear(ray.direction, cam.forward());
+    const auto hit = intersectPlaneZ(ray);
+    ASSERT_TRUE(hit.has_value());
+    expectNear(*hit, {10, 20, 0}, 1e-2f);
+}
+
+TEST(OrbitCamera, RayAwayFromPlaneHasNoHit)
+{
+    EXPECT_FALSE(intersectPlaneZ({{0, 0, 10}, {0, 0, 1}}).has_value());
+    EXPECT_FALSE(intersectPlaneZ({{0, 0, 10}, {1, 0, 0}}).has_value());
+}
+
+TEST(OrbitCamera, ClipPlanesCoverScene)
+{
+    OrbitCamera cam;
+    Aabb box;
+    box.extend({-60, -40, 0});
+    box.extend({60, 40, 160});
+    cam.fit(box, 1.0f);
+    const auto [n, f] = cam.clipPlanes(box);
+    EXPECT_GT(n, 0.0f);
+    EXPECT_LT(n, f);
+    const float d = length(box.center() - cam.eye());
+    EXPECT_LE(n, d - box.radius() + 1e-2f);
+    EXPECT_GE(f, d + box.radius());
+}
+
+TEST(OrbitCamera, PanMovesTargetInViewPlane)
+{
+    OrbitCamera cam;
+    const Vec3 t0 = cam.target();
+    cam.pan(10, 5);
+    const Vec3 delta = cam.target() - t0;
+    EXPECT_NEAR(dot(delta, cam.forward()), 0.0f, kEps);
+    EXPECT_NEAR(length(delta), std::sqrt(125.0f), kEps);
+}
+
+TEST(OrbitCamera, OrbitDoesNotTipOverThePoles)
+{
+    OrbitCamera cam;
+    for (int i = 0; i < 100; ++i) {
+        cam.orbit(0.0f, -0.1f); // keep pitching towards the top view
+    }
+    EXPECT_GT(cam.up().z, 0.0f);
+    EXPECT_LT(cam.forward().z, 0.0f); // still looking down at the plate
+}

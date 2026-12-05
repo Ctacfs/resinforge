@@ -43,7 +43,7 @@ The viewport is a `QQuickRhiItem` subclass with a renderer living on the Qt Quic
 The item calls `update()` only when camera state changes, a mesh arrives, or SpaceMouse motion is non-zero. With the threaded render loop this means zero frames when idle (spec: Idle scenario).
 
 ### Camera
-Orbit camera (target point, distance, yaw/pitch as a quaternion to avoid gimbal issues), perspective projection with near/far planes derived from the scene bounds. Zoom-to-cursor reads back the depth under the cursor once per wheel event (single-pixel readback); if no geometry is under the cursor, it zooms towards the ray's intersection with the plate plane.
+Orbit camera (target point, distance, yaw/pitch as a quaternion to avoid gimbal issues), perspective projection with near/far planes derived from the scene bounds. Zoom-to-cursor: on a wheel event the renderer draws the model once into a 1×1 `R32F` target through a pick matrix centered on the cursor, writing the eye-to-surface distance, and reads that single pixel back asynchronously (1–2 frames later; wheel steps arriving meanwhile are accumulated). If no geometry is under the cursor, it zooms towards the ray's intersection with the plate plane. Reading back a color target avoids depth-buffer readback, which QRhi does not support on all backends.
 
 ### Threading model
 - **Loading:** `QtConcurrent::run` on the global pool → `core::readStl()` → result delivered to the GUI thread via `QFutureWatcher`. A newer load request discards the result of an older one (generation counter). The mesh is moved (not copied) into the viewport, and the GPU upload happens on the render thread in the next `synchronize()`/`render()`.
@@ -67,13 +67,16 @@ Default mapping: tilt/twist → orbit around the target; slide X/Y → pan; push
 | ≥ 60 FPS orbiting a 2M-triangle model | Overlay frame time while orbiting with the SpaceMouse; both Vulkan and OpenGL backends |
 | 0 frames when idle | Overlay frame counter does not increase |
 
+### Measurement tooling
+The app has development command-line options used to verify the targets repeatably: `--bench-orbit <s>` (continuous orbit, prints load time and frame-time percentiles), `--self-test-zoom` (synthetic wheel events, logs pick results) and `--grab <png>` (screenshot after the model is shown). They are the seed for automated GUI smoke tests in CI.
+
 ### Build conventions
 C++20 minimum (C++23 features only behind availability checks), `-Wall -Wextra -Wpedantic`, warnings as errors in CI (not locally), CMake presets (`dev` = Debug + ASan/UBSan, `release`), `compile_commands.json` exported for clangd.
 
 ## Risks / Trade-offs
 
 - [NVIDIA + Wayland + Vulkan quirks (flicker, vsync)] → compare Vulkan and OpenGL backends; keep the backend switchable.
-- [`QQuickRhiItem` API is relatively new (Qt 6.7+)] → we target Qt ≥ 6.7; it is a public API with compatibility guarantees, unlike raw QRhi internals used by Qt Quick itself.
+- [`QQuickRhiItem` is public (Qt 6.7+), but the QRhi API it hands out is semi-public: headers come from `GuiPrivate` and have limited compatibility guarantees across Qt minor versions] → accepted; QRhi usage is confined to `viewportrenderer.cpp`, and distributions build against their own Qt anyway. Re-check on each Qt minor upgrade.
 - [Flat shading from derivatives looks faceted on smooth models] → acceptable for the prototype; smooth normals come with the indexed mesh later.
 - [Depth readback for zoom-to-cursor may stall the pipeline] → single pixel, only on wheel events; fallback to plate-plane intersection if it proves slow.
 - [Stack turns out not to feel right] → that is the purpose of this change; decision is recorded after the measurement tasks.

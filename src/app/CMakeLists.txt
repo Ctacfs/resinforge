@@ -1,0 +1,48 @@
+# QRhi headers (<rhi/qrhi.h>) are semi-public: they live in GuiPrivate and have limited
+# compatibility guarantees across Qt minor versions. That is an accepted trade-off (see design.md).
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui GuiPrivate Quick QuickControls2 Concurrent ShaderTools)
+
+qt_standard_project_setup(REQUIRES 6.7)
+if(QT_KNOWN_POLICY_QTP0004)
+    qt_policy(SET QTP0004 NEW)
+endif()
+
+qt_add_executable(resinforge
+    main.cpp
+)
+
+qt_add_qml_module(resinforge
+    URI ResinForge
+    VERSION 1.0
+    QML_FILES
+        qml/Main.qml
+        qml/PerfOverlay.qml
+        qml/ErrorBanner.qml
+    SOURCES
+        viewportitem.h viewportitem.cpp
+        viewportrenderer.h viewportrenderer.cpp
+        printerprofile.h
+)
+
+qt_add_shaders(resinforge "resinforge_shaders"
+    PREFIX "/shaders"
+    BASE shaders
+    FILES
+        shaders/mesh.vert
+        shaders/mesh.frag
+        shaders/pick.frag
+        shaders/flat.vert
+        shaders/flat.frag
+)
+
+target_link_libraries(resinforge PRIVATE
+    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent
+    resinforge::core resinforge::input resinforge::settings)
+
+set_target_properties(resinforge PROPERTIES
+    WIN32_EXECUTABLE ON
+    MACOSX_BUNDLE ON
+    OUTPUT_NAME resinforge)
+
+target_compile_definitions(resinforge PRIVATE RESINFORGE_VERSION="${PROJECT_VERSION}")

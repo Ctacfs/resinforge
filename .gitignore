@@ -16,3 +16,6 @@ compile_commands.json
 
 # Large test models live in Git LFS or outside the repo
 /testdata/local/
+
+# Local test models (large, possibly not redistributable)
+/test_models/

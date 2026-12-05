@@ -20,4 +20,29 @@ Product principles, scope and stack live in `openspec/config.yaml` — read it b
 
 ## Build
 
-(to be filled in by the first implementation change)
+Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.7 (Core, Gui, Quick, QuickControls2,
+Concurrent, ShaderTools; `qt6-wayland` on Linux), GoogleTest (fetched automatically if not installed),
+optional libspnav for the SpaceMouse.
+
+```sh
+cmake --preset dev && cmake --build --preset dev && ctest --preset dev           # Debug + ASan/UBSan
+cmake --preset release && cmake --build --preset release && ctest --preset release
+build/release/src/app/resinforge [model.stl]
+```
+
+- Qt logs go to journald when not attached to a terminal; use `QT_FORCE_STDERR_LOGGING=1`.
+- Running the ASan build of the GUI: `ASAN_OPTIONS=detect_leaks=0` (Qt/driver leak noise).
+- Compare graphics backends with `QSG_RHI_BACKEND=vulkan|opengl`.
+- Synthetic test meshes: `build/release/tools/genmesh/resinforge_genmesh <triangles> out.stl`.
+- Put large local models in `test_models/` (git-ignored).
+
+Development options of the app (also usable for automated checks):
+- `--grab <png>`: screenshot once the model is shown, then quit.
+- `--bench-orbit <seconds>`: orbit continuously, print load time and frame statistics, quit.
+- `--self-test-zoom`: send wheel events over the model and empty space, log the picks, quit.
+
+## Layout
+
+- `src/core` — geometry, mesh, STL I/O, camera math. No Qt. Unit-tested in `tests/core`.
+- `src/input` — SpaceMouse abstraction (libspnav backend on Linux). Qt Core only.
+- `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML.

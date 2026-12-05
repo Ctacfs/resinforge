@@ -1,0 +1,21 @@
+# Shared compiler settings, applied to project targets via resinforge::settings.
+add_library(resinforge_settings INTERFACE)
+add_library(resinforge::settings ALIAS resinforge_settings)
+
+if(MSVC)
+    target_compile_options(resinforge_settings INTERFACE /W4 /permissive- /utf-8)
+    if(RESINFORGE_WARNINGS_AS_ERRORS)
+        target_compile_options(resinforge_settings INTERFACE /WX)
+    endif()
+else()
+    target_compile_options(resinforge_settings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
+    if(RESINFORGE_WARNINGS_AS_ERRORS)
+        target_compile_options(resinforge_settings INTERFACE -Werror)
+    endif()
+endif()
+
+if(RESINFORGE_SANITIZERS AND NOT MSVC)
+    set(_san -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+    target_compile_options(resinforge_settings INTERFACE ${_san})
+    target_link_options(resinforge_settings INTERFACE ${_san})
+endif()
