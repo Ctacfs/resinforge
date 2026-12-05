@@ -17,25 +17,37 @@ The system SHALL provide a Preferences window, opened from the menu and with the
 - **WHEN** the Preferences window is open
 - **THEN** the main window remains usable, including viewport navigation
 
-### Requirement: Live application
-Changes made in the Preferences window SHALL take effect immediately, without an "Apply" step or restart.
+### Requirement: Live preview with OK, Apply and Cancel
+Changes made in the Preferences window SHALL take effect in the application immediately as a preview. The window SHALL offer OK, Apply and Cancel: Apply saves the current values and keeps the window open, OK saves and closes, Cancel closes and reverts every unsaved change to the last saved values. Closing the window in any other way (Esc, the window's close button) SHALL behave like Cancel. Apply SHALL be enabled only while there are unsaved changes.
 
 #### Scenario: Change takes effect while navigating
 - **WHEN** the user switches the SpaceMouse mode from object to camera while the Preferences window is open
 - **THEN** subsequent SpaceMouse motion in the main window follows the new mode
 
+#### Scenario: Cancel reverts
+- **WHEN** the user changes a setting and clicks Cancel
+- **THEN** the application uses the previous value again and the settings file is unchanged
+
+#### Scenario: Apply saves and keeps the window open
+- **WHEN** the user changes a setting and clicks Apply
+- **THEN** the change is saved, the window stays open and Apply becomes disabled
+
+#### Scenario: Close without saving
+- **WHEN** the user changes a setting and closes the window with Esc
+- **THEN** the change is reverted as with Cancel
+
 ### Requirement: Restore defaults
-Each section SHALL offer "Restore defaults", resetting only that section's settings to their default values.
+Each section SHALL offer "Restore defaults", resetting only that section's settings to their default values (as an unsaved change, like any other edit).
 
 #### Scenario: Reset one section
 - **WHEN** the user changed settings in both sections and clicks "Restore defaults" in the SpaceMouse section
 - **THEN** the SpaceMouse settings return to defaults and the Mouse settings stay as they were
 
 ### Requirement: Persistence
-Settings SHALL be saved automatically when changed and restored on the next start, stored in the platform's standard per-user location.
+Settings saved with OK or Apply SHALL be restored on the next start, stored in the platform's standard per-user location.
 
 #### Scenario: Survives restart
-- **WHEN** the user changes a setting, quits and restarts ResinForge
+- **WHEN** the user changes a setting, clicks OK, quits and restarts ResinForge
 - **THEN** the setting has the changed value
 
 ### Requirement: Robust stored settings
@@ -50,14 +62,14 @@ Invalid stored values (unparseable, unknown option names, out of range) SHALL be
 - **THEN** the dead zone is clamped to the maximum
 
 #### Scenario: Settings from a newer version
-- **WHEN** the settings file contains keys unknown to this version and the user changes a setting
+- **WHEN** the settings file contains keys unknown to this version and the user changes and applies a setting
 - **THEN** the unknown keys are still present in the file afterwards
 
 ### Requirement: Alternate settings file
 The application SHALL accept `--config <file>` to read and write settings from the given file instead of the default location.
 
 #### Scenario: Isolated settings
-- **WHEN** ResinForge is started with `--config /tmp/test.conf` and a setting is changed
+- **WHEN** ResinForge is started with `--config /tmp/test.conf` and a setting is changed and applied
 - **THEN** the change is written to `/tmp/test.conf` and the default settings file is not modified
 
 ### Requirement: Offline settings

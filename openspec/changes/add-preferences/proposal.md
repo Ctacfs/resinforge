@@ -6,7 +6,7 @@ Navigation feel is personal: in the hands-on review the SpaceMouse felt inverted
 
 ## What Changes
 
-- New **Preferences window** (menu *Edit → Preferences…*, `Ctrl+,`; macOS: application menu, `Cmd+,`) with a section list on the left. Changes apply immediately and are saved automatically; each section has "Restore defaults".
+- New **Preferences window** (menu *Edit → Preferences…*, `Ctrl+,`; macOS: application menu, `Cmd+,`) with a section list on the left. Changes are previewed immediately; OK / Apply save them, Cancel (or closing the window) reverts them. Each section has "Restore defaults".
 - Settings persist across restarts in the platform's standard location, survive corrupt or out-of-range values (fall back to defaults), and keep unknown keys from newer versions.
 - **SpaceMouse section:** navigation mode (object / camera), roll on/off (default off), per-axis inversion for all six axes, overall sensitivity plus separate translation and rotation speed, dead zone, and a live axis indicator for tuning.
 - **Mouse section:** which button orbits (left / middle; the other one and the right button pan), invert wheel zoom direction, zoom to cursor on/off (off = zoom towards the view center), orbit speed.

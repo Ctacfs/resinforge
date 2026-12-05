@@ -60,6 +60,17 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
     connect(m_spaceMouse.get(), &input::SpaceMouseSource::motion, this, &ViewportItem::onSpaceMouseMotion);
     connect(m_spaceMouse.get(), &input::SpaceMouseSource::button, this, &ViewportItem::onSpaceMouseButton);
 
+    // Navigation settings: copied now and on every change (live application).
+    if (Preferences* prefs = Preferences::instance()) {
+        auto apply = [this, prefs] {
+            m_spaceMouseSettings = prefs->spaceMouse();
+            m_mouseSettings = prefs->mouse();
+        };
+        apply();
+        connect(prefs, &Preferences::spaceMouseChanged, this, apply);
+        connect(prefs, &Preferences::mouseChanged, this, apply);
+    }
+
     resetView();
 }
 

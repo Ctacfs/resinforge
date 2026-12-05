@@ -50,7 +50,7 @@ the orbit button, wheel direction, zoom to cursor and orbit speed. The defaults 
 
 ## Settings
 
-Changes apply immediately and are saved automatically to the platform's standard location
+Changes are previewed immediately; OK or Apply saves them (Cancel reverts) to the platform's standard location
 (Linux: `~/.config/ResinForge/ResinForge.conf`, macOS: `~/Library/Preferences/`, Windows: the
 registry under `HKEY_CURRENT_USER\Software\ResinForge`). Use `--config <file>` to work with a separate
 settings file instead. Invalid values fall back to defaults; settings never leave your machine.

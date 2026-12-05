@@ -10,7 +10,8 @@ Preferences* s_instance = nullptr;
 }
 
 Preferences::Preferences(std::unique_ptr<settings::SettingsStore> store, QObject* parent)
-    : QObject(parent), m_store(std::move(store)), m_sm(m_store->loadSpaceMouse()), m_mouse(m_store->loadMouse())
+    : QObject(parent), m_store(std::move(store)), m_sm(m_store->loadSpaceMouse()), m_mouse(m_store->loadMouse()),
+      m_appliedSm(m_sm), m_appliedMouse(m_mouse)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
@@ -47,9 +48,12 @@ void Preferences::updateSpaceMouse(core::SpaceMouseSettings next)
     if (next == m_sm) {
         return;
     }
+    const bool wasDirty = dirty();
     m_sm = next;
-    m_store->save(m_sm);
     emit spaceMouseChanged();
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
 }
 
 void Preferences::updateMouse(core::MouseSettings next)
@@ -58,9 +62,12 @@ void Preferences::updateMouse(core::MouseSettings next)
     if (next == m_mouse) {
         return;
     }
+    const bool wasDirty = dirty();
     m_mouse = next;
-    m_store->save(m_mouse);
     emit mouseChanged();
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
 }
 
 void Preferences::setSmCameraMode(bool v)
@@ -147,6 +154,25 @@ void Preferences::restoreDefaults(const QString& section)
     } else if (section == QLatin1String("mouse")) {
         updateMouse({});
     }
+}
+
+void Preferences::apply()
+{
+    if (!dirty()) {
+        return;
+    }
+    m_store->save(m_sm);
+    m_store->save(m_mouse);
+    m_store->sync();
+    m_appliedSm = m_sm;
+    m_appliedMouse = m_mouse;
+    emit dirtyChanged();
+}
+
+void Preferences::revert()
+{
+    updateSpaceMouse(m_appliedSm);
+    updateMouse(m_appliedMouse);
 }
 
 void Preferences::sync()

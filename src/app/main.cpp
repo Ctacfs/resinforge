@@ -71,8 +71,8 @@ int main(int argc, char* argv[])
                                                      "the model and over empty space, log the picks and quit."));
     parser.addOption(zoomTestOption);
     QCommandLineOption prefsTestOption(QStringLiteral("self-test-preferences"),
-                                       QStringLiteral("Development: open the Preferences window, change a setting, "
-                                                      "save a screenshot of the window to <png> and quit."),
+                                       QStringLiteral("Development: open the Preferences window, apply one change "
+                                                      "and revert another, save a screenshot to <png> and quit."),
                                        QStringLiteral("png"));
     parser.addOption(prefsTestOption);
     QCommandLineOption configOption(QStringLiteral("config"),
@@ -162,8 +162,13 @@ int main(int argc, char* argv[])
             auto sources = std::make_shared<QStringList>();
             QObject::connect(viewport, &ViewportItem::pickApplied, &app,
                              [sources](const QString& source) { sources->append(source); });
-            auto finish = [sources] {
-                const bool ok = sources->size() == 3 && sources->constFirst() == QLatin1String("model");
+            // With "zoom to cursor" disabled in the settings, the wheel zooms to the view center: no picks.
+            const bool zoomToCursor = preferences.mouse().zoomToCursor;
+            qInfo("self-test-zoom: zoom to cursor %s", zoomToCursor ? "on" : "off");
+            auto finish = [sources, zoomToCursor] {
+                const bool ok = zoomToCursor
+                                    ? sources->size() == 3 && sources->constFirst() == QLatin1String("model")
+                                    : sources->isEmpty();
                 qInfo("self-test-zoom: %s (picks: %s)", ok ? "PASS" : "FAIL",
                       qPrintable(sources->join(QStringLiteral(", "))));
                 QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
@@ -200,13 +205,19 @@ int main(int argc, char* argv[])
                 QCoreApplication::exit(EXIT_FAILURE);
                 return;
             }
-            // Change a setting through the same property interface the QML controls use.
+            // Through the same property interface the QML controls use: one change is applied (saved),
+            // a second one is reverted (Cancel) and must not reach the file.
             preferences.setProperty("mouseInvertWheel", true);
-            QTimer::singleShot(300, prefsWindow, [prefsWindow, out, &preferences] {
+            const bool dirtyAfterEdit = preferences.dirty();
+            QMetaObject::invokeMethod(&preferences, "apply");
+            preferences.setProperty("mouseOrbitMiddle", true);
+            QTimer::singleShot(300, prefsWindow, [prefsWindow, out, &preferences, dirtyAfterEdit] {
                 const bool saved = prefsWindow->grabWindow().save(out);
-                preferences.sync();
-                qInfo("self-test-preferences: %s, screenshot %s", saved ? "PASS" : "FAIL", qPrintable(out));
-                QCoreApplication::exit(saved ? EXIT_SUCCESS : EXIT_FAILURE);
+                QMetaObject::invokeMethod(&preferences, "revert");
+                const bool ok = saved && dirtyAfterEdit && !preferences.dirty() && !preferences.mouseOrbitMiddle() &&
+                                preferences.mouseInvertWheel();
+                qInfo("self-test-preferences: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(out));
+                QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
             });
         });
     }

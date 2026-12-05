@@ -11,8 +11,9 @@
 class QQmlEngine;
 class QJSEngine;
 
-// User preferences exposed to QML (singleton `Preferences`). Every change is applied at once
-// (signals) and persisted through SettingsStore. Lives on the GUI thread.
+// User preferences exposed to QML (singleton `Preferences`). Changes take effect at once (preview
+// in the viewport) but are saved only by apply(); revert() returns to the last applied values.
+// Lives on the GUI thread.
 class Preferences : public QObject
 {
     Q_OBJECT
@@ -42,6 +43,8 @@ class Preferences : public QObject
     Q_PROPERTY(double maxFactor READ maxFactor CONSTANT)
     Q_PROPERTY(double maxDeadZone READ maxDeadZone CONSTANT)
     Q_PROPERTY(QString fileName READ fileName CONSTANT)
+    // True when the current values differ from the last applied (saved) ones.
+    Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
 
 public:
     explicit Preferences(std::unique_ptr<resinforge::settings::SettingsStore> store, QObject* parent = nullptr);
@@ -74,6 +77,7 @@ public:
     static double maxFactor() { return resinforge::core::SpaceMouseSettings::kMaxFactor; }
     static double maxDeadZone() { return resinforge::core::SpaceMouseSettings::kMaxDeadZone; }
     QString fileName() const;
+    bool dirty() const { return m_sm != m_appliedSm || m_mouse != m_appliedMouse; }
 
     void setSmCameraMode(bool v);
     void setSmRoll(bool v);
@@ -92,13 +96,18 @@ public:
     void setMouseZoomToCursor(bool v);
     void setMouseOrbitSpeed(double v);
 
-    // section: "spacemouse" or "mouse".
+    // section: "spacemouse" or "mouse". Like any edit, it needs apply() to be saved.
     Q_INVOKABLE void restoreDefaults(const QString& section);
+    // Saves the current values.
+    Q_INVOKABLE void apply();
+    // Discards unsaved changes.
+    Q_INVOKABLE void revert();
     Q_INVOKABLE void sync();
 
 signals:
     void spaceMouseChanged();
     void mouseChanged();
+    void dirtyChanged();
 
 private:
     void setSmInvert(std::size_t axis, bool v);
@@ -108,4 +117,6 @@ private:
     std::unique_ptr<resinforge::settings::SettingsStore> m_store;
     resinforge::core::SpaceMouseSettings m_sm;
     resinforge::core::MouseSettings m_mouse;
+    resinforge::core::SpaceMouseSettings m_appliedSm;
+    resinforge::core::MouseSettings m_appliedMouse;
 };
