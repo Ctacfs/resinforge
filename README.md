@@ -43,16 +43,29 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Reset view | `Home` | button 2 |
 | Performance overlay | `F12` | |
 | Preferences | `Ctrl+,` | |
-| Undo / redo transform | `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y` on Windows) | |
+| Select a model | click it (Ctrl+click: add/remove) | |
+| Select all / clear selection | `Ctrl+A` / `Esc` | |
+| Delete / duplicate selected | `Delete` / `Ctrl+D` | |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y` on Windows) | |
 
 Navigation is configurable in *Edit → Preferences…*: SpaceMouse mode (object / camera), roll,
 per-axis inversion, speeds and dead zone (with a live view of the device input), and for the mouse
 the orbit button, wheel direction, zoom to cursor and orbit speed. The defaults are shown above.
 
+## Models on the plate
+
+Open (several files at once) and drag & drop **add** models to the plate; each new model is placed at a
+free spot. The left panel lists all models (⚠ marks a model outside the build volume) and is the same in
+every mode; click a row or the model in the viewport to select it, Ctrl/Shift+click for several.
+*Arrange* lays out all models in rows with the spacing from *Preferences → Models* (5 mm by default);
+*Clear plate* removes everything. Adding, deleting, duplicating, arranging and transforming share one
+undo history.
+
 ## Transform mode
 
 The mode bar at the top switches between *Transform*, *Supports* and *Slice* (the last two are not
-available yet). In Transform mode the right panel moves, rotates and scales the model:
+available yet). In Transform mode the right panel moves, rotates and scales the selected model (with
+none or several selected it shows a hint):
 
 - **Move**: X/Y are the model's footprint center relative to the plate center, Z its lowest point
   above the plate. *Keep on plate* (on by default) keeps it resting on the plate.
@@ -72,7 +85,8 @@ Changes are previewed immediately; OK or Apply saves them (Cancel reverts) to th
 (Linux: `~/.config/ResinForge/ResinForge.conf`, macOS: `~/Library/Preferences/`, Windows: the
 registry under `HKEY_CURRENT_USER\Software\ResinForge`). Use `--config <file>` to work with a separate
 settings file instead. Invalid values fall back to defaults; settings never leave your machine.
-The *Import* section sets the default unit for STL files (which carry none).
+The *Models* section sets the default unit for STL files (which carry none) and the spacing used by
+Arrange and when placing new models.
 
 ## License
 

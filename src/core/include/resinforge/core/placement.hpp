@@ -16,10 +16,14 @@ enum class ModelUnit : std::uint8_t { Millimeter, Centimeter, Inch };
 
 double unitFactor(ModelUnit unit);
 
-struct ImportSettings
+struct ModelSettings
 {
     ModelUnit defaultUnit = ModelUnit::Millimeter;
-    bool operator==(const ImportSettings&) const = default;
+    double arrangeSpacing = 5.0; // mm, used by Arrange and the placement of added models
+
+    static constexpr double kMaxSpacing = 50.0;
+    void clamp();
+    bool operator==(const ModelSettings&) const = default;
 };
 
 struct Placement

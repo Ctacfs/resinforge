@@ -9,11 +9,25 @@ Pane {
 
     objectName: "transformPanel"
     padding: 8
-    enabled: Transform.hasModel
+
+    // With models on the plate but no single selection, a hint replaces the controls.
+    Label {
+        objectName: "transformHint"
+        anchors.centerIn: parent
+        width: parent.width - 24
+        visible: Transform.hint !== ""
+        text: Transform.hint
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
+        font.pixelSize: 15
+        opacity: 0.6
+    }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 6
+        visible: Transform.hint === ""
+        enabled: Transform.hasModel
 
         ScrollView {
             id: scroll

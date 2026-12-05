@@ -1,10 +1,8 @@
 #pragma once
 
-#include "resinforge/core/history.hpp"
-#include "resinforge/core/mesh.hpp"
 #include "resinforge/core/placement.hpp"
+#include "resinforge/core/scene.hpp"
 
-#include <QMatrix4x4>
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
@@ -12,19 +10,22 @@
 #include <memory>
 
 class QQmlEngine;
+class SceneController;
 class QJSEngine;
 
-// Placement of the current model (QML singleton `Transform`): field values for the Transform
-// panel, actions, undo/redo and the build volume check. All work happens on the GUI thread; the
-// only non-trivial cost is transformedBounds() (a few ms for millions of triangles), cached per
-// linear part so pure moves are free. See openspec design "add-transforms".
+// Transform panel backend (QML singleton `Transform`): field values and actions for the single
+// selected model. Placements live in the scene (SceneController), which also owns undo/redo and
+// the bounds cache. GUI thread only. See openspec designs "add-transforms" and "add-multiple-models".
 class TransformController : public QObject
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(Transform)
     QML_SINGLETON
 
-    Q_PROPERTY(bool hasModel READ hasModel NOTIFY modelChanged)
+    // True when exactly one model is selected (the panel is editable).
+    Q_PROPERTY(bool hasModel READ hasModel NOTIFY placementChanged)
+    // Empty, "Select a model" or "Select a single model" (only when models are on the plate).
+    Q_PROPERTY(QString hint READ hint NOTIFY placementChanged)
     Q_PROPERTY(double posX READ posX NOTIFY placementChanged)
     Q_PROPERTY(double posY READ posY NOTIFY placementChanged)
     Q_PROPERTY(double posZ READ posZ NOTIFY placementChanged)
@@ -41,30 +42,26 @@ class TransformController : public QObject
     // 0 = mm, 1 = cm, 2 = inch
     Q_PROPERTY(int unit READ unit NOTIFY placementChanged)
     Q_PROPERTY(bool canApply READ canApply NOTIFY placementChanged)
-    Q_PROPERTY(bool canUndo READ canUndo NOTIFY placementChanged)
-    Q_PROPERTY(bool canRedo READ canRedo NOTIFY placementChanged)
     Q_PROPERTY(bool outOfVolume READ outOfVolume NOTIFY placementChanged)
     // Empty when the model fits; otherwise names the exceeded directions.
     Q_PROPERTY(QString volumeWarning READ volumeWarning NOTIFY placementChanged)
-    Q_PROPERTY(bool inchHintVisible READ inchHintVisible NOTIFY inchHintVisibleChanged)
     // UI state (not part of the undo history).
     Q_PROPERTY(bool proportional READ proportional WRITE setProportional NOTIFY proportionalChanged)
     Q_PROPERTY(double rotationStep READ rotationStep WRITE setRotationStep NOTIFY rotationStepChanged)
 
 public:
-    explicit TransformController(resinforge::core::BuildVolume volume, QObject* parent = nullptr);
+    // Not default-constructible on purpose: QML must use create() (the instance made in main()).
+    explicit TransformController(SceneController* scene, QObject* parent = nullptr);
     ~TransformController() override;
 
     static TransformController* instance();
     static TransformController* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
-    // Starts editing a newly loaded model (resets placement and history).
-    void setModel(std::shared_ptr<const resinforge::core::Mesh> mesh, resinforge::core::ModelUnit unit);
-
-    bool hasModel() const { return m_mesh != nullptr; }
-    const resinforge::core::Placement& placement() const { return m_history.current(); }
-    // World transform of the model and its world-space bounds.
-    QMatrix4x4 modelMatrix() const;
+    bool hasModel() const { return m_id != 0; }
+    QString hint() const;
+    // Placement of the edited (single selected) model; defaults when none.
+    const resinforge::core::Placement& placement() const { return m_placement; }
+    // World-space bounds of the edited model.
     const resinforge::core::Boundsd& worldBounds() const { return m_world.bounds; }
 
     double posX() const { return placement().position.x; }
@@ -82,11 +79,8 @@ public:
     double sizeZ() const { return worldSize(2); }
     int unit() const { return static_cast<int>(placement().unit); }
     bool canApply() const { return hasModel() && placement().hasDelta(); }
-    bool canUndo() const { return m_history.canUndo(); }
-    bool canRedo() const { return m_history.canRedo(); }
     bool outOfVolume() const { return m_violations != resinforge::core::kInsideVolume; }
     QString volumeWarning() const;
-    bool inchHintVisible() const { return m_inchHint; }
     bool proportional() const { return m_proportional; }
     void setProportional(bool v);
     double rotationStep() const { return m_rotationStep; }
@@ -105,36 +99,26 @@ public:
     Q_INVOKABLE void setUnit(int unit);
     Q_INVOKABLE void apply();
     Q_INVOKABLE void reset();
-    Q_INVOKABLE void undo();
-    Q_INVOKABLE void redo();
-    Q_INVOKABLE void acceptInchHint();
-    Q_INVOKABLE void dismissInchHint();
 
 signals:
-    void modelChanged();
     void placementChanged();
-    void inchHintVisibleChanged();
     void proportionalChanged();
     void rotationStepChanged();
 
 private:
-    // Records `next` (clamped) in the history and updates derived state.
+    // Sends `next` to the scene as one (mergeable) history step.
     void commit(resinforge::core::Placement next, const std::string& mergeKey = {});
-    void recompute();
-    void setInchHint(bool visible);
+    // Re-reads the selected object's placement and bounds from the scene.
+    void refresh();
     double worldSize(int axis) const;
     // Multiplies the scale so that axis `axis` gets factor `factor` relative to now; with the
     // proportional lock all axes get it, limited so that no axis leaves the valid range.
     void scaleBy(int axis, double factor, const std::string& mergeKey);
 
-    resinforge::core::BuildVolume m_volume;
-    std::shared_ptr<const resinforge::core::Mesh> m_mesh;
-    resinforge::core::History<resinforge::core::Placement> m_history;
+    resinforge::core::ObjectId m_id = 0;
+    resinforge::core::Placement m_placement;
     resinforge::core::WorldTransform m_world;
-    resinforge::core::Mat3d m_cachedLinear;
-    resinforge::core::Boundsd m_cachedLinearBounds;
     unsigned m_violations = resinforge::core::kInsideVolume;
-    bool m_inchHint = false;
     bool m_proportional = true;
     double m_rotationStep = 90.0;
 };

@@ -1,5 +1,7 @@
 #include "transformcontroller.h"
 
+#include "scenecontroller.h"
+
 #include <QJSEngine>
 #include <QQmlEngine>
 #include <QStringList>
@@ -13,8 +15,6 @@ using namespace resinforge;
 namespace {
 TransformController* s_instance = nullptr;
 
-constexpr double kInchHintMaxMm = 10.0;
-
 std::string key(const char* prefix, int axis)
 {
     return std::string(prefix) + static_cast<char>('0' + axis);
@@ -26,11 +26,12 @@ bool validAxis(int axis)
 }
 } // namespace
 
-TransformController::TransformController(core::BuildVolume volume, QObject* parent)
-    : QObject(parent), m_volume(volume)
+TransformController::TransformController(SceneController* scene, QObject* parent) : QObject(parent)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
+    connect(scene, &SceneController::objectsChanged, this, &TransformController::refresh);
+    connect(scene, &SceneController::selectionChanged, this, &TransformController::refresh);
 }
 
 TransformController::~TransformController()
@@ -52,32 +53,32 @@ TransformController* TransformController::create(QQmlEngine*, QJSEngine*)
     return s_instance;
 }
 
-void TransformController::setModel(std::shared_ptr<const core::Mesh> mesh, core::ModelUnit unit)
+QString TransformController::hint() const
 {
-    const bool hadModel = hasModel();
-    m_mesh = std::move(mesh);
-    core::Placement p;
-    p.unit = unit;
-    m_history.reset(p);
-    m_cachedLinearBounds = {};
-    recompute();
-    if (hadModel != hasModel()) {
-        emit modelChanged();
+    const SceneController* scene = SceneController::instance();
+    if (!scene || scene->count() == 0 || hasModel()) {
+        return {};
     }
-    const core::Vec3d size = m_world.bounds.size();
-    setInchHint(hasModel() && m_world.bounds.valid && unit != core::ModelUnit::Inch && size.x < kInchHintMaxMm &&
-                size.y < kInchHintMaxMm && size.z < kInchHintMaxMm);
-    emit placementChanged();
+    return scene->selectionCount() == 0 ? tr("Select a model") : tr("Select a single model");
 }
 
-QMatrix4x4 TransformController::modelMatrix() const
+void TransformController::refresh()
 {
-    const auto& l = m_world.linear.m;
-    const auto& t = m_world.translation;
-    return QMatrix4x4(float(l[0][0]), float(l[0][1]), float(l[0][2]), float(t.x), //
-                      float(l[1][0]), float(l[1][1]), float(l[1][2]), float(t.y), //
-                      float(l[2][0]), float(l[2][1]), float(l[2][2]), float(t.z), //
-                      0.0f, 0.0f, 0.0f, 1.0f);
+    SceneController* scene = SceneController::instance();
+    const core::ObjectId id = scene ? scene->singleSelection() : 0;
+    const core::SceneObject* object = id ? scene->scene().find(id) : nullptr;
+    if (!object) {
+        m_id = 0;
+        m_placement = {};
+        m_world = {};
+        m_violations = core::kInsideVolume;
+    } else {
+        m_id = id;
+        m_placement = object->placement;
+        m_world = scene->worldTransform(*object);
+        m_violations = core::volumeViolations(m_world.bounds, scene->scene().volume());
+    }
+    emit placementChanged();
 }
 
 double TransformController::worldSize(int axis) const
@@ -100,44 +101,18 @@ QString TransformController::volumeWarning() const
     return tr("Outside the build volume: %1").arg(dirs.join(QStringLiteral(", ")));
 }
 
-void TransformController::recompute()
-{
-    if (!m_mesh) {
-        m_world = {};
-        m_violations = core::kInsideVolume;
-        return;
-    }
-    const core::Placement& p = placement();
-    const core::Mat3d linear = core::linearPart(p);
-    if (!m_cachedLinearBounds.valid || !(linear == m_cachedLinear)) {
-        m_cachedLinear = linear;
-        m_cachedLinearBounds = core::transformedBounds(m_mesh->positions(), linear);
-    }
-    m_world = core::solvePlacement(p, m_cachedLinearBounds);
-    m_violations = core::volumeViolations(m_world.bounds, m_volume);
-}
-
 void TransformController::commit(core::Placement next, const std::string& mergeKey)
 {
-    if (!m_mesh) {
+    SceneController* scene = SceneController::instance();
+    if (!scene || m_id == 0) {
         return;
     }
     next.clamp();
-    if (!m_history.push(next, mergeKey)) {
+    if (next == m_placement) {
         emit placementChanged(); // let fields drop rejected/unchanged input
         return;
     }
-    setInchHint(false);
-    recompute();
-    emit placementChanged();
-}
-
-void TransformController::setInchHint(bool visible)
-{
-    if (m_inchHint != visible) {
-        m_inchHint = visible;
-        emit inchHintVisibleChanged();
-    }
+    scene->setPlacement(m_id, next, mergeKey); // refresh() follows via objectsChanged
 }
 
 void TransformController::setProportional(bool v)
@@ -293,33 +268,4 @@ void TransformController::reset()
     core::Placement p = placement();
     p.reset();
     commit(p);
-}
-
-void TransformController::undo()
-{
-    if (m_history.undo()) {
-        setInchHint(false);
-        recompute();
-        emit placementChanged();
-    }
-}
-
-void TransformController::redo()
-{
-    if (m_history.redo()) {
-        setInchHint(false);
-        recompute();
-        emit placementChanged();
-    }
-}
-
-void TransformController::acceptInchHint()
-{
-    setUnit(static_cast<int>(core::ModelUnit::Inch));
-    setInchHint(false);
-}
-
-void TransformController::dismissInchHint()
-{
-    setInchHint(false);
 }

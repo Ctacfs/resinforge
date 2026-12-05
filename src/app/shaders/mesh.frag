@@ -10,6 +10,7 @@ layout(std140, binding = 0) uniform Uniforms {
     mat4 mvp;
     mat4 modelView;
     vec4 color;
+    vec4 info; // x: object id (for the pick pass)
 } u;
 
 layout(location = 0) out vec4 fragColor;

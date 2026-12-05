@@ -26,7 +26,7 @@ qt_add_qml_module(resinforge
         qml/PreferencesWindow.qml
         qml/SpaceMousePage.qml
         qml/MousePage.qml
-        qml/ImportPage.qml
+        qml/ModelsPage.qml
         qml/FactorSlider.qml
         qml/AxisIndicator.qml
         qml/NumberField.qml
@@ -35,11 +35,13 @@ qt_add_qml_module(resinforge
         qml/TransformPanel.qml
         qml/InfoBanner.qml
         qml/SegmentButton.qml
+        qml/ScenePanel.qml
     SOURCES
         viewportitem.h viewportitem.cpp
         viewportrenderer.h viewportrenderer.cpp
         printerprofile.h
         preferences.h preferences.cpp
+        scenecontroller.h scenecontroller.cpp
         transformcontroller.h transformcontroller.cpp
         selftest.h selftest.cpp
 )

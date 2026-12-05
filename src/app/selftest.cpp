@@ -1,5 +1,6 @@
 #include "selftest.h"
 
+#include "scenecontroller.h"
 #include "transformcontroller.h"
 #include "viewportitem.h"
 
@@ -8,10 +9,13 @@
 #include <QQuickWindow>
 #include <QStringList>
 #include <QTimer>
+#include <QMouseEvent>
 #include <QWheelEvent>
 
 #include <cmath>
+#include <functional>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -76,10 +80,10 @@ void runTransformSelfTest(QQuickWindow* window, ViewportItem* viewport, Transfor
         c->near(t->worldBounds().min.z, before.min.z, QStringLiteral("model did not move on Apply (min Z)"));
         c->near(t->worldBounds().max.y, before.max.y, QStringLiteral("model did not move on Apply (max Y)"));
 
-        t->undo();
+        SceneController::instance()->undo();
         c->near(t->rotX(), 90, QStringLiteral("rotX after undo of Apply"));
         c->near(t->scaleX(), 120, QStringLiteral("scaleX after undo of Apply"));
-        t->redo();
+        SceneController::instance()->redo();
         c->expect(!t->canApply(), QStringLiteral("nothing to apply after redo of Apply"));
 
         c->expect(!t->outOfVolume(), QStringLiteral("model inside the volume before moving it out: %1, size %2 x %3 x %4")
@@ -93,7 +97,7 @@ void runTransformSelfTest(QQuickWindow* window, ViewportItem* viewport, Transfor
         QTimer::singleShot(600, viewport, [=] {
             const bool saved = window->grabWindow().save(screenshot);
             c->expect(saved, QStringLiteral("screenshot saved"));
-            t->undo();
+            SceneController::instance()->undo();
             c->expect(!t->outOfVolume(), QStringLiteral("back inside after undo"));
             viewport->fitView();
 
@@ -126,4 +130,174 @@ void runTransformSelfTest(QQuickWindow* window, ViewportItem* viewport, Transfor
         });
     });
     poll->start(250);
+}
+
+namespace {
+
+bool footprintsOverlap(SceneController* scene)
+{
+    const auto& objs = scene->scene().objects();
+    for (std::size_t i = 0; i < objs.size(); ++i) {
+        for (std::size_t j = i + 1; j < objs.size(); ++j) {
+            const auto a = scene->worldTransform(objs[i]).bounds;
+            const auto b = scene->worldTransform(objs[j]).bounds;
+            if (a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void clickAt(QQuickWindow* window, ViewportItem* viewport, QPointF itemPos)
+{
+    const QPointF scenePos = viewport->mapToScene(itemPos);
+    const QPointF global = window->mapToGlobal(scenePos);
+    QMouseEvent press(QEvent::MouseButtonPress, scenePos, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, scenePos, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &release);
+}
+
+} // namespace
+
+void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene, TransformController* t,
+                      const QUrl& file, const QString& screenshot)
+{
+    using resinforge::core::ObjectId;
+    auto c = std::make_shared<Checker>();
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-scene: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-scene:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    // Steps run one after another with a pause, so frames (and asynchronous picks) can happen.
+    auto steps = std::make_shared<std::vector<std::function<void()>>>();
+    auto next = std::make_shared<std::function<void()>>();
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, viewport, [next] { (*next)(); }); };
+    auto ids = std::make_shared<std::vector<ObjectId>>();
+
+    // 1. Wait for the first model, then add the same file again.
+    steps->push_back([=] {
+        auto* poll = new QTimer(viewport);
+        auto deadline = std::make_shared<QElapsedTimer>();
+        deadline->start();
+        QObject::connect(poll, &QTimer::timeout, viewport, [=] {
+            const bool firstReady = scene->count() == 1 && scene->loadingCount() == 0;
+            if (firstReady) {
+                poll->stop();
+                poll->deleteLater();
+                // The generated sphere is 60 mm: shrink and move the first one so a second fits beside it.
+                const auto& first = scene->scene().objects().front();
+                auto p = first.placement;
+                p.scale = {0.5, 0.5, 0.5};
+                p.position = {-45, 0};
+                scene->setPlacement(first.id, p, {});
+                scene->addFile(file);
+                later(0);
+            } else if (deadline->elapsed() > 30000) {
+                poll->stop();
+                c->expect(false, QStringLiteral("first model was not loaded within 30 s"));
+                finish();
+            }
+        });
+        poll->start(100);
+    });
+    steps->push_back([=] {
+        auto* poll = new QTimer(viewport);
+        QObject::connect(poll, &QTimer::timeout, viewport, [=] {
+            if (scene->count() == 2 && scene->loadingCount() == 0) {
+                poll->stop();
+                poll->deleteLater();
+                for (const auto& o : scene->scene().objects()) {
+                    ids->push_back(o.id);
+                }
+                c->expect(!footprintsOverlap(scene), QStringLiteral("second model placed without overlap"));
+                c->expect(scene->scene().selection() == std::vector<ObjectId>{(*ids)[1]},
+                          QStringLiteral("added model is selected"));
+                // Frame model A alone, then click the view center: A must get selected.
+                scene->selectObject((*ids)[0], Qt::NoModifier);
+                viewport->fitView();
+                scene->clearSelection();
+                later(500);
+            }
+        });
+        poll->start(100);
+    });
+    // 2. Click selection.
+    steps->push_back([=] {
+        clickAt(window, viewport, {viewport->width() / 2, viewport->height() / 2});
+        later(800);
+    });
+    steps->push_back([=] {
+        c->expect(scene->scene().selection() == std::vector<ObjectId>{(*ids)[0]},
+                  QStringLiteral("click in the viewport selects model A (selection size %1)")
+                      .arg(scene->selectionCount()));
+        clickAt(window, viewport, {4, 4}); // background in the top-left corner
+        later(800);
+    });
+    steps->push_back([=] {
+        c->expect(scene->selectionCount() == 0, QStringLiteral("click on empty space clears the selection"));
+        viewport->resetView();
+        // 3. Per-model transforms.
+        scene->selectObject((*ids)[0], Qt::NoModifier);
+        t->rotateStep(0, +1);
+        scene->selectObject((*ids)[1], Qt::NoModifier);
+        c->near(t->rotX(), 0, QStringLiteral("model B keeps its own rotation"));
+        c->near(scene->scene().find((*ids)[0])->placement.rotationDeg.x, 90, QStringLiteral("model A rotated"));
+        scene->selectObject((*ids)[0], Qt::ControlModifier);
+        c->expect(t->hint() == QLatin1String("Select a single model"), QStringLiteral("hint with two selected"));
+        scene->selectObject((*ids)[1], Qt::NoModifier);
+        later(300);
+    });
+    // 4. Duplicate: fast, no new vertex buffer.
+    auto uploads = std::make_shared<quint64>(0);
+    steps->push_back([=] {
+        *uploads = viewport->vertexUploads();
+        QElapsedTimer timer;
+        timer.start();
+        scene->duplicateSelected();
+        const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+        qInfo("self-test-scene: duplicate took %.3f ms", ms);
+        c->expect(ms < 16.0, QStringLiteral("duplicate within one frame (%1 ms)").arg(ms));
+        c->expect(scene->count() == 3, QStringLiteral("three models after duplicate"));
+        const auto& objs = scene->scene().objects();
+        c->expect(objs.size() == 3 && objs[2].mesh == objs[1].mesh, QStringLiteral("copy shares the mesh"));
+        later(500);
+    });
+    steps->push_back([=] {
+        c->expect(viewport->vertexUploads() == *uploads, QStringLiteral("no vertex upload for the copy"));
+        // 5. Delete + undo, clear + undo.
+        scene->removeSelected();
+        c->expect(scene->count() == 2, QStringLiteral("delete removes the copy"));
+        scene->undo();
+        c->expect(scene->count() == 3, QStringLiteral("undo brings the copy back"));
+        scene->clear();
+        c->expect(scene->count() == 0, QStringLiteral("clear plate"));
+        scene->undo();
+        c->expect(scene->count() == 3, QStringLiteral("undo clear plate"));
+        // 6. Arrange.
+        scene->arrange();
+        c->expect(!footprintsOverlap(scene), QStringLiteral("arrange leaves no overlaps"));
+        scene->selectObject((*ids)[0], Qt::NoModifier);
+        viewport->fitView();
+        scene->clearSelection();
+        viewport->resetView();
+        later(600);
+    });
+    (*next)();
 }

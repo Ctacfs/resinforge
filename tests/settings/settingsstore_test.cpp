@@ -111,17 +111,33 @@ TEST_F(SettingsStoreTest, ImportDefaultUnit)
 {
     {
         SettingsStore store(path());
-        EXPECT_EQ(store.loadImport().defaultUnit, core::ModelUnit::Millimeter);
-        store.save(core::ImportSettings{core::ModelUnit::Inch});
+        EXPECT_EQ(store.loadModels().defaultUnit, core::ModelUnit::Millimeter);
+        store.save(core::ModelSettings{core::ModelUnit::Inch});
     }
     SettingsStore reread(path());
-    EXPECT_EQ(reread.loadImport().defaultUnit, core::ModelUnit::Inch);
+    EXPECT_EQ(reread.loadModels().defaultUnit, core::ModelUnit::Inch);
 }
 
 TEST_F(SettingsStoreTest, ImportUnitParsing)
 {
     writeRaw(QStringLiteral("[import]\ndefaultUnit=CM\n"));
-    EXPECT_EQ(SettingsStore(path()).loadImport().defaultUnit, core::ModelUnit::Centimeter);
+    EXPECT_EQ(SettingsStore(path()).loadModels().defaultUnit, core::ModelUnit::Centimeter);
     writeRaw(QStringLiteral("[import]\ndefaultUnit=furlong\n"));
-    EXPECT_EQ(SettingsStore(path()).loadImport().defaultUnit, core::ModelUnit::Millimeter);
+    EXPECT_EQ(SettingsStore(path()).loadModels().defaultUnit, core::ModelUnit::Millimeter);
+}
+
+TEST_F(SettingsStoreTest, ArrangeSpacing)
+{
+    {
+        SettingsStore store(path());
+        EXPECT_EQ(store.loadModels().arrangeSpacing, 5.0);
+        core::ModelSettings m;
+        m.arrangeSpacing = 12.5;
+        store.save(m);
+    }
+    EXPECT_DOUBLE_EQ(SettingsStore(path()).loadModels().arrangeSpacing, 12.5);
+    writeRaw(QStringLiteral("[models]\narrangeSpacing=900\n"));
+    EXPECT_EQ(SettingsStore(path()).loadModels().arrangeSpacing, core::ModelSettings::kMaxSpacing);
+    writeRaw(QStringLiteral("[models]\narrangeSpacing=wide\n"));
+    EXPECT_EQ(SettingsStore(path()).loadModels().arrangeSpacing, 5.0);
 }

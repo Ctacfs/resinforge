@@ -7,6 +7,8 @@
 #include <QMetaObject>
 #include <rhi/qshader.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -42,10 +44,12 @@ constexpr float kGrid[3] = {0.27f, 0.29f, 0.33f};
 constexpr float kOutline[3] = {0.55f, 0.60f, 0.68f};
 constexpr float kVolume[3] = {0.24f, 0.26f, 0.30f};
 constexpr float kModelColor[4] = {0.70f, 0.73f, 0.78f, 1.0f};
+constexpr float kSelectedColor[4] = {0.56f, 0.72f, 0.95f, 1.0f};
 constexpr float kOutOfVolumeColor[4] = {0.86f, 0.36f, 0.34f, 1.0f};
+constexpr float kSelectedOutOfVolumeColor[4] = {0.94f, 0.60f, 0.56f, 1.0f};
 
-// Uniform block layouts (std140): mesh = mvp + modelView + color; flat = mvp.
-constexpr quint32 kMeshUboSize = 64 + 64 + 16;
+// Uniform block layouts (std140): mesh = mvp + modelView + color + info; flat = mvp.
+constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16;
 constexpr quint32 kFlatUboSize = 64;
 
 std::vector<ColorVertex> buildPlateVertices(int& fillCount, int& lineCount)
@@ -114,17 +118,57 @@ void ViewportRenderer::releaseResources()
     m_meshPipeline.reset();
     m_meshSrb.reset();
     m_meshUbuf.reset();
-    m_meshVbuf.reset();
+    m_gpuMeshes.clear();
+    m_slotCapacity = 0;
     m_fillPipeline.reset();
     m_linePipeline.reset();
     m_flatSrb.reset();
     m_flatUbuf.reset();
     m_plateVbuf.reset();
     m_plateUploaded = false;
-    m_uploadedGeneration = 0;
-    m_meshVertexCount = 0;
+    m_itemsGeneration = 0; // re-take the item list (and re-create vertex buffers) from the item
     m_rpFormat.clear();
     m_pickAwaitingDelivery = false;
+}
+
+void ViewportRenderer::ensureSlots(int count)
+{
+    if (count <= m_slotCapacity && m_meshUbuf) {
+        return;
+    }
+    m_slotCapacity = std::max({count, m_slotCapacity * 2, 8});
+    const auto bytes = m_slotStride * static_cast<quint32>(m_slotCapacity);
+    const auto stages = QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage;
+    m_meshUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, bytes));
+    m_meshUbuf->create();
+    // Rebuilding the same SRB objects keeps the pipelines (created against them) valid.
+    m_meshSrb->setBindings(
+        {QRhiShaderResourceBinding::uniformBufferWithDynamicOffset(0, stages, m_meshUbuf.get(), kMeshUboSize)});
+    m_meshSrb->create();
+    if (m_pickSrb) {
+        m_pickUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, bytes));
+        m_pickUbuf->create();
+        m_pickSrb->setBindings(
+            {QRhiShaderResourceBinding::uniformBufferWithDynamicOffset(0, stages, m_pickUbuf.get(), kMeshUboSize)});
+        m_pickSrb->create();
+    }
+}
+
+void ViewportRenderer::syncMeshes()
+{
+    // Drop buffers of meshes no model uses any more; add entries (uploaded in render()) for new ones.
+    std::erase_if(m_gpuMeshes, [this](const auto& entry) {
+        return std::none_of(m_items.begin(), m_items.end(),
+                            [&](const RenderItem& it) { return it.mesh.get() == entry.first; });
+    });
+    for (const RenderItem& it : m_items) {
+        if (it.mesh && !m_gpuMeshes.contains(it.mesh.get())) {
+            GpuMesh g;
+            g.mesh = it.mesh;
+            m_gpuMeshes.emplace(it.mesh.get(), std::move(g));
+            ++m_vertexUploads;
+        }
+    }
 }
 
 void ViewportRenderer::initialize(QRhiCommandBuffer*)
@@ -156,13 +200,9 @@ void ViewportRenderer::createMainPipelines()
                                                                          m_flatUbuf.get())});
         m_flatSrb->create();
 
-        m_meshUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kMeshUboSize));
-        m_meshUbuf->create();
+        m_slotStride = static_cast<quint32>(m_rhi->ubufAligned(kMeshUboSize));
         m_meshSrb.reset(m_rhi->newShaderResourceBindings());
-        m_meshSrb->setBindings({QRhiShaderResourceBinding::uniformBuffer(
-            0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
-            m_meshUbuf.get())});
-        m_meshSrb->create();
+        ensureSlots(8);
 
         int fill = 0, lines = 0;
         const auto plate = buildPlateVertices(fill, lines);
@@ -218,12 +258,16 @@ void ViewportRenderer::createMainPipelines()
 
 void ViewportRenderer::createPickResources()
 {
-    m_pickSupported = m_rhi->isTextureFormatSupported(QRhiTexture::R32F);
+    m_pickIdSupported = m_rhi->isTextureFormatSupported(QRhiTexture::RGBA32F);
+    m_pickSupported = m_pickIdSupported || m_rhi->isTextureFormatSupported(QRhiTexture::R32F);
     if (!m_pickSupported) {
-        qWarning("R32F textures not supported: zoom-to-cursor falls back to the plate plane");
+        qWarning("Float textures not supported: zoom-to-cursor falls back to the plate plane, no click selection");
         return;
     }
-    m_pickTex.reset(m_rhi->newTexture(QRhiTexture::R32F, QSize(1, 1), 1,
+    if (!m_pickIdSupported) {
+        qWarning("RGBA32F render targets not supported: click selection unavailable (use the model list)");
+    }
+    m_pickTex.reset(m_rhi->newTexture(m_pickIdSupported ? QRhiTexture::RGBA32F : QRhiTexture::R32F, QSize(1, 1), 1,
                                       QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource));
     m_pickTex->create();
     m_pickDepth.reset(m_rhi->newRenderBuffer(QRhiRenderBuffer::DepthStencil, QSize(1, 1)));
@@ -235,12 +279,10 @@ void ViewportRenderer::createPickResources()
     m_pickRt->setRenderPassDescriptor(m_pickRp.get());
     m_pickRt->create();
 
-    m_pickUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kMeshUboSize));
-    m_pickUbuf->create();
     m_pickSrb.reset(m_rhi->newShaderResourceBindings());
-    m_pickSrb->setBindings({QRhiShaderResourceBinding::uniformBuffer(
-        0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_pickUbuf.get())});
-    m_pickSrb->create();
+    const int capacity = m_slotCapacity;
+    m_slotCapacity = 0; // force (re)creation of both slot buffers, now that the pick SRB exists
+    ensureSlots(std::max(capacity, 8));
 
     QRhiVertexInputLayout layout;
     layout.setBindings({{3 * sizeof(float)}});
@@ -257,11 +299,13 @@ void ViewportRenderer::createPickResources()
     m_pickPipeline->create();
 
     m_pickReadback.completed = [this] {
-        float d = -1.0f;
-        if (m_pickReadback.data.size() >= static_cast<qsizetype>(sizeof(float))) {
-            std::memcpy(&d, m_pickReadback.data.constData(), sizeof(float));
+        float px[4] = {-1.0f, 0.0f, 0.0f, 0.0f};
+        const auto n = std::min<qsizetype>(m_pickReadback.data.size(), static_cast<qsizetype>(sizeof(px)));
+        if (n >= static_cast<qsizetype>(sizeof(float))) {
+            std::memcpy(px, m_pickReadback.data.constData(), static_cast<std::size_t>(n));
         }
-        m_pickDistance = d > 0.0f ? d : -1.0f;
+        m_pickDistance = px[0] > 0.0f ? px[0] : -1.0f;
+        m_pickObject = (m_pickIdSupported && px[0] > 0.0f) ? px[1] : 0.0f;
         m_pickCompletedId = m_pickRenderedId;
     };
 }
@@ -274,21 +318,21 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     // Deliver a finished pick to the GUI thread (queued: never mutate item state from here).
     if (const quint64 done = m_pickCompletedId.load(); done != 0 && done == m_pickRenderedId) {
         const float distance = m_pickDistance;
-        QMetaObject::invokeMethod(item, [item, done, distance] { item->applyPick(done, distance); },
+        const auto object = static_cast<quint64>(std::lround(m_pickObject));
+        QMetaObject::invokeMethod(item, [item, done, distance, object] { item->applyPick(done, distance, object); },
                                   Qt::QueuedConnection);
         m_pickCompletedId = 0;
         m_pickAwaitingDelivery = false;
     }
 
-    if (item->m_meshGeneration != m_meshGeneration) {
-        ++m_vertexUploads; // a new mesh is uploaded in the next render()
-        m_mesh = item->m_mesh;
-        m_meshGeneration = item->m_meshGeneration;
-        item->m_meshTakenGeneration = m_meshGeneration; // GUI thread is blocked during synchronize
+    if (item->m_itemsGeneration != m_itemsGeneration) {
+        m_items = item->m_items; // GUI thread is blocked during synchronize
+        m_itemsGeneration = item->m_itemsGeneration;
+        syncMeshes();
+        item->m_itemsTakenGeneration = m_itemsGeneration;
     }
-    m_model = item->m_modelMatrix;
-    m_outOfVolume = item->m_outOfVolume;
     item->m_vertexUploads = m_vertexUploads;
+    item->m_idPickSupported = m_pickIdSupported;
 
     const core::OrbitCamera& cam = item->m_camera;
     const QSize px = renderTarget()->pixelSize();
@@ -301,10 +345,10 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     if (item->m_pickInFlight && item->m_pickId != m_pickRequestedId) {
         m_pickRequestedId = item->m_pickId;
         m_pickNdc = item->m_pickNdc;
-        if (!m_pickSupported || !m_mesh) {
+        if (!m_pickSupported || m_items.empty()) {
             // Nothing to pick against: answer immediately with "no hit".
             const quint64 id = m_pickRequestedId;
-            QMetaObject::invokeMethod(item, [item, id] { item->applyPick(id, -1.0f); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(item, [item, id] { item->applyPick(id, -1.0f, 0); }, Qt::QueuedConnection);
             m_pickRenderedId = id;
         }
     }
@@ -313,7 +357,7 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     // Calling update() from the render thread does not schedule a new frame, so ask the item
     // (on the GUI thread) for another frame until the result has been delivered.
     const bool pickPending = m_pickAwaitingDelivery ||
-                             (m_pickSupported && m_mesh && m_pickRequestedId != m_pickRenderedId);
+                             (m_pickSupported && !m_items.empty() && m_pickRequestedId != m_pickRenderedId);
     if (pickPending) {
         QMetaObject::invokeMethod(item, [item] { item->update(); }, Qt::QueuedConnection);
     }
@@ -330,34 +374,56 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         m_plateUploaded = true;
     }
 
-    if (m_uploadedGeneration != m_meshGeneration) {
-        m_meshVbuf.reset();
-        m_meshVertexCount = 0;
-        if (m_mesh && !m_mesh->empty()) {
-            const auto& pos = m_mesh->positions();
-            const auto bytes = static_cast<quint32>(pos.size() * sizeof(float));
-            m_meshVbuf.reset(m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, bytes));
-            if (m_meshVbuf->create()) {
-                rub->uploadStaticBuffer(m_meshVbuf.get(), pos.data());
-                m_meshVertexCount = static_cast<quint32>(pos.size() / 3);
-            } else {
-                qWarning("Cannot allocate a %u byte vertex buffer for the model", bytes);
-                m_meshVbuf.reset();
-            }
+    for (auto& [key, g] : m_gpuMeshes) {
+        if (g.uploaded || !g.mesh || g.mesh->empty()) {
+            continue;
         }
-        m_uploadedGeneration = m_meshGeneration;
+        g.uploaded = true;
+        const auto& pos = g.mesh->positions();
+        const auto bytes = static_cast<quint32>(pos.size() * sizeof(float));
+        g.vbuf.reset(m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, bytes));
+        if (g.vbuf->create()) {
+            rub->uploadStaticBuffer(g.vbuf.get(), pos.data());
+            g.vertexCount = static_cast<quint32>(pos.size() / 3);
+        } else {
+            qWarning("Cannot allocate a %u byte vertex buffer for a model", bytes);
+            g.vbuf.reset();
+        }
     }
+    ensureSlots(static_cast<int>(m_items.size()));
 
     const QMatrix4x4 corr = m_rhi->clipSpaceCorrMatrix();
     const QMatrix4x4 vp = corr * m_proj * m_view;
     rub->updateDynamicBuffer(m_flatUbuf.get(), 0, 64, vp.constData());
-    const QMatrix4x4 mvp = vp * m_model;
-    const QMatrix4x4 modelView = m_view * m_model;
-    rub->updateDynamicBuffer(m_meshUbuf.get(), 0, 64, mvp.constData());
-    rub->updateDynamicBuffer(m_meshUbuf.get(), 64, 64, modelView.constData());
-    rub->updateDynamicBuffer(m_meshUbuf.get(), 128, 16, m_outOfVolume ? kOutOfVolumeColor : kModelColor);
+    // Per-model uniforms; models whose buffer is missing are skipped when drawing.
+    for (std::size_t i = 0; i < m_items.size(); ++i) {
+        const RenderItem& it = m_items[i];
+        const quint32 offset = static_cast<quint32>(i) * m_slotStride;
+        const QMatrix4x4 mvp = vp * it.model;
+        const QMatrix4x4 modelView = m_view * it.model;
+        const float* color = it.outOfVolume ? (it.selected ? kSelectedOutOfVolumeColor : kOutOfVolumeColor)
+                                            : (it.selected ? kSelectedColor : kModelColor);
+        const float info[4] = {static_cast<float>(it.id), 0.0f, 0.0f, 0.0f};
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset, 64, mvp.constData());
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 64, 64, modelView.constData());
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 128, 16, color);
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 144, 16, info);
+    }
+    auto drawModels = [&](QRhiCommandBuffer* cmd, QRhiShaderResourceBindings* srb) {
+        for (std::size_t i = 0; i < m_items.size(); ++i) {
+            const auto g = m_gpuMeshes.find(m_items[i].mesh.get());
+            if (g == m_gpuMeshes.end() || !g->second.vbuf) {
+                continue;
+            }
+            const QRhiCommandBuffer::DynamicOffset dyn(0, static_cast<quint32>(i) * m_slotStride);
+            cmd->setShaderResources(srb, 1, &dyn);
+            const QRhiCommandBuffer::VertexInput in(g->second.vbuf.get(), 0);
+            cmd->setVertexInput(0, 1, &in);
+            cmd->draw(g->second.vertexCount);
+        }
+    };
 
-    const bool doPick = m_pickSupported && m_meshVbuf && m_pickRequestedId != m_pickRenderedId;
+    const bool doPick = m_pickSupported && !m_items.empty() && m_pickRequestedId != m_pickRenderedId;
     if (doPick) {
         // Pick matrix: maps the one-pixel region around the cursor onto the whole 1x1 target.
         const QSize px = renderTarget()->pixelSize();
@@ -368,18 +434,23 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         pick(0, 3) = -w * static_cast<float>(m_pickNdc.x());
         pick(1, 1) = h;
         pick(1, 3) = -h * static_cast<float>(m_pickNdc.y());
-        const QMatrix4x4 pickMvp = corr * pick * m_proj * m_view * m_model;
-        rub->updateDynamicBuffer(m_pickUbuf.get(), 0, 64, pickMvp.constData());
-        rub->updateDynamicBuffer(m_pickUbuf.get(), 64, 64, modelView.constData());
+        const QMatrix4x4 pickVp = corr * pick * m_proj * m_view;
+        for (std::size_t i = 0; i < m_items.size(); ++i) {
+            const RenderItem& it = m_items[i];
+            const quint32 offset = static_cast<quint32>(i) * m_slotStride;
+            const QMatrix4x4 pickMvp = pickVp * it.model;
+            const QMatrix4x4 modelView = m_view * it.model;
+            const float info[4] = {static_cast<float>(it.id), 0.0f, 0.0f, 0.0f};
+            rub->updateDynamicBuffer(m_pickUbuf.get(), offset, 64, pickMvp.constData());
+            rub->updateDynamicBuffer(m_pickUbuf.get(), offset + 64, 64, modelView.constData());
+            rub->updateDynamicBuffer(m_pickUbuf.get(), offset + 144, 16, info);
+        }
 
         cb->beginPass(m_pickRt.get(), Qt::transparent, {1.0f, 0}, rub);
         rub = nullptr;
         cb->setGraphicsPipeline(m_pickPipeline.get());
         cb->setViewport({0, 0, 1, 1});
-        cb->setShaderResources();
-        const QRhiCommandBuffer::VertexInput in(m_meshVbuf.get(), 0);
-        cb->setVertexInput(0, 1, &in);
-        cb->draw(m_meshVertexCount);
+        drawModels(cb, m_pickSrb.get());
         QRhiResourceUpdateBatch* readback = m_rhi->nextResourceUpdateBatch();
         readback->readBackTexture({m_pickTex.get()}, &m_pickReadback);
         cb->endPass(readback);
@@ -403,12 +474,9 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     cb->setVertexInput(0, 1, &plateIn);
     cb->draw(static_cast<quint32>(m_plateLineVertices), 1, static_cast<quint32>(m_plateFillVertices));
 
-    if (m_meshVbuf) {
+    if (!m_items.empty()) {
         cb->setGraphicsPipeline(m_meshPipeline.get());
-        cb->setShaderResources();
-        const QRhiCommandBuffer::VertexInput meshIn(m_meshVbuf.get(), 0);
-        cb->setVertexInput(0, 1, &meshIn);
-        cb->draw(m_meshVertexCount);
+        drawModels(cb, m_meshSrb.get());
     }
     cb->endPass();
 
