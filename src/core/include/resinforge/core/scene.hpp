@@ -82,7 +82,11 @@ public:
     void remove(const std::vector<ObjectId>& ids);
     void clear();
     // Records a new placement for one object; mergeKey merges consecutive edits (see History).
-    bool setPlacement(ObjectId id, Placement placement, const std::string& mergeKey = {});
+    // gesture: part of one interactive gesture (gizmo drag): all pushes with the key form one undo step.
+    bool setPlacement(ObjectId id, Placement placement, const std::string& mergeKey = {}, bool gesture = false);
+    // End / cancel a gesture started with setPlacement(id, ..., key, true).
+    void endGesture(ObjectId id, const std::string& key);
+    bool cancelGesture(ObjectId id, const std::string& key);
     // Row arrangement of all objects (D4).
     void arrange(double spacing);
 
@@ -101,7 +105,7 @@ public:
     void clearSelection() { m_selection.clear(); }
 
 private:
-    void commit(SceneState next, const std::string& mergeKey = {});
+    void commit(SceneState next, const std::string& mergeKey = {}, bool gesture = false);
     void afterHistoryMove();
     std::optional<Vec2d> freeSpotFor(const SceneObject& object, const std::vector<SceneObject>& others,
                                      double spacing);

@@ -44,6 +44,7 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Reset view | `Home` | button 2 |
 | Performance overlay | `F12` | |
 | Preferences | `Ctrl+,` | |
+| Free move / rotate / scale gizmo | `G` / `R` / `S` (Esc: off), or *Free* in the section header | |
 | Select a model | click it (Ctrl+click: add/remove) | |
 | Select all / clear selection | `Ctrl+A` / `Esc` | |
 | Delete / duplicate selected | `Delete` / `Ctrl+D` | |
@@ -82,6 +83,11 @@ none or several selected it shows a hint):
 
 Fields accept `.` or `,`, commit on Enter or focus loss, and step with the arrow keys or the mouse wheel
 (Shift: ×10). Transforms never modify the mesh data, so they are instant even on multi-million-triangle models.
+
+**Free transform:** the *Free* button in the Move, Rotate and Scale headers (or `G` / `R` / `S`) shows a
+gizmo on the selected model. Drag the arrows or plane squares (or the model itself) to move, the rings
+to rotate (the outer ring turns around the view direction), the cubes or the center to scale. Hold Ctrl
+to snap (1 mm, the rotation step, 5 %); Esc or the right button cancels a drag; each drag is one undo step.
 
 ## Settings
 

@@ -37,14 +37,15 @@ public:
 
     // Records a new state. A non-empty mergeKey equal to the previous push's key within the merge
     // window replaces the current state instead of adding an undo step. Returns false (and records
-    // nothing) when the state did not change.
-    bool push(T state, const std::string& mergeKey = {}, Clock::time_point now = Clock::now())
+    // nothing) when the state did not change. Gesture pushes (e.g. one drag) with the same key merge
+    // regardless of the time window.
+    bool push(T state, const std::string& mergeKey = {}, Clock::time_point now = Clock::now(), bool gesture = false)
     {
         if (state == m_current) {
             return false;
         }
-        const bool merge =
-            !mergeKey.empty() && mergeKey == m_lastKey && !m_undo.empty() && now - m_lastTime <= m_window;
+        const bool sameKey = !mergeKey.empty() && mergeKey == m_lastKey && !m_undo.empty();
+        const bool merge = sameKey && ((gesture && m_lastGesture) || now - m_lastTime <= m_window);
         if (!merge) {
             m_undo.push_back(std::move(m_current));
             if (m_undo.size() > m_limit) {
@@ -55,7 +56,32 @@ public:
         m_redo.clear();
         m_lastKey = mergeKey;
         m_lastTime = now;
+        m_lastGesture = gesture;
         return true;
+    }
+
+    // Ends a gesture: a step that ended where it started is dropped.
+    void endGesture(const std::string& key)
+    {
+        if (isOpenGesture(key) && m_current == m_undo.back()) {
+            m_undo.pop_back();
+        }
+        m_lastKey.clear();
+        m_lastGesture = false;
+    }
+
+    // Cancels a gesture: back to the state before it, without an undo or redo entry. Returns true if
+    // the state changed.
+    bool cancelGesture(const std::string& key)
+    {
+        const bool open = isOpenGesture(key);
+        if (open) {
+            m_current = std::move(m_undo.back());
+            m_undo.pop_back();
+        }
+        m_lastKey.clear();
+        m_lastGesture = false;
+        return open;
     }
 
     bool undo()
@@ -83,6 +109,11 @@ public:
     }
 
 private:
+    bool isOpenGesture(const std::string& key) const
+    {
+        return !key.empty() && m_lastGesture && key == m_lastKey && !m_undo.empty();
+    }
+
     T m_current;
     std::deque<T> m_undo;
     std::deque<T> m_redo;
@@ -90,6 +121,7 @@ private:
     std::size_t m_limit;
     std::string m_lastKey;
     Clock::time_point m_lastTime{};
+    bool m_lastGesture = false;
 };
 
 } // namespace resinforge::core

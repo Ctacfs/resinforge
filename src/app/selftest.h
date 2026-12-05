@@ -20,3 +20,9 @@ class SceneController;
 // no upload), delete/clear + undo and arrange; saves a screenshot and exits 0/1.
 void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                       TransformController* transform, const QUrl& file, const QString& screenshot);
+
+// --self-test-gizmo: scripted gizmo drags on the loaded model (move along X with a pause, cancel with Esc,
+// rotate around Z, uniform scale, body drag); checks values, one undo step per drag and no vertex upload;
+// saves a screenshot with the move gizmo shown and exits 0/1.
+void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                      TransformController* transform, const QString& screenshot);

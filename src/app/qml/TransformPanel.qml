@@ -43,6 +43,11 @@ Pane {
                 PanelSection {
                     title: qsTr("Move")
                     Layout.fillWidth: true
+                    toggleText: qsTr("Free")
+                    toggleObjectName: "gizmoToggle1"
+                    toggleToolTip: qsTr("Free move: drag the handles in the view (G)")
+                    toggleChecked: Transform.gizmoMode === 1
+                    onToggleClicked: Transform.toggleGizmo(1)
 
                     Repeater {
                         model: 3
@@ -112,6 +117,11 @@ Pane {
                 PanelSection {
                     title: qsTr("Rotate")
                     Layout.fillWidth: true
+                    toggleText: qsTr("Free")
+                    toggleObjectName: "gizmoToggle2"
+                    toggleToolTip: qsTr("Free rotate: drag the handles in the view (R)")
+                    toggleChecked: Transform.gizmoMode === 2
+                    onToggleClicked: Transform.toggleGizmo(2)
                     enabled: Transform.hasModel
 
                     Repeater {
@@ -165,6 +175,11 @@ Pane {
                 PanelSection {
                     title: qsTr("Scale")
                     Layout.fillWidth: true
+                    toggleText: qsTr("Free")
+                    toggleObjectName: "gizmoToggle3"
+                    toggleToolTip: qsTr("Free scale: drag the handles in the view (S)")
+                    toggleChecked: Transform.gizmoMode === 3
+                    onToggleClicked: Transform.toggleGizmo(3)
                     enabled: Transform.hasModel
 
                     Repeater {

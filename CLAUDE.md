@@ -47,6 +47,8 @@ Development options of the app (also usable for automated checks):
   viewport, double-click orbit center (on the surface, camera unmoved, marker; right double-click to the selection
   or plate center), per-model transforms, duplicate
   (time, no upload), delete/clear + undo, arrange; exit 0/1.
+- `--self-test-gizmo <png>`: scripted gizmo drags (move with a pause, Esc cancel, Z ring, uniform scale, body
+  drag); checks values, one undo step per drag, no vertex upload; prints the slowest update; exit 0/1.
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
 - `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`
   (GUI tests always pass an isolated one; use it for manual experiments too).
@@ -80,6 +82,7 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
 - `src/core/scene.hpp` — models on the plate (ids, shared meshes, selection, snapshot undo/redo, bounds cache);
   `layout.hpp` — free-spot search and row arrangement.
+- `src/core/gizmo.hpp` — transform gizmo geometry, screen-space hit test and drag math (Qt-free).
 - `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
   build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.
 - `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML. `SceneController` (QML `Scene`)

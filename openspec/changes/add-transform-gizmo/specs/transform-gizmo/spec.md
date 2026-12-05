@@ -85,7 +85,7 @@ While a gizmo is shown, pressing on empty space or on a model without a handle S
 - **THEN** the view orbits and the model is not changed
 
 ### Requirement: Gizmo responsiveness
-Hit testing and drag updates SHALL take under 1 ms per mouse event for any model size, and dragging SHALL keep the viewport's frame rate targets; the model's vertices SHALL not be re-uploaded during a drag.
+Hit testing SHALL take under 1 ms per mouse event for any model size. A drag update SHALL take under 1 ms for moving and at most 5 ms for rotating or scaling a 2 M triangle model (these recompute the exact bounds so that "Keep on plate" holds during the drag). Dragging SHALL keep the viewport's frame rate targets, and the model's vertices SHALL not be re-uploaded during a drag.
 
 #### Scenario: Drag a large model
 - **WHEN** the user drags a 2 M triangle model with the move gizmo

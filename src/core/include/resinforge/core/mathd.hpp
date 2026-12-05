@@ -46,6 +46,22 @@ struct Mat3d
     }
     static constexpr Mat3d uniform(double s) { return scale({s, s, s}); }
     // Right-handed rotation about a principal axis (0 = X, 1 = Y, 2 = Z).
+    // Rotation about an arbitrary (not necessarily unit) axis, Rodrigues' formula.
+    static Mat3d rotationAbout(Vec3d axis, double radians)
+    {
+        const double n = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z);
+        if (n == 0.0) {
+            return {};
+        }
+        const double x = axis.x / n, y = axis.y / n, z = axis.z / n;
+        const double c = std::cos(radians), s = std::sin(radians), t = 1.0 - c;
+        Mat3d r;
+        r.m = {{{t * x * x + c, t * x * y - s * z, t * x * z + s * y},
+                {t * x * y + s * z, t * y * y + c, t * y * z - s * x},
+                {t * x * z - s * y, t * y * z + s * x, t * z * z + c}}};
+        return r;
+    }
+
     static Mat3d rotation(int axis, double radians)
     {
         const double c = std::cos(radians);

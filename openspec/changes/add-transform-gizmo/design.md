@@ -75,6 +75,16 @@ next to the cursor during a drag.
 `WorldTransform` (center) from the controller; the mode is shown only in the Transform workspace mode
 (`Main.qml` sets `viewport.gizmoEnabled: window.mode === 0`).
 
+## Implementation notes
+
+- Rotate/scale drags recompute the exact world bounds (parallel vertex pass, ~2 ms per 1 M triangles) so the
+  model stays on the plate while dragging; measured 4.4 ms per update on 2 M triangles. Move drags reuse the
+  cached bounds. The responsiveness requirement was adjusted accordingly (hit test < 1 ms, move < 1 ms,
+  rotate/scale ≤ 5 ms at 2 M).
+- Esc during a drag is taken by a window-level event filter installed for the drag's duration; otherwise
+  the focused item (e.g. the model list) would get it and clear the selection.
+- The pick pass consumes the first resource update batch; the gizmo vertex upload takes a new batch then.
+
 ## Risks
 
 - Ring dragging near edge-on views is unstable → screen-space fallback (D1).

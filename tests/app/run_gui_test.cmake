@@ -1,4 +1,4 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
@@ -75,6 +75,13 @@ elseif(MODE STREQUAL "scene")
         message(FATAL_ERROR "scene self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/scene.png")
+elseif(MODE STREQUAL "gizmo")
+    make_sphere("${WORKDIR}/sphere.stl")
+    run_app(--self-test-gizmo "${WORKDIR}/gizmo.png" "${WORKDIR}/sphere.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "gizmo self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/gizmo.png")
 elseif(MODE STREQUAL "prefs")
     # Preferences window opens, a changed setting is persisted, keys from newer versions survive.
     file(WRITE "${WORKDIR}/settings.conf" "[future]\nkeep=me\n[spacemouse]\ndeadZone=0.9\n")

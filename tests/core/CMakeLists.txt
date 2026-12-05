@@ -8,6 +8,7 @@ add_executable(resinforge_core_tests
     navigation_test.cpp
     placement_test.cpp
     scene_test.cpp
+    gizmo_test.cpp
 )
 target_link_libraries(resinforge_core_tests PRIVATE resinforge::core resinforge::settings GTest::gtest_main)
 

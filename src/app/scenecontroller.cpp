@@ -205,9 +205,22 @@ void SceneController::setInchHint(core::ObjectId id)
     }
 }
 
-void SceneController::setPlacement(core::ObjectId id, const core::Placement& placement, const std::string& mergeKey)
+void SceneController::setPlacement(core::ObjectId id, const core::Placement& placement, const std::string& mergeKey,
+                                   bool gesture)
 {
-    m_scene.setPlacement(id, placement, mergeKey);
+    m_scene.setPlacement(id, placement, mergeKey, gesture);
+    sceneChanged(false);
+}
+
+void SceneController::endGesture(core::ObjectId id, const std::string& key)
+{
+    m_scene.endGesture(id, key);
+    sceneChanged(false);
+}
+
+void SceneController::cancelGesture(core::ObjectId id, const std::string& key)
+{
+    m_scene.cancelGesture(id, key);
     sceneChanged(false);
 }
 
