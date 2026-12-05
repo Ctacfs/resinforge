@@ -85,6 +85,25 @@ struct Mat3d
         }
         return r;
     }
+    // Inverse (adjugate / determinant); identity for a singular matrix.
+    Mat3d inverse() const
+    {
+        const auto& a = m;
+        const double c00 = a[1][1] * a[2][2] - a[1][2] * a[2][1];
+        const double c01 = a[1][2] * a[2][0] - a[1][0] * a[2][2];
+        const double c02 = a[1][0] * a[2][1] - a[1][1] * a[2][0];
+        const double det = a[0][0] * c00 + a[0][1] * c01 + a[0][2] * c02;
+        if (std::abs(det) < 1e-300) {
+            return {};
+        }
+        const double k = 1.0 / det;
+        Mat3d r;
+        r.m = {{{c00 * k, (a[0][2] * a[2][1] - a[0][1] * a[2][2]) * k, (a[0][1] * a[1][2] - a[0][2] * a[1][1]) * k},
+                {c01 * k, (a[0][0] * a[2][2] - a[0][2] * a[2][0]) * k, (a[0][2] * a[1][0] - a[0][0] * a[1][2]) * k},
+                {c02 * k, (a[0][1] * a[2][0] - a[0][0] * a[2][1]) * k, (a[0][0] * a[1][1] - a[0][1] * a[1][0]) * k}}};
+        return r;
+    }
+
     constexpr Vec3d operator*(Vec3d v) const
     {
         return {m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z, m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z,

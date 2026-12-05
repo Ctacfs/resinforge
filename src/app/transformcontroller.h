@@ -142,6 +142,7 @@ private:
     int m_gizmoMode = 0;
     bool m_dragging = false;
     resinforge::core::Placement m_dragStart;
+    resinforge::core::WorldTransform m_dragStartWorld;
     std::string m_dragKey;
     unsigned m_dragCounter = 0;
 };

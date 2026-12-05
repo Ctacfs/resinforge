@@ -526,25 +526,40 @@ void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         scene->redo();
         later(100);
     });
-    // 3. Rotate a quarter turn around Z along the ring.
+    // 3. Rotate 45 degrees around Z along the ring.
+    auto startWorld = std::make_shared<WorldTransform>();
     steps->push_back([=] {
         t->setGizmoMode(2);
         *start = t->placement();
+        if (const auto* o = scene->scene().find(scene->singleSelection())) {
+            *startWorld = scene->worldTransform(*o);
+        }
         later(200);
     });
     steps->push_back([=] {
         std::vector<QPointF> path;
-        // From 20 to 110 degrees: away from the points the Z ring shares with the X and Y rings.
+        // From 20 to 65 degrees: away from the points the Z ring shares with the X and Y rings, and not a
+        // multiple of 90 degrees (where the bounding-box center would coincide by symmetry).
         for (int k = 0; k <= 12; ++k) {
-            const float a = degToRad(20.0f) + 0.5f * kPi * float(k) / 12.0f;
+            const float a = degToRad(20.0f) + 0.25f * kPi * float(k) / 12.0f;
             path.push_back(px(axisPoint({std::cos(a), std::sin(a), 0}, 1.0f)));
         }
         drag(path, 0, [=] {
             Placement expected = *start;
-            expected.rotateAboutPlateAxis(2, 90.0);
+            expected.rotateAboutPlateAxis(2, 45.0);
             c->near(t->rotX(), expected.rotationDeg.x, QStringLiteral("ring Z: rot X"), 1.5);
             c->near(t->rotY(), expected.rotationDeg.y, QStringLiteral("ring Z: rot Y"), 1.5);
             c->near(t->rotZ(), expected.rotationDeg.z, QStringLiteral("ring Z: rot Z"), 1.5);
+            // The model point that was at the gizmo center stays there (in XY): it turned in place.
+            if (const auto* o = scene->scene().find(scene->singleSelection()); o && startWorld->bounds.valid) {
+                const Vec3d pivot = startWorld->bounds.center();
+                const Vec3d local = startWorld->linear.inverse() * (pivot - startWorld->translation);
+                const WorldTransform w = scene->worldTransform(*o);
+                const Vec3d now = w.linear * local + w.translation;
+                c->expect(std::hypot(now.x - pivot.x, now.y - pivot.y) < 0.05,
+                          QStringLiteral("ring Z turns around a fixed point (moved %1 mm)")
+                              .arg(std::hypot(now.x - pivot.x, now.y - pivot.y)));
+            }
             later(100);
         });
     });

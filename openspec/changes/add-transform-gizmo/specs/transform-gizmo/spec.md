@@ -38,11 +38,15 @@ The move gizmo SHALL offer arrows for X, Y and Z and squares for the XY, XZ and 
 - **THEN** the Z arrow and the XZ/YZ squares are shown dimmed and cannot be dragged
 
 ### Requirement: Rotate gizmo
-The rotate gizmo SHALL offer rings around the plate X, Y and Z axes and an outer ring around the view axis. Dragging a ring SHALL rotate the model around the corresponding axis through the model center by the angle the cursor sweeps around the gizmo center. Rotation SHALL be composed with the current rotation in the same way as the panel's step buttons (about plate axes), and the rotation fields SHALL show the result.
+The rotate gizmo SHALL offer rings around the plate X, Y and Z axes and an outer ring around the view axis. Dragging a ring SHALL rotate the model around the corresponding axis through the model center by the angle the cursor sweeps around the gizmo center. Rotation SHALL be composed with the current rotation in the same way as the panel's step buttons (about plate axes), and the rotation fields SHALL show the result. During the drag the model SHALL turn in place: the point of the model that was at the gizmo center when the drag started SHALL keep its X/Y position (the footprint center is not held fixed, since the bounding box changes with the angle).
 
 #### Scenario: Rotate around Z
 - **WHEN** the user drags the Z ring a quarter turn counter-clockwise as seen from above
 - **THEN** the model is rotated by +90° around Z
+
+#### Scenario: Asymmetric model turns in place
+- **WHEN** the user rotates a mug with a handle by 45° with the Z ring
+- **THEN** the mug turns around a fixed point instead of wandering as its bounding box changes
 
 #### Scenario: View ring
 - **WHEN** the user drags the outer ring

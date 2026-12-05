@@ -215,3 +215,14 @@ TEST(History, CancelAfterUndoRedo)
     EXPECT_TRUE(h.cancelGesture("g2"));
     EXPECT_EQ(h.current(), 20);
 }
+
+TEST(Mat3d, Inverse)
+{
+    const Mat3d a = Mat3d::scale({2, 3, 0.5}) * Mat3d::rotationAbout({1, 2, 3}, 0.7);
+    const Mat3d i = a * a.inverse();
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            EXPECT_NEAR(i.m[r][c], r == c ? 1.0 : 0.0, 1e-12);
+        }
+    }
+}

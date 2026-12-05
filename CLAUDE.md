@@ -33,7 +33,7 @@ build/release/src/app/resinforge [model.stl]
 - Qt logs go to journald when not attached to a terminal; use `QT_FORCE_STDERR_LOGGING=1`.
 - Running the ASan build of the GUI: `ASAN_OPTIONS=detect_leaks=0` (Qt/driver leak noise).
 - Compare graphics backends with `QSG_RHI_BACKEND=vulkan|opengl`.
-- Synthetic test meshes: `build/release/tools/genmesh/resinforge_genmesh <triangles> out.stl`.
+- Synthetic test meshes: `build/release/tools/genmesh/resinforge_genmesh [--handle] <triangles> out.stl` (`--handle`: asymmetric sphere with a box).
 - Put large local models in `test_models/` (git-ignored).
 
 Development options of the app (also usable for automated checks):
@@ -47,7 +47,7 @@ Development options of the app (also usable for automated checks):
   viewport, double-click orbit center (on the surface, camera unmoved, marker; right double-click to the selection
   or plate center), per-model transforms, duplicate
   (time, no upload), delete/clear + undo, arrange; exit 0/1.
-- `--self-test-gizmo <png>`: scripted gizmo drags (move with a pause, Esc cancel, Z ring, uniform scale, body
+- `--self-test-gizmo <png>`: scripted gizmo drags (move with a pause, Esc cancel, 45° Z ring turning in place, uniform scale, body
   drag); checks values, one undo step per drag, no vertex upload; prints the slowest update; exit 0/1.
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
 - `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`

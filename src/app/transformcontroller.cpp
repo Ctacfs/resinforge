@@ -5,7 +5,6 @@
 #include <QJSEngine>
 #include <QQmlEngine>
 #include <QStringList>
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -97,12 +96,18 @@ QString TransformController::volumeWarning() const
         return {};
     }
     QStringList dirs;
-    if (m_violations & core::kBeyondXMin) dirs << QStringLiteral("−X");
-    if (m_violations & core::kBeyondXMax) dirs << QStringLiteral("+X");
-    if (m_violations & core::kBeyondYMin) dirs << QStringLiteral("−Y");
-    if (m_violations & core::kBeyondYMax) dirs << QStringLiteral("+Y");
-    if (m_violations & core::kBelowPlate) dirs << tr("below the plate");
-    if (m_violations & core::kAboveTop) dirs << tr("height");
+    if (m_violations & core::kBeyondXMin)
+        dirs << QStringLiteral("−X");
+    if (m_violations & core::kBeyondXMax)
+        dirs << QStringLiteral("+X");
+    if (m_violations & core::kBeyondYMin)
+        dirs << QStringLiteral("−Y");
+    if (m_violations & core::kBeyondYMax)
+        dirs << QStringLiteral("+Y");
+    if (m_violations & core::kBelowPlate)
+        dirs << tr("below the plate");
+    if (m_violations & core::kAboveTop)
+        dirs << tr("height");
     return tr("Outside the build volume: %1").arg(dirs.join(QStringLiteral(", ")));
 }
 
@@ -230,6 +235,7 @@ bool TransformController::beginDrag()
     }
     m_dragging = true;
     m_dragStart = m_placement;
+    m_dragStartWorld = m_world;
     m_dragKey = "gizmo" + std::to_string(++m_dragCounter);
     return true;
 }
@@ -265,6 +271,20 @@ void TransformController::dragRotate(core::Vec3d axis, double degrees)
     }
     core::Placement p = m_dragStart;
     p.rotateAboutWorldAxis(axis, degrees);
+    // Turn around the point of the model that was at the gizmo center when the drag started: the
+    // footprint center alone would follow the changing bounding box and make the model wander.
+    SceneController* scene = SceneController::instance();
+    const core::SceneObject* object = scene ? scene->scene().find(m_id) : nullptr;
+    if (object && m_dragStartWorld.bounds.valid) {
+        const core::Vec3d pivot = m_dragStartWorld.bounds.center();
+        const core::Vec3d local = m_dragStartWorld.linear.inverse() * (pivot - m_dragStartWorld.translation);
+        core::SceneObject preview = *object;
+        preview.placement = p;
+        const core::WorldTransform w = scene->worldTransform(preview);
+        const core::Vec3d moved = w.linear * local + w.translation;
+        p.position.x += pivot.x - moved.x;
+        p.position.y += pivot.y - moved.y;
+    }
     sendDrag(m_id, p, m_dragKey);
 }
 

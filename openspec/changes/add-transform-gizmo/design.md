@@ -35,7 +35,10 @@ renderer with flat-color pipelines for the plate (position + color vertices, fil
 The drag keeps the placement at drag start and recomputes the new placement from it every mouse move
 (no accumulation of rounding):
 - move: `position += delta.xy`, `elevation += delta.z` (Z only with keep on plate off);
-- rotate: `R_new = Rot(axis, angle) · R_start` with `Placement::rotateAboutWorldAxis(axis, degrees)` →
+- rotate: the model point at the gizmo center at drag start (`local = W_start⁻¹ · C`) is kept at `C` in X/Y by
+  shifting the position after solving the new placement (the footprint center alone would follow the
+  bounding box, which changes with the angle and made asymmetric models wander);
+  `R_new = Rot(axis, angle) · R_start` with `Placement::rotateAboutWorldAxis(axis, degrees)` →
   `eulerFromRotation` (generalizes the existing `rotateAboutPlateAxis`); the footprint center and drop to
   plate follow from `solvePlacement` as for the step buttons;
 - scale: `scale = scale_start * ratio` (per axis or all), clamped like the fields.

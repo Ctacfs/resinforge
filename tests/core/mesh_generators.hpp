@@ -43,6 +43,22 @@ inline core::Mesh makeSphere(std::size_t minTriangles, float radius = 20.0f)
     return core::Mesh{std::move(pos)};
 }
 
+// Sphere with a box "handle" sticking out along +X: its bounding-box center is not a center of symmetry.
+inline core::Mesh makeSphereWithHandle(std::size_t minTriangles, float radius = 20.0f)
+{
+    std::vector<float> pos = makeSphere(minTriangles, radius).positions();
+    const float x0 = radius * 0.8f, x1 = radius * 1.8f, h = radius * 0.25f;
+    const core::Vec3 v[8] = {{x0, -h, -h}, {x1, -h, -h}, {x1, h, -h}, {x0, h, -h},
+                             {x0, -h, h},  {x1, -h, h},  {x1, h, h},  {x0, h, h}};
+    const int quads[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {2, 3, 7, 6}, {1, 2, 6, 5}, {3, 0, 4, 7}};
+    for (const auto& q : quads) {
+        for (int i : {q[0], q[1], q[2], q[0], q[2], q[3]}) {
+            pos.insert(pos.end(), {v[i].x, v[i].y, v[i].z});
+        }
+    }
+    return core::Mesh{std::move(pos)};
+}
+
 inline core::Mesh makeTetrahedron()
 {
     const core::Vec3 a{0, 0, 0}, b{10, 0, 0}, c{0, 10, 0}, d{0, 0, 10};
