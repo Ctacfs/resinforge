@@ -39,3 +39,16 @@ Defaults SHALL reproduce the previous fixed behavior.
 #### Scenario: Simultaneous use with the mouse
 - **WHEN** the user navigates with the SpaceMouse while moving the regular mouse
 - **THEN** both inputs work without blocking each other
+
+## ADDED Requirements
+
+### Requirement: Live input indicator
+The SpaceMouse section of the Preferences window SHALL show the current raw deflection of all six axes and mark the dead-zone band, as a permanent feature for tuning and testing devices.
+
+#### Scenario: Indicator follows the cap
+- **WHEN** the Preferences window is focused and the user deflects the cap
+- **THEN** the bar for each deflected axis moves accordingly, highlighted once it leaves the dead zone
+
+#### Scenario: Dead zone shown
+- **WHEN** the user changes the dead zone
+- **THEN** the marked band on every axis changes width accordingly
