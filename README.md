@@ -16,6 +16,31 @@ A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 
 First supported printer: Anycubic Photon Mono 4K. More printers with open formats will follow.
 
+## Building
+
+Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.7 (with Qt Quick, Qt Shader Tools and,
+on Linux, Qt Wayland). Optional: libspnav + spacenavd for SpaceMouse support on Linux.
+
+```sh
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+build/release/src/app/resinforge path/to/model.stl
+```
+
+On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools qt6-wayland gtest libspnav spacenavd`.
+
+## Controls
+
+| Action | Mouse | SpaceMouse |
+|---|---|---|
+| Orbit | left drag | tilt / twist the cap |
+| Pan | middle or right drag (or Shift + left) | slide the cap |
+| Zoom | wheel (towards the cursor) | push / pull the cap |
+| Fit to view | `F` | button 1 |
+| Reset view | `Home` | button 2 |
+| Performance overlay | `F12` | |
+
 ## License
 
 [AGPL-3.0-or-later](LICENSE).

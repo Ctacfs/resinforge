@@ -1,0 +1,153 @@
+#include "viewportitem.h"
+
+#include <QCommandLineParser>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QLoggingCategory>
+#include <QPalette>
+#include <QQmlApplicationEngine>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
+#include <QUrl>
+#include <QWheelEvent>
+
+namespace {
+QPalette darkPalette()
+{
+    QPalette p;
+    const QColor window(0x26, 0x28, 0x2c), base(0x1e, 0x20, 0x23), text(0xdd, 0xdf, 0xe4);
+    const QColor highlight(0x3d, 0x8b, 0xd9);
+    p.setColor(QPalette::Window, window);
+    p.setColor(QPalette::WindowText, text);
+    p.setColor(QPalette::Base, base);
+    p.setColor(QPalette::AlternateBase, window);
+    p.setColor(QPalette::ToolTipBase, base);
+    p.setColor(QPalette::ToolTipText, text);
+    p.setColor(QPalette::Text, text);
+    p.setColor(QPalette::Button, window);
+    p.setColor(QPalette::ButtonText, text);
+    p.setColor(QPalette::BrightText, Qt::white);
+    p.setColor(QPalette::Highlight, highlight);
+    p.setColor(QPalette::HighlightedText, Qt::white);
+    p.setColor(QPalette::PlaceholderText, QColor(0x80, 0x84, 0x8c));
+    p.setColor(QPalette::Disabled, QPalette::Text, QColor(0x70, 0x74, 0x7a));
+    p.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(0x70, 0x74, 0x7a));
+    p.setColor(QPalette::Disabled, QPalette::WindowText, QColor(0x70, 0x74, 0x7a));
+    return p;
+}
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setApplicationName(QStringLiteral("ResinForge"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("ResinForge"));
+    QGuiApplication::setOrganizationName(QStringLiteral("ResinForge"));
+    QGuiApplication::setApplicationVersion(QStringLiteral(RESINFORGE_VERSION));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("Slicer for MSLA resin 3D printers"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    QCommandLineOption grabOption(QStringLiteral("grab"),
+                                  QStringLiteral("Development: save a screenshot of the window to <png> once the "
+                                                 "model is shown, then quit."),
+                                  QStringLiteral("png"));
+    parser.addOption(grabOption);
+    QCommandLineOption benchOption(QStringLiteral("bench-orbit"),
+                                   QStringLiteral("Development: once the model is shown, orbit continuously for "
+                                                  "<seconds>, print frame statistics and quit."),
+                                   QStringLiteral("seconds"));
+    parser.addOption(benchOption);
+    QCommandLineOption zoomTestOption(QStringLiteral("self-test-zoom"),
+                                      QStringLiteral("Development: once the model is shown, send wheel events over "
+                                                     "the model and over empty space, log the picks and quit."));
+    parser.addOption(zoomTestOption);
+    parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Model to open (STL)."), QStringLiteral("[file]"));
+    parser.process(app);
+
+    QQuickStyle::setStyle(QStringLiteral("Fusion"));
+    QGuiApplication::setPalette(darkPalette());
+    qInfo("ResinForge %s, Qt %s, platform: %s", RESINFORGE_VERSION, qVersion(),
+          qPrintable(QGuiApplication::platformName()));
+
+    QQmlApplicationEngine engine;
+    QUrl initialFile;
+    if (!parser.positionalArguments().isEmpty()) {
+        initialFile = QUrl::fromUserInput(parser.positionalArguments().constFirst(), QDir::currentPath(),
+                                          QUrl::AssumeLocalFile);
+    }
+    engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile}});
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+                     [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
+    engine.loadFromModule("ResinForge", "Main");
+
+    if (parser.isSet(grabOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        auto* viewport = window ? window->findChild<QObject*>(QStringLiteral("viewport")) : nullptr;
+        const QString out = parser.value(grabOption);
+        auto* poll = new QTimer(&app);
+        auto* deadline = new QElapsedTimer;
+        deadline->start();
+        QObject::connect(poll, &QTimer::timeout, &app, [=] {
+            // Successful loads report a load time; failed ones just stop loading (and show an error).
+            const bool ready = viewport && !viewport->property("loading").toBool();
+            if ((ready && deadline->elapsed() > 1500) || deadline->elapsed() > 20000) {
+                poll->stop();
+                const bool saved = window->grabWindow().save(out);
+                qInfo("grab: %s %s", saved ? "saved" : "FAILED to save", qPrintable(out));
+                QCoreApplication::exit(saved ? EXIT_SUCCESS : EXIT_FAILURE);
+            }
+        });
+        poll->start(250);
+    }
+    if (parser.isSet(benchOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
+        const double seconds = parser.value(benchOption).toDouble();
+        if (viewport) {
+            QObject::connect(viewport, &ViewportItem::benchmarkFinished, &app, [viewport](const QString& report) {
+                qInfo("load time: %.0f ms", viewport->lastLoadMs());
+                qInfo("%s", qPrintable(report));
+                QCoreApplication::quit();
+            });
+            auto* poll = new QTimer(&app);
+            QObject::connect(poll, &QTimer::timeout, &app, [=] {
+                if (!viewport->property("loading").toBool() && viewport->property("lastLoadMs").toDouble() > 0) {
+                    poll->stop();
+                    viewport->startOrbitBenchmark(seconds);
+                }
+            });
+            poll->start(250);
+        }
+    }
+    if (parser.isSet(zoomTestOption) && !engine.rootObjects().isEmpty()) {
+        QLoggingCategory::setFilterRules(QStringLiteral("resinforge.viewport.debug=true"));
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
+        if (viewport) {
+            auto wheelAt = [window, viewport](QPointF itemPos) {
+                const QPointF scenePos = viewport->mapToScene(itemPos);
+                QWheelEvent ev(scenePos, window->mapToGlobal(scenePos), QPoint(), QPoint(0, 120), Qt::NoButton,
+                               Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(window, &ev);
+            };
+            auto* poll = new QTimer(&app);
+            QObject::connect(poll, &QTimer::timeout, &app, [=] {
+                if (viewport->property("loading").toBool() || viewport->lastLoadMs() <= 0) {
+                    return;
+                }
+                poll->stop();
+                const QPointF center(viewport->width() / 2, viewport->height() / 2);
+                wheelAt(center);
+                QTimer::singleShot(700, viewport, [=] { wheelAt({viewport->width() * 0.5, viewport->height() * 0.97}); });
+                QTimer::singleShot(1400, viewport, [=] { wheelAt({viewport->width() * 0.5, 3.0}); });
+                QTimer::singleShot(2100, viewport, &QCoreApplication::quit);
+            });
+            poll->start(250);
+        }
+    }
+    return QGuiApplication::exec();
+}
