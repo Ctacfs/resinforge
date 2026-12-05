@@ -1,0 +1,41 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: SpaceMouse navigation
+When a SpaceMouse is available, the system SHALL map its axes to camera motion: sliding the cap pans, pushing/pulling it zooms, tilting it forward/backward and twisting it rotates the view around the model, with motion speed proportional to deflection. The mapping SHALL be configurable in the Preferences window:
+- navigation mode: "object" (the scene follows the cap; default) or "camera" (the cap moves the camera, so every axis acts in the opposite direction);
+- roll: when enabled, sideways tilt banks the view; disabled by default so that the horizon stays level;
+- inversion of each of the six axes individually, applied on top of the mode;
+- overall sensitivity, plus separate translation (pan and zoom) and rotation speed;
+- dead zone: deflection below this threshold is ignored.
+
+Defaults SHALL reproduce the previous fixed behavior.
+
+#### Scenario: Horizon stays level
+- **WHEN** roll is disabled (default) and the user tilts the cap sideways
+- **THEN** the view does not bank (roll)
+
+#### Scenario: Roll enabled
+- **WHEN** roll is enabled and the user tilts the cap sideways
+- **THEN** the view banks around the viewing direction
+
+#### Scenario: Rotate with the cap
+- **WHEN** the user twists or tilts the SpaceMouse cap while the window is focused
+- **THEN** the view rotates smoothly around the model for as long as the cap is deflected
+
+#### Scenario: Camera mode
+- **WHEN** the mode is "camera" and the user slides the cap to the right
+- **THEN** the view pans in the opposite direction to object mode (the camera moves right, so the scene moves left)
+
+#### Scenario: Invert one axis
+- **WHEN** only "invert zoom" is enabled
+- **THEN** pushing/pulling zooms in the opposite direction while all other axes are unchanged
+
+#### Scenario: Dead zone
+- **WHEN** the dead zone is raised and the cap is deflected slightly less than the threshold
+- **THEN** the view does not move
+
+#### Scenario: Simultaneous use with the mouse
+- **WHEN** the user navigates with the SpaceMouse while moving the regular mouse
+- **THEN** both inputs work without blocking each other
