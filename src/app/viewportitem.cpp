@@ -5,8 +5,10 @@
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/stl.hpp"
 #include "scenecontroller.h"
+#include "transformcontroller.h"
 #include "viewportrenderer.h"
 
+#include <QKeyEvent>
 #include <QLoggingCategory>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -65,6 +67,12 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
             &ViewportItem::spaceMouseConnectedChanged);
     connect(m_spaceMouse.get(), &input::SpaceMouseSource::motion, this, &ViewportItem::onSpaceMouseMotion);
     connect(m_spaceMouse.get(), &input::SpaceMouseSource::button, this, &ViewportItem::onSpaceMouseButton);
+
+    setAcceptHoverEvents(true);
+    if (TransformController* t = TransformController::instance()) {
+        connect(t, &TransformController::placementChanged, this, &ViewportItem::updateGizmoState);
+        connect(t, &TransformController::gizmoModeChanged, this, &ViewportItem::updateGizmoState);
+    }
 
     m_pivotHideTimer.setSingleShot(true);
     m_pivotHideTimer.setInterval(1000);
@@ -267,6 +275,31 @@ void ViewportItem::resetView()
 void ViewportItem::mousePressEvent(QMouseEvent* event)
 {
     forceActiveFocus(Qt::MouseFocusReason);
+    if (gizmoDragging()) {
+        if (event->button() == Qt::RightButton) {
+            finishGizmoDrag(true); // right button cancels
+        }
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::LeftButton && m_dragButton == Qt::NoButton &&
+        m_gizmoShownMode != core::GizmoMode::None) {
+        const QPointF p = event->position();
+        const core::GizmoHandle h = core::hitTest(m_gizmoShownMode, gizmoView(), m_gizmoCenter,
+                                                  {float(p.x()), float(p.y())}, m_gizmoZLocked);
+        if (h != core::GizmoHandle::None) {
+            startGizmoDrag(h, p);
+            event->accept();
+            return;
+        }
+        if (m_gizmoShownMode == core::GizmoMode::Move && m_idPickSupported && !m_pickInFlight) {
+            // Might be a press on the selected model's body: ask the pick pass before navigating.
+            m_bodyPickPending = true;
+            m_bodyClickPending = false;
+            m_bodyLatestPos = p;
+            requestPick(p, PickPurpose::Body, event->modifiers());
+        }
+    }
     if (m_dragButton == Qt::NoButton) {
         m_dragButton = event->button();
         m_lastMousePos = event->position();
@@ -278,6 +311,16 @@ void ViewportItem::mousePressEvent(QMouseEvent* event)
 
 void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 {
+    if (gizmoDragging()) {
+        updateGizmoDrag(event->position(), event->modifiers());
+        event->accept();
+        return;
+    }
+    if (m_bodyPickPending) {
+        m_bodyLatestPos = event->position(); // wait for the pick: body drag or navigation
+        event->accept();
+        return;
+    }
     constexpr double kClickSlopPx = 4.0;
     if (!m_movedSincePress && QLineF(m_pressPos, event->position()).length() >= kClickSlopPx) {
         m_movedSincePress = true;
@@ -306,6 +349,21 @@ void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 
 void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (gizmoDragging()) {
+        if (event->button() == Qt::LeftButton) {
+            finishGizmoDrag(false);
+        }
+        m_dragButton = Qt::NoButton;
+        event->accept();
+        return;
+    }
+    if (m_bodyPickPending && event->button() == Qt::LeftButton) {
+        // Released before the pick answered: the pick result selects like a click.
+        m_bodyClickPending = QLineF(m_pressPos, event->position()).length() < 4.0;
+        m_dragButton = Qt::NoButton;
+        event->accept();
+        return;
+    }
     if (event->button() == m_dragButton) {
         if (m_dragButton == Qt::LeftButton && !m_movedSincePress) {
             requestPick(event->position(), PickPurpose::Select, event->modifiers());
@@ -375,6 +433,227 @@ void ViewportItem::updatePivotPos()
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Gizmo
+
+core::GizmoView ViewportItem::gizmoView() const
+{
+    return {m_camera, static_cast<float>(width()), static_cast<float>(height())};
+}
+
+void ViewportItem::setGizmoEnabled(bool on)
+{
+    if (on != m_gizmoEnabled) {
+        m_gizmoEnabled = on;
+        updateGizmoState();
+        emit gizmoChanged();
+    }
+}
+
+void ViewportItem::updateGizmoState()
+{
+    TransformController* t = TransformController::instance();
+    auto mode = core::GizmoMode::None;
+    core::Vec3 center = m_gizmoCenter;
+    bool zLocked = false;
+    if (t && m_gizmoEnabled && t->hasModel() && t->gizmoMode() != 0 && t->worldBounds().valid) {
+        mode = static_cast<core::GizmoMode>(t->gizmoMode());
+        const auto c = t->gizmoAnchor();
+        center = {static_cast<float>(c.x), static_cast<float>(c.y), static_cast<float>(c.z)};
+        zLocked = mode == core::GizmoMode::Move && t->keepOnPlate();
+    }
+    if (mode == core::GizmoMode::None && gizmoDragging()) {
+        finishGizmoDrag(true);
+    }
+    if (mode != m_gizmoShownMode || core::length(center - m_gizmoCenter) > 0.0f ||
+        zLocked != m_gizmoZLocked) {
+        if (mode != m_gizmoShownMode) {
+            m_gizmoHighlight = core::GizmoHandle::None;
+        }
+        m_gizmoShownMode = mode;
+        m_gizmoCenter = center;
+        m_gizmoZLocked = zLocked;
+        update();
+    }
+}
+
+void ViewportItem::hoverMoveEvent(QHoverEvent* event)
+{
+    if (m_gizmoShownMode != core::GizmoMode::None && !gizmoDragging()) {
+        const QPointF p = event->position();
+        QElapsedTimer timer;
+        timer.start();
+        const core::GizmoHandle h = core::hitTest(m_gizmoShownMode, gizmoView(), m_gizmoCenter,
+                                                  {float(p.x()), float(p.y())}, m_gizmoZLocked);
+        m_gizmoMaxHitMs = std::max(m_gizmoMaxHitMs, static_cast<double>(timer.nsecsElapsed()) / 1e6);
+        if (h != m_gizmoHighlight) {
+            m_gizmoHighlight = h;
+            update();
+        }
+    }
+    QQuickRhiItem::hoverMoveEvent(event);
+}
+
+bool ViewportItem::eventFilter(QObject* watched, QEvent* event)
+{
+    if (gizmoDragging() && (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
+        static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+        if (event->type() == QEvent::KeyPress) {
+            finishGizmoDrag(true);
+        }
+        event->accept();
+        return true; // neither the "gizmo off" shortcut nor the focused item (e.g. the model list) see it
+    }
+    return QQuickRhiItem::eventFilter(watched, event);
+}
+
+void ViewportItem::startGizmoDrag(core::GizmoHandle handle, QPointF pos, core::Vec3 grab)
+{
+    TransformController* t = TransformController::instance();
+    if (!t || !t->beginDrag()) {
+        return;
+    }
+    m_gizmoDrag = {};
+    m_gizmoDrag.handle = handle;
+    m_gizmoDrag.start = {float(pos.x()), float(pos.y())};
+    m_gizmoDrag.center = m_gizmoCenter;
+    m_gizmoDrag.grab = grab;
+    m_gizmoDrag.viewAxis = core::normalize(m_camera.eye() - m_gizmoCenter);
+    m_gizmoDrag.lastPos = pos;
+    m_gizmoHighlight = handle == core::GizmoHandle::Body ? core::GizmoHandle::None : handle;
+    if (window()) {
+        window()->installEventFilter(this);
+    }
+    update();
+}
+
+void ViewportItem::updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers)
+{
+    TransformController* t = TransformController::instance();
+    if (!t || !gizmoDragging()) {
+        return;
+    }
+    QElapsedTimer timer;
+    timer.start();
+    struct Measure
+    {
+        QElapsedTimer& t;
+        double& max;
+        ~Measure() { max = std::max(max, static_cast<double>(t.nsecsElapsed()) / 1e6); }
+    } measure{timer, m_gizmoMaxUpdateMs};
+    m_gizmoDrag.lastPos = pos;
+    m_gizmoDrag.lastModifiers = modifiers;
+    const bool snap = modifiers & Qt::ControlModifier;
+    const core::GizmoView view = gizmoView();
+    const core::Vec2f now{float(pos.x()), float(pos.y())};
+    const core::GizmoHandle h = m_gizmoDrag.handle;
+    const int axis = core::handleAxis(h);
+    static constexpr core::Vec3 kAxes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    auto toD = [](core::Vec3 v) { return core::Vec3d{v.x, v.y, v.z}; };
+    auto fmt = [](double v, int prec = 1) { return QString::number(v, 'f', prec); };
+    auto signedMm = [&](double v) {
+        return (v >= 0 ? QStringLiteral("+") : QString()) + fmt(v) + QStringLiteral(" mm");
+    };
+    QString label;
+
+    switch (h) {
+    case core::GizmoHandle::AxisX:
+    case core::GizmoHandle::AxisY:
+    case core::GizmoHandle::AxisZ:
+        if (m_gizmoShownMode == core::GizmoMode::Scale) {
+            double r = core::axisScaleRatio(view, m_gizmoDrag.center, kAxes[axis], m_gizmoDrag.start, now);
+            if (snap) {
+                r = std::max(0.05, std::round(r * 20.0) / 20.0);
+            }
+            t->dragScale(axis, r);
+            label = fmt(r * 100.0, 0) + QStringLiteral(" %");
+        } else if (const auto along = core::axisDragDistance(view, m_gizmoDrag.center, kAxes[axis],
+                                                             m_gizmoDrag.start, now)) {
+            const double dist = snap ? core::snapTo(*along, 1.0f) : *along;
+            t->dragMove(toD(kAxes[axis] * static_cast<float>(dist)));
+            label = signedMm(dist);
+        }
+        break;
+    case core::GizmoHandle::PlaneXY:
+    case core::GizmoHandle::PlaneXZ:
+    case core::GizmoHandle::PlaneYZ:
+    case core::GizmoHandle::Body: {
+        const core::Vec3 origin = h == core::GizmoHandle::Body ? m_gizmoDrag.grab : m_gizmoDrag.center;
+        const core::Vec3 normal = h == core::GizmoHandle::Body ? kAxes[2] : kAxes[axis];
+        if (auto delta = core::planeDragDelta(view, origin, normal, m_gizmoDrag.start, now)) {
+            if (snap) {
+                *delta = {core::snapTo(delta->x, 1.0f), core::snapTo(delta->y, 1.0f),
+                          core::snapTo(delta->z, 1.0f)};
+            }
+            t->dragMove(toD(*delta));
+            QStringList parts;
+            const char* names = "XYZ";
+            const float comps[3] = {delta->x, delta->y, delta->z};
+            for (int i = 0; i < 3; ++i) {
+                if (i != (h == core::GizmoHandle::Body ? 2 : axis)) {
+                    parts << QStringLiteral("%1 %2").arg(QLatin1Char(names[i])).arg(signedMm(comps[i]));
+                }
+            }
+            label = parts.join(QStringLiteral("  "));
+        }
+        break;
+    }
+    case core::GizmoHandle::RingX:
+    case core::GizmoHandle::RingY:
+    case core::GizmoHandle::RingZ:
+    case core::GizmoHandle::RingView: {
+        const core::Vec3 a = h == core::GizmoHandle::RingView ? m_gizmoDrag.viewAxis : kAxes[axis];
+        const float raw = core::ringDragAngle(view, m_gizmoDrag.center, a, m_gizmoDrag.start, now);
+        double deg = core::radToDegD(m_gizmoDrag.angle.update(raw));
+        if (snap) {
+            deg = core::snapTo(static_cast<float>(deg), static_cast<float>(t->rotationStep()));
+        }
+        t->dragRotate(toD(a), deg);
+        label = fmt(deg) + QStringLiteral("°");
+        break;
+    }
+    case core::GizmoHandle::Uniform: {
+        double r = core::uniformScaleRatio(view, m_gizmoDrag.center, m_gizmoDrag.start, now);
+        if (snap) {
+            r = std::max(0.05, std::round(r * 20.0) / 20.0);
+        }
+        t->dragScale(-1, r);
+        label = fmt(r * 100.0, 0) + QStringLiteral(" %");
+        break;
+    }
+    default:
+        break;
+    }
+    if (!label.isEmpty()) {
+        setGizmoLabel(label, pos + QPointF(18, 18));
+    }
+}
+
+void ViewportItem::finishGizmoDrag(bool cancel)
+{
+    if (!gizmoDragging()) {
+        return;
+    }
+    m_gizmoDrag.handle = core::GizmoHandle::None;
+    if (window()) {
+        window()->removeEventFilter(this);
+    }
+    if (TransformController* t = TransformController::instance()) {
+        cancel ? t->cancelDrag() : t->endDrag();
+    }
+    setGizmoLabel({}, {});
+    update();
+}
+
+void ViewportItem::setGizmoLabel(const QString& text, QPointF pos)
+{
+    if (text != m_gizmoLabel || pos != m_gizmoLabelPos) {
+        m_gizmoLabel = text;
+        m_gizmoLabelPos = pos;
+        emit gizmoLabelChanged();
+    }
+}
+
 void ViewportItem::wheelEvent(QWheelEvent* event)
 {
     const double steps = core::wheelSteps(event->angleDelta().y(), m_mouseSettings);
@@ -429,6 +708,34 @@ void ViewportItem::applyPick(quint64 pickId, float distance, quint64 objectId)
             scene->selectObject(objectId, m_pickModifiers);
         }
         emit selectPickApplied(objectId);
+        runPendingPivot();
+        return;
+    }
+    if (m_pickPurpose == PickPurpose::Body) {
+        m_pickInFlight = false;
+        m_bodyPickPending = false;
+        TransformController* t = TransformController::instance();
+        const bool onSelected = t && objectId != 0 && distance > 0.0f && SceneController::instance() &&
+                                SceneController::instance()->singleSelection() == objectId;
+        if (m_bodyClickPending) {
+            m_bodyClickPending = false;
+            if (SceneController* scene = SceneController::instance()) {
+                scene->selectObject(objectId, m_pickModifiers);
+            }
+            emit selectPickApplied(objectId);
+        } else if (onSelected && m_dragButton == Qt::LeftButton) {
+            const core::Ray ray = m_pickCamera.rayThroughNdc(static_cast<float>(m_pickNdc.x()),
+                                                             static_cast<float>(m_pickNdc.y()), aspect());
+            startGizmoDrag(core::GizmoHandle::Body, m_pressPos, ray.origin + ray.direction * distance);
+            m_dragButton = Qt::NoButton;
+            if (m_bodyLatestPos != m_pressPos) {
+                updateGizmoDrag(m_bodyLatestPos, m_pickModifiers);
+            }
+        } else if (m_dragButton == Qt::LeftButton) {
+            // Not the selected model: continue as a normal press (navigation / click).
+            m_lastMousePos = m_bodyLatestPos;
+            m_movedSincePress = QLineF(m_pressPos, m_bodyLatestPos).length() >= 4.0;
+        }
         runPendingPivot();
         return;
     }
@@ -572,6 +879,10 @@ void ViewportItem::advanceSpaceMouse()
     }
     m_camera.pan(delta.panX, delta.panY);
     m_camera.dolly(delta.zoomFactor);
+    if (gizmoDragging()) {
+        updateGizmoDrag(m_gizmoDrag.lastPos,
+                        m_gizmoDrag.lastModifiers); // follow the cursor in the moving view
+    }
     update();
 }
 

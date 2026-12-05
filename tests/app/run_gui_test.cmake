@@ -1,4 +1,4 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
@@ -17,6 +17,13 @@ endfunction()
 
 function(make_sphere path)
     execute_process(COMMAND "${GENMESH}" 50000 "${path}" RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "resinforge_genmesh failed: ${rc}")
+    endif()
+endfunction()
+
+function(make_handle_sphere path)
+    execute_process(COMMAND "${GENMESH}" --handle 50000 "${path}" RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "resinforge_genmesh failed: ${rc}")
     endif()
@@ -75,6 +82,13 @@ elseif(MODE STREQUAL "scene")
         message(FATAL_ERROR "scene self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/scene.png")
+elseif(MODE STREQUAL "gizmo")
+    make_handle_sphere("${WORKDIR}/handle.stl") # asymmetric: rotation must turn it in place
+    run_app(--self-test-gizmo "${WORKDIR}/gizmo.png" "${WORKDIR}/handle.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "gizmo self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/gizmo.png")
 elseif(MODE STREQUAL "prefs")
     # Preferences window opens, a changed setting is persisted, keys from newer versions survive.
     file(WRITE "${WORKDIR}/settings.conf" "[future]\nkeep=me\n[spacemouse]\ndeadZone=0.9\n")

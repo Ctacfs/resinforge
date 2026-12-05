@@ -87,7 +87,7 @@ The Scale section SHALL let the user choose the unit the model's file coordinate
 - **THEN** a hint naming the model and offering "scale ×25.4" appears with buttons to accept or dismiss it, and the model can be used normally while it is shown
 
 ### Requirement: Undo and redo
-Every transform action (field edit, quick rotation, Center, Drop to plate, Keep on plate, Apply, Reset, unit change, accepting the inch hint) SHALL be a step of the scene history and so be undoable with `Ctrl+Z` and redoable with `Ctrl+Shift+Z` (also `Ctrl+Y` on Windows), and via *Edit → Undo/Redo*. Consecutive changes of the same field of the same model within 1 second (for example mouse-wheel steps) SHALL merge into one undo step.
+Every transform action (field edit, quick rotation, gizmo drag, Center, Drop to plate, Keep on plate, Apply, Reset, unit change, accepting the inch hint) SHALL be a step of the scene history and so be undoable with `Ctrl+Z` and redoable with `Ctrl+Shift+Z` (also `Ctrl+Y` on Windows), and via *Edit → Undo/Redo*. Consecutive changes of the same field of the same model within 1 second (for example mouse-wheel steps) SHALL merge into one undo step; a gizmo drag SHALL always be one undo step, regardless of its duration.
 
 #### Scenario: Undo a rotation
 - **WHEN** the user presses "+90" on X and then `Ctrl+Z`
@@ -96,6 +96,10 @@ Every transform action (field edit, quick rotation, Center, Drop to plate, Keep 
 #### Scenario: Undo Apply
 - **WHEN** the user presses "Apply" and then `Ctrl+Z`
 - **THEN** the rotation and scale fields show the values from before Apply and the model does not move
+
+#### Scenario: Undo a gizmo drag
+- **WHEN** the user rotates the model with the rotate gizmo and then presses `Ctrl+Z`
+- **THEN** the model returns to its orientation before the drag
 
 ### Requirement: Field input
 Transform fields SHALL accept both "." and "," as the decimal separator, SHALL commit on Enter or focus loss, SHALL revert to the current value on Escape or invalid input, and SHALL change by a step with the arrow keys and the mouse wheel while hovered (Move: 1 mm, Rotate: 1°, Scale: 1%; Shift: ×10).

@@ -50,6 +50,12 @@ void Placement::rotateAboutPlateAxis(int axis, double degrees)
     rotationDeg = eulerFromRotation(r);
 }
 
+void Placement::rotateAboutWorldAxis(Vec3d axis, double degrees)
+{
+    const Mat3d r = Mat3d::rotationAbout(axis, degToRadD(degrees)) * rotationFromEuler(rotationDeg);
+    rotationDeg = eulerFromRotation(r);
+}
+
 void Placement::clamp()
 {
     for (int i = 0; i < 3; ++i) {

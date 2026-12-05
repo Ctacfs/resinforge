@@ -87,7 +87,9 @@ public:
     resinforge::core::Boundsd boundsOf(const std::vector<resinforge::core::ObjectId>& ids);
     // Placement change from the Transform panel (one history step, merged by key).
     void setPlacement(resinforge::core::ObjectId id, const resinforge::core::Placement& placement,
-                      const std::string& mergeKey);
+                      const std::string& mergeKey, bool gesture = false);
+    void endGesture(resinforge::core::ObjectId id, const std::string& key);
+    void cancelGesture(resinforge::core::ObjectId id, const std::string& key);
 
     // Files are loaded in parallel in the background and added as they finish.
     Q_INVOKABLE void addFiles(const QList<QUrl>& urls);

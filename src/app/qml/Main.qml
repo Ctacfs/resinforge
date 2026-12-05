@@ -24,6 +24,29 @@ ApplicationWindow {
             preferencesAction.trigger()
     }
 
+    // Free-transform gizmo (Transform mode). Text fields take letter keys first.
+    Shortcut {
+        sequence: "G"
+        enabled: window.mode === "transform"
+        onActivated: Transform.toggleGizmo(1)
+    }
+    Shortcut {
+        sequence: "R"
+        enabled: window.mode === "transform"
+        onActivated: Transform.toggleGizmo(2)
+    }
+    Shortcut {
+        sequence: "S"
+        enabled: window.mode === "transform"
+        onActivated: Transform.toggleGizmo(3)
+    }
+    Shortcut {
+        // Only while a gizmo is active; otherwise Esc clears the selection.
+        sequence: "Esc"
+        enabled: window.mode === "transform" && Transform.gizmoMode !== 0
+        onActivated: Transform.gizmoMode = 0
+    }
+
     Action {
         id: openAction
         text: qsTr("&Open…")
@@ -215,6 +238,7 @@ ApplicationWindow {
             Viewport {
                 id: viewport
                 objectName: "viewport"
+                gizmoEnabled: window.mode === "transform"
                 anchors.fill: parent
                 focus: true
                 Keys.onEscapePressed: Scene.clearSelection()
@@ -268,6 +292,18 @@ ApplicationWindow {
                     onActionTriggered: Scene.acceptInchHint()
                     onDismissed: Scene.dismissInchHint()
                 }
+            }
+
+            // Value of the running gizmo drag, next to the cursor.
+            Label {
+                objectName: "gizmoLabel"
+                visible: viewport.gizmoLabel !== ""
+                text: viewport.gizmoLabel
+                x: viewport.x + viewport.gizmoLabelPos.x
+                y: viewport.y + viewport.gizmoLabelPos.y
+                padding: 4
+                color: "#f0f0f0"
+                background: Rectangle { color: "#d0202020"; radius: 3 }
             }
 
             // Orbit center marker (constant size, on top of the models).

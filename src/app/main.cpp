@@ -89,6 +89,11 @@ int main(int argc, char* argv[])
                                                       "(adds it twice), save a screenshot, then quit."),
                                        QStringLiteral("png"));
     parser.addOption(sceneTestOption);
+    QCommandLineOption gizmoTestOption(QStringLiteral("self-test-gizmo"),
+                                       QStringLiteral("Development: scripted gizmo drags on the model, save a "
+                                                      "screenshot, then quit."),
+                                       QStringLiteral("png"));
+    parser.addOption(gizmoTestOption);
     QCommandLineOption copiesOption(QStringLiteral("copies"),
                                     QStringLiteral("Development: duplicate the first loaded model to n copies "
                                                    "and arrange them."),
@@ -262,6 +267,13 @@ int main(int argc, char* argv[])
         auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
         if (viewport && !initialFile.isEmpty()) {
             runSceneSelfTest(window, viewport, &scene, &transform, initialFile, parser.value(sceneTestOption));
+        }
+    }
+    if (parser.isSet(gizmoTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
+        if (viewport) {
+            runGizmoSelfTest(window, viewport, &scene, &transform, parser.value(gizmoTestOption));
         }
     }
     if (parser.isSet(copiesOption)) {

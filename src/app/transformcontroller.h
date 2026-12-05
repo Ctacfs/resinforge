@@ -48,6 +48,8 @@ class TransformController : public QObject
     // UI state (not part of the undo history).
     Q_PROPERTY(bool proportional READ proportional WRITE setProportional NOTIFY proportionalChanged)
     Q_PROPERTY(double rotationStep READ rotationStep WRITE setRotationStep NOTIFY rotationStepChanged)
+    // 0 = none, 1 = move, 2 = rotate, 3 = scale (core::GizmoMode).
+    Q_PROPERTY(int gizmoMode READ gizmoMode WRITE setGizmoMode NOTIFY gizmoModeChanged)
 
 public:
     // Not default-constructible on purpose: QML must use create() (the instance made in main()).
@@ -63,6 +65,9 @@ public:
     const resinforge::core::Placement& placement() const { return m_placement; }
     // World-space bounds of the edited model.
     const resinforge::core::Boundsd& worldBounds() const { return m_world.bounds; }
+    // Gizmo anchor: a fixed point of the model (its mesh's own bounding-box center) in world space. It moves
+    // with the model but not when the model turns, so the gizmo does not wander with the bounding box.
+    resinforge::core::Vec3d gizmoAnchor() const { return m_world.linear * m_anchorLocal + m_world.translation; }
 
     double posX() const { return placement().position.x; }
     double posY() const { return placement().position.y; }
@@ -97,6 +102,21 @@ public:
     Q_INVOKABLE void setScalePercent(int axis, double percent);
     Q_INVOKABLE void setSize(int axis, double mm);
     Q_INVOKABLE void setUnit(int unit);
+    int gizmoMode() const { return m_gizmoMode; }
+    void setGizmoMode(int mode);
+    // Turns `mode` on, or off when it is already active.
+    Q_INVOKABLE void toggleGizmo(int mode);
+
+    // Gizmo drags: values are relative to the placement at beginDrag(); one drag is one undo step.
+    bool beginDrag();
+    bool dragging() const { return m_dragging; }
+    void dragMove(resinforge::core::Vec3d deltaMm);
+    void dragRotate(resinforge::core::Vec3d worldAxis, double degrees);
+    // axis 0..2, or -1 for uniform; with the proportional lock every axis scales.
+    void dragScale(int axis, double ratio);
+    void endDrag();
+    void cancelDrag();
+
     Q_INVOKABLE void apply();
     Q_INVOKABLE void reset();
 
@@ -104,6 +124,7 @@ signals:
     void placementChanged();
     void proportionalChanged();
     void rotationStepChanged();
+    void gizmoModeChanged();
 
 private:
     // Sends `next` to the scene as one (mergeable) history step.
@@ -118,7 +139,14 @@ private:
     resinforge::core::ObjectId m_id = 0;
     resinforge::core::Placement m_placement;
     resinforge::core::WorldTransform m_world;
+    resinforge::core::Vec3d m_anchorLocal{};
     unsigned m_violations = resinforge::core::kInsideVolume;
     bool m_proportional = true;
     double m_rotationStep = 90.0;
+    int m_gizmoMode = 0;
+    bool m_dragging = false;
+    resinforge::core::Placement m_dragStart;
+    resinforge::core::Vec3d m_dragStartAnchor{};
+    std::string m_dragKey;
+    unsigned m_dragCounter = 0;
 };

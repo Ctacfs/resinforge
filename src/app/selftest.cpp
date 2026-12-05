@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -395,6 +396,228 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         scene->clearSelection();
         viewport->resetView();
         later(600);
+    });
+    (*next)();
+}
+
+// ---------------------------------------------------------------------------------------------
+
+void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                      TransformController* t, const QString& screenshot)
+{
+    using namespace resinforge::core;
+    auto c = std::make_shared<Checker>();
+    auto steps = std::make_shared<std::vector<std::function<void()>>>();
+    auto next = std::make_shared<std::function<void()>>();
+    auto finish = [=] {
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-gizmo: slowest drag update %.3f ms, slowest hover hit test %.3f ms, %lld triangles",
+              viewport->gizmoMaxUpdateMs(), viewport->gizmoMaxHitMs(),
+              static_cast<long long>(viewport->triangleCount()));
+        qInfo("self-test-gizmo: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-gizmo:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, viewport, [next] { (*next)(); }); };
+    auto mouse = [=](QEvent::Type type, QPointF itemPos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+        const QPointF scenePos = viewport->mapToScene(itemPos);
+        QMouseEvent e(type, scenePos, window->mapToGlobal(scenePos), button, buttons, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &e);
+    };
+    auto px = [=](Vec3 p) {
+        const auto v = viewport->gizmoView().project(p);
+        return v ? QPointF(v->x, v->y) : QPointF(-1, -1);
+    };
+    auto axisPoint = [=](Vec3 axis, float fraction, float extraMm = 0.0f) {
+        const Vec3 center = viewport->gizmoCenter();
+        return center + axis * (gizmoScale(viewport->gizmoView(), center) * fraction + extraMm);
+    };
+    // Drag with intermediate moves (one per waypoint, 30 ms apart), then release.
+    auto drag = [=](std::vector<QPointF> path, int pauseAfterFirstMs, std::function<void()> done) {
+        mouse(QEvent::MouseButtonPress, path.front(), Qt::LeftButton, Qt::LeftButton);
+        auto i = std::make_shared<std::size_t>(1);
+        auto tick = std::make_shared<std::function<void()>>();
+        *tick = [=] {
+            if (*i < path.size()) {
+                mouse(QEvent::MouseMove, path[*i], Qt::NoButton, Qt::LeftButton);
+                const int delay = (*i == 1 && pauseAfterFirstMs > 0) ? pauseAfterFirstMs : 30;
+                ++*i;
+                QTimer::singleShot(delay, viewport, *tick);
+            } else {
+                mouse(QEvent::MouseButtonRelease, path.back(), Qt::LeftButton, Qt::NoButton);
+                QTimer::singleShot(100, viewport, done);
+            }
+        };
+        QTimer::singleShot(30, viewport, *tick);
+    };
+    auto lerpPath = [](QPointF a, QPointF b, int n) {
+        std::vector<QPointF> p;
+        for (int k = 0; k <= n; ++k) {
+            p.push_back(a + (b - a) * (double(k) / n));
+        }
+        return p;
+    };
+    auto uploads = std::make_shared<quint64>(0);
+    auto start = std::make_shared<Placement>();
+
+    // 0. Wait for the model (selected after loading), show the move gizmo.
+    steps->push_back([=] {
+        auto* poll = new QTimer(viewport);
+        auto deadline = std::make_shared<QElapsedTimer>();
+        deadline->start();
+        QObject::connect(poll, &QTimer::timeout, viewport, [=] {
+            if (t->hasModel() && viewport->lastLoadMs() > 0) {
+                poll->stop();
+                poll->deleteLater();
+                *uploads = viewport->vertexUploads();
+                t->setGizmoMode(1);
+                later(300);
+            } else if (deadline->elapsed() > 30000) {
+                poll->stop();
+                c->expect(false, QStringLiteral("model not loaded within 30 s"));
+                finish();
+            }
+        });
+        poll->start(100);
+    });
+    // 1. Move along X by 20 mm, pausing 1.3 s in the middle of the drag: one undo step.
+    steps->push_back([=] {
+        c->expect(viewport->gizmoShownMode() == GizmoMode::Move, QStringLiteral("move gizmo shown"));
+        *start = t->placement();
+        const QPointF a = px(axisPoint({1, 0, 0}, 0.6f));
+        c->expect(hitTest(GizmoMode::Move, viewport->gizmoView(), viewport->gizmoCenter(),
+                          {float(a.x()), float(a.y())}, t->keepOnPlate()) == GizmoHandle::AxisX,
+                  QStringLiteral("X arrow under the cursor"));
+        const QPointF b = px(axisPoint({1, 0, 0}, 0.6f, 20.0f));
+        drag(lerpPath(a, b, 6), 1300, [=] {
+            c->near(t->posX() - start->position.x, 20.0, QStringLiteral("move along X"), 0.3);
+            c->near(t->posY(), start->position.y, QStringLiteral("Y unchanged"), 1e-6);
+            scene->undo();
+            c->near(t->posX(), start->position.x, QStringLiteral("one undo step for the whole drag"), 1e-6);
+            scene->redo();
+            later(100);
+        });
+    });
+    // 2. Cancel with Esc during the drag: back to the start, no undo step.
+    steps->push_back([=] {
+        const double before = t->posX();
+        const QPointF a = px(axisPoint({1, 0, 0}, 0.6f));
+        const QPointF b = px(axisPoint({1, 0, 0}, 0.6f, 15.0f));
+        mouse(QEvent::MouseButtonPress, a, Qt::LeftButton, Qt::LeftButton);
+        mouse(QEvent::MouseMove, b, Qt::NoButton, Qt::LeftButton);
+        c->expect(std::abs(t->posX() - before) > 5.0, QStringLiteral("drag moved before cancel"));
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &esc);
+        mouse(QEvent::MouseButtonRelease, b, Qt::LeftButton, Qt::NoButton);
+        c->near(t->posX(), before, QStringLiteral("Esc cancels the drag"), 1e-6);
+        c->expect(t->gizmoMode() == 1, QStringLiteral("Esc during a drag keeps the gizmo"));
+        scene->undo();
+        c->near(t->posX(), start->position.x, QStringLiteral("cancelled drag left no undo step"), 1e-6);
+        scene->redo();
+        later(100);
+    });
+    // 3. Rotate 45 degrees around Z along the ring.
+    auto startAnchor = std::make_shared<Vec3d>();
+    steps->push_back([=] {
+        t->setGizmoMode(2);
+        *start = t->placement();
+        *startAnchor = t->gizmoAnchor();
+        later(200);
+    });
+    steps->push_back([=] {
+        std::vector<QPointF> path;
+        // From 20 to 65 degrees: away from the points the Z ring shares with the X and Y rings, and not a
+        // multiple of 90 degrees (where the bounding-box center would coincide by symmetry).
+        for (int k = 0; k <= 12; ++k) {
+            const float a = degToRad(20.0f) + 0.25f * kPi * float(k) / 12.0f;
+            path.push_back(px(axisPoint({std::cos(a), std::sin(a), 0}, 1.0f)));
+        }
+        drag(path, 0, [=] {
+            Placement expected = *start;
+            expected.rotateAboutPlateAxis(2, 45.0);
+            c->near(t->rotX(), expected.rotationDeg.x, QStringLiteral("ring Z: rot X"), 1.5);
+            c->near(t->rotY(), expected.rotationDeg.y, QStringLiteral("ring Z: rot Y"), 1.5);
+            c->near(t->rotZ(), expected.rotationDeg.z, QStringLiteral("ring Z: rot Z"), 1.5);
+            // The model turned in place: its anchor point (where the gizmo sits) did not move in XY, and the
+            // gizmo is still drawn there.
+            const Vec3d a = t->gizmoAnchor();
+            const double moved = std::hypot(a.x - startAnchor->x, a.y - startAnchor->y);
+            c->expect(moved < 0.05,
+                      QStringLiteral("ring Z turns around a fixed point (moved %1 mm)").arg(moved));
+            const Vec3 g = viewport->gizmoCenter();
+            c->expect(std::hypot(g.x - startAnchor->x, g.y - startAnchor->y) < 0.05,
+                      QStringLiteral("gizmo stays at the turning point"));
+            later(100);
+        });
+    });
+    // 4. Uniform scale: drag the center handle to twice its distance.
+    steps->push_back([=] {
+        t->setGizmoMode(3);
+        t->setProportional(true);
+        *start = t->placement();
+        later(200);
+    });
+    steps->push_back([=] {
+        const QPointF cpx = px(viewport->gizmoCenter());
+        drag(lerpPath(cpx + QPointF(8, 0), cpx + QPointF(16, 0), 4), 0, [=] {
+            c->near(t->scaleX(), start->scale.x * 200.0, QStringLiteral("uniform scale X"), 1.0);
+            c->near(t->scaleZ(), start->scale.z * 200.0, QStringLiteral("uniform scale Z"), 1.0);
+            scene->undo();
+            c->near(t->scaleX(), start->scale.x * 100.0, QStringLiteral("undo scale"), 1e-6);
+            later(100);
+        });
+    });
+    // 5. Body drag with the move gizmo: press on the model away from the handles.
+    steps->push_back([=] {
+        t->setGizmoMode(1);
+        *start = t->placement();
+        later(300);
+    });
+    steps->push_back([=] {
+        const QPointF cpx = px(viewport->gizmoCenter());
+        QPointF grab = cpx;
+        for (const QPointF off : {QPointF(-25, 30), QPointF(-30, -10), QPointF(30, 40), QPointF(-40, 40)}) {
+            const QPointF p = cpx + off;
+            if (hitTest(GizmoMode::Move, viewport->gizmoView(), viewport->gizmoCenter(),
+                        {float(p.x()), float(p.y())}, t->keepOnPlate()) == GizmoHandle::None) {
+                grab = p;
+                break;
+            }
+        }
+        c->expect(grab != cpx, QStringLiteral("found a body point without a handle"));
+        mouse(QEvent::MouseButtonPress, grab, Qt::LeftButton, Qt::LeftButton);
+        QTimer::singleShot(400, viewport, [=] { // let the body pick answer
+            c->expect(viewport->gizmoDragging(), QStringLiteral("press on the model body starts a drag"));
+            drag(lerpPath(grab, grab + QPointF(60, 0), 4), 0, [=] {
+                const double moved = std::hypot(t->posX() - start->position.x, t->posY() - start->position.y);
+                c->expect(moved > 5.0, QStringLiteral("body drag moved the model (%1 mm)").arg(moved));
+                c->near(t->posZ(), start->effectiveElevation(), QStringLiteral("body drag keeps Z"), 1e-6);
+                later(100);
+            });
+        });
+    });
+    // 6. Screenshot with the move gizmo and a highlighted handle; no vertex upload happened.
+    steps->push_back([=] {
+        QHoverEvent hover(QEvent::HoverMove, viewport->mapToScene(px(axisPoint({1, 0, 0}, 0.6f))),
+                          window->mapToGlobal(viewport->mapToScene(px(axisPoint({1, 0, 0}, 0.6f)))),
+                          QPointF());
+        QCoreApplication::sendEvent(window, &hover);
+        c->expect(viewport->vertexUploads() == *uploads, QStringLiteral("no vertex upload during drags"));
+        QTimer::singleShot(300, viewport, [=] {
+            c->expect(window->grabWindow().save(screenshot), QStringLiteral("screenshot saved"));
+            (*next)();
+        });
     });
     (*next)();
 }

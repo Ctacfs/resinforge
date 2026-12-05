@@ -1,6 +1,7 @@
 #pragma once
 
 #include "resinforge/core/camera.hpp"
+#include "resinforge/core/gizmo.hpp"
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/result.hpp"
@@ -35,7 +36,7 @@ struct RenderItem
     bool outOfVolume = false;
 };
 
-enum class PickPurpose { Zoom, Select, Pivot };
+enum class PickPurpose { Zoom, Select, Pivot, Body };
 
 // 3D viewport: owns the camera and the displayed model (GUI thread); rendering happens in
 // ViewportRenderer on the Qt Quick render thread. The item only requests frames when something
@@ -61,6 +62,10 @@ class ViewportItem : public QQuickRhiItem
     // Orbit center marker: visible while the view moves and shortly after (if enabled), in item coordinates.
     Q_PROPERTY(bool pivotVisible READ pivotVisible NOTIFY pivotChanged)
     Q_PROPERTY(QPointF pivotPos READ pivotPos NOTIFY pivotChanged)
+    // Transform gizmo: shown only while enabled (Transform mode) and a single model is selected.
+    Q_PROPERTY(bool gizmoEnabled READ gizmoEnabled WRITE setGizmoEnabled NOTIFY gizmoChanged)
+    Q_PROPERTY(QString gizmoLabel READ gizmoLabel NOTIFY gizmoLabelChanged)
+    Q_PROPERTY(QPointF gizmoLabelPos READ gizmoLabelPos NOTIFY gizmoLabelChanged)
     Q_PROPERTY(QVariantList spaceMouseAxes READ spaceMouseAxes NOTIFY spaceMouseAxesChanged)
 
 public:
@@ -79,6 +84,18 @@ public:
     bool spaceMouseConnected() const;
     QString printerName() const;
     QVariantList spaceMouseAxes() const;
+    bool gizmoEnabled() const { return m_gizmoEnabled; }
+    void setGizmoEnabled(bool on);
+    QString gizmoLabel() const { return m_gizmoLabel; }
+    QPointF gizmoLabelPos() const { return m_gizmoLabelPos; }
+    // For tests.
+    resinforge::core::GizmoMode gizmoShownMode() const { return m_gizmoShownMode; }
+    resinforge::core::Vec3 gizmoCenter() const { return m_gizmoCenter; }
+    resinforge::core::GizmoView gizmoView() const;
+    // Slowest gizmo drag update and hit test so far (ms), for the self-test / perf notes.
+    double gizmoMaxUpdateMs() const { return m_gizmoMaxUpdateMs; }
+    double gizmoMaxHitMs() const { return m_gizmoMaxHitMs; }
+    bool gizmoDragging() const { return m_gizmoDrag.handle != resinforge::core::GizmoHandle::None; }
     bool pivotVisible() const { return m_pivotVisible; }
     QPointF pivotPos() const { return m_pivotPos; }
     // For tests.
@@ -109,6 +126,8 @@ signals:
     // Emitted after a double-click orbit-center pick; hit is false on empty space.
     void pivotPickApplied(bool hit);
     void pivotChanged();
+    void gizmoChanged();
+    void gizmoLabelChanged();
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -117,6 +136,9 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void hoverMoveEvent(QHoverEvent* event) override;
+    // During a gizmo drag, Esc is taken from the whole window (whatever has keyboard focus).
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
 
 private:
@@ -136,6 +158,12 @@ private:
     // Shows the orbit center marker (if enabled) and restarts its hide timer; updates its position.
     void touchPivotMarker();
     void updatePivotPos();
+    // Gizmo.
+    void updateGizmoState();
+    void startGizmoDrag(resinforge::core::GizmoHandle handle, QPointF pos, resinforge::core::Vec3 grabPoint = {});
+    void updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers);
+    void finishGizmoDrag(bool cancel);
+    void setGizmoLabel(const QString& text, QPointF pos);
 
     // Scene (GUI thread; read by the renderer in synchronize()).
     resinforge::core::OrbitCamera m_camera;
@@ -182,6 +210,31 @@ private:
     QPointF m_pivotPos;
     QTimer m_pivotHideTimer;
     std::optional<QPointF> m_pendingPivotPick; // double-click while another pick was in flight
+    // Gizmo state (read by the renderer in synchronize()).
+    bool m_gizmoEnabled = false;
+    resinforge::core::GizmoMode m_gizmoShownMode = resinforge::core::GizmoMode::None;
+    resinforge::core::Vec3 m_gizmoCenter{};
+    resinforge::core::GizmoHandle m_gizmoHighlight = resinforge::core::GizmoHandle::None;
+    bool m_gizmoZLocked = false;
+    struct GizmoDrag
+    {
+        resinforge::core::GizmoHandle handle = resinforge::core::GizmoHandle::None;
+        resinforge::core::Vec2f start;
+        resinforge::core::Vec3 center;    // gizmo center at drag start
+        resinforge::core::Vec3 grab;      // body drag: grabbed surface point
+        resinforge::core::Vec3 viewAxis;  // view ring: axis towards the eye at drag start
+        resinforge::core::AngleUnwrapper angle;
+        QPointF lastPos;
+        Qt::KeyboardModifiers lastModifiers;
+    } m_gizmoDrag;
+    // Body drag: a press with the move gizmo waits for a pick to know if it hit the selected model.
+    bool m_bodyPickPending = false;
+    bool m_bodyClickPending = false; // released before the pick came back: treat as a click
+    QPointF m_bodyLatestPos;
+    double m_gizmoMaxUpdateMs = 0.0;
+    double m_gizmoMaxHitMs = 0.0;
+    QString m_gizmoLabel;
+    QPointF m_gizmoLabelPos;
     // Camera state at the last frame, to detect motion for the marker.
     resinforge::core::Vec3 m_lastEye{};
     resinforge::core::Quat m_lastOrientation{};

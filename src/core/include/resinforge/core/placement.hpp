@@ -49,6 +49,8 @@ struct Placement
     void reset();
     // Turns the model around a plate axis by `degrees`, updating rotationDeg.
     void rotateAboutPlateAxis(int axis, double degrees);
+    // Rotation about any world axis (e.g. the view direction), composed like rotateAboutPlateAxis.
+    void rotateAboutWorldAxis(Vec3d axis, double degrees);
     // Clamps scale and elevation to their valid ranges.
     void clamp();
 

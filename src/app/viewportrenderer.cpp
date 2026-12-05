@@ -121,6 +121,9 @@ void ViewportRenderer::releaseResources()
     m_gpuMeshes.clear();
     m_slotCapacity = 0;
     m_fillPipeline.reset();
+    m_gizmoPipeline.reset();
+    m_gizmoVbuf.reset();
+    m_gizmoCapacity = 0;
     m_linePipeline.reset();
     m_flatSrb.reset();
     m_flatUbuf.reset();
@@ -224,11 +227,11 @@ void ViewportRenderer::createMainPipelines()
     flatLayout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float3, 0},
                               {0, 1, QRhiVertexInputAttribute::Float3, 3 * sizeof(float)}});
 
-    auto makeFlat = [&](QRhiGraphicsPipeline::Topology topology) {
+    auto makeFlat = [&](QRhiGraphicsPipeline::Topology topology, bool depth = true) {
         std::unique_ptr<QRhiGraphicsPipeline> p(m_rhi->newGraphicsPipeline());
         p->setTopology(topology);
-        p->setDepthTest(true);
-        p->setDepthWrite(true);
+        p->setDepthTest(depth);
+        p->setDepthWrite(depth);
         p->setSampleCount(samples);
         p->setShaderStages({{QRhiShaderStage::Vertex, flatVs}, {QRhiShaderStage::Fragment, flatFs}});
         p->setVertexInputLayout(flatLayout);
@@ -239,6 +242,7 @@ void ViewportRenderer::createMainPipelines()
     };
     m_fillPipeline = makeFlat(QRhiGraphicsPipeline::Triangles);
     m_linePipeline = makeFlat(QRhiGraphicsPipeline::Lines);
+    m_gizmoPipeline = makeFlat(QRhiGraphicsPipeline::Triangles, false);
 
     QRhiVertexInputLayout meshLayout;
     meshLayout.setBindings({{3 * sizeof(float)}});
@@ -341,6 +345,14 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     m_view = toQt(cam.eye(), cam.target(), cam.up());
     m_proj.setToIdentity();
     m_proj.perspective(qRadiansToDegrees(cam.fovY()), aspect, nearPlane, farPlane);
+
+    // Gizmo: rebuilt every synchronized frame while shown (a few thousand vertices).
+    m_gizmoVertices.clear();
+    if (item->m_gizmoShownMode != core::GizmoMode::None) {
+        core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
+        m_gizmoVertices = core::buildGizmo(item->m_gizmoShownMode, gv, item->m_gizmoCenter, item->m_gizmoHighlight,
+                                           item->m_gizmoZLocked);
+    }
 
     if (item->m_pickInFlight && item->m_pickId != m_pickRequestedId) {
         m_pickRequestedId = item->m_pickId;
@@ -458,6 +470,21 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         m_pickAwaitingDelivery = true;
     }
 
+    const auto gizmoCount = static_cast<quint32>(m_gizmoVertices.size());
+    if (gizmoCount > 0) {
+        if (gizmoCount > m_gizmoCapacity) {
+            m_gizmoCapacity = std::max(gizmoCount, 4096u);
+            m_gizmoVbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
+                                               m_gizmoCapacity * static_cast<quint32>(sizeof(core::GizmoVertex))));
+            m_gizmoVbuf->create();
+        }
+        if (!rub) {
+            rub = m_rhi->nextResourceUpdateBatch(); // the pick pass consumed the first batch
+        }
+        rub->updateDynamicBuffer(m_gizmoVbuf.get(), 0, gizmoCount * static_cast<quint32>(sizeof(core::GizmoVertex)),
+                                 m_gizmoVertices.data());
+    }
+
     const QColor clear = QColor::fromRgbF(kBackground[0], kBackground[1], kBackground[2]);
     cb->beginPass(renderTarget(), clear, {1.0f, 0}, rub);
     const QSize px = renderTarget()->pixelSize();
@@ -477,6 +504,13 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     if (!m_items.empty()) {
         cb->setGraphicsPipeline(m_meshPipeline.get());
         drawModels(cb, m_meshSrb.get());
+    }
+    if (gizmoCount > 0 && m_gizmoVbuf) {
+        cb->setGraphicsPipeline(m_gizmoPipeline.get());
+        cb->setShaderResources(m_flatSrb.get());
+        const QRhiCommandBuffer::VertexInput gizmoIn(m_gizmoVbuf.get(), 0);
+        cb->setVertexInput(0, 1, &gizmoIn);
+        cb->draw(gizmoCount);
     }
     cb->endPass();
 

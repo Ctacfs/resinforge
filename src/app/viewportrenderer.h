@@ -1,5 +1,6 @@
 #pragma once
 
+#include "resinforge/core/gizmo.hpp"
 #include "resinforge/core/mesh.hpp"
 
 #include <QMatrix4x4>
@@ -68,6 +69,12 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_meshPipeline;
     quint32 m_slotStride = 0;
     int m_slotCapacity = 0;
+
+    // Gizmo overlay (world-space color triangles, drawn last without depth test).
+    std::unique_ptr<QRhiGraphicsPipeline> m_gizmoPipeline;
+    std::unique_ptr<QRhiBuffer> m_gizmoVbuf;
+    quint32 m_gizmoCapacity = 0; // vertices
+    std::vector<resinforge::core::GizmoVertex> m_gizmoVertices;
 
     // Pick.
     bool m_pickSupported = false;

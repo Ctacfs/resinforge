@@ -139,7 +139,11 @@ void Scene::clear()
     commit(SceneState{});
 }
 
-bool Scene::setPlacement(ObjectId id, Placement placement, const std::string& mergeKey)
+namespace {
+std::string objectKey(const std::string& key, ObjectId id) { return key.empty() ? key : key + "#" + std::to_string(id); }
+} // namespace
+
+bool Scene::setPlacement(ObjectId id, Placement placement, const std::string& mergeKey, bool gesture)
 {
     const int index = indexOf(id);
     if (index < 0) {
@@ -149,7 +153,20 @@ bool Scene::setPlacement(ObjectId id, Placement placement, const std::string& me
     SceneState next = m_history.current();
     next.objects[static_cast<std::size_t>(index)].placement = placement;
     const bool changed = !(next == m_history.current());
-    commit(std::move(next), mergeKey.empty() ? std::string{} : mergeKey + "#" + std::to_string(id));
+    commit(std::move(next), objectKey(mergeKey, id), gesture);
+    return changed;
+}
+
+void Scene::endGesture(ObjectId id, const std::string& key)
+{
+    m_history.endGesture(objectKey(key, id));
+    afterHistoryMove();
+}
+
+bool Scene::cancelGesture(ObjectId id, const std::string& key)
+{
+    const bool changed = m_history.cancelGesture(objectKey(key, id));
+    afterHistoryMove();
     return changed;
 }
 
@@ -169,9 +186,9 @@ void Scene::arrange(double spacing)
     commit(std::move(next));
 }
 
-void Scene::commit(SceneState next, const std::string& mergeKey)
+void Scene::commit(SceneState next, const std::string& mergeKey, bool gesture)
 {
-    m_history.push(std::move(next), mergeKey);
+    m_history.push(std::move(next), mergeKey, History<SceneState>::Clock::now(), gesture);
     afterHistoryMove();
 }
 

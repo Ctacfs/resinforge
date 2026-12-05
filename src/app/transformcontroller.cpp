@@ -5,7 +5,6 @@
 #include <QJSEngine>
 #include <QQmlEngine>
 #include <QStringList>
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -67,6 +66,11 @@ void TransformController::refresh()
     SceneController* scene = SceneController::instance();
     const core::ObjectId id = scene ? scene->singleSelection() : 0;
     const core::SceneObject* object = id ? scene->scene().find(id) : nullptr;
+    if (m_dragging && id != m_id) {
+        // The edited model went away (undo, delete, selection change): the drag ends where it is.
+        m_dragging = false;
+        scene->endGesture(m_id, m_dragKey);
+    }
     if (!object) {
         m_id = 0;
         m_placement = {};
@@ -76,6 +80,8 @@ void TransformController::refresh()
         m_id = id;
         m_placement = object->placement;
         m_world = scene->worldTransform(*object);
+        const auto mc = object->mesh ? object->mesh->bounds().center() : core::Vec3{};
+        m_anchorLocal = {mc.x, mc.y, mc.z};
         m_violations = core::volumeViolations(m_world.bounds, scene->scene().volume());
     }
     emit placementChanged();
@@ -92,12 +98,18 @@ QString TransformController::volumeWarning() const
         return {};
     }
     QStringList dirs;
-    if (m_violations & core::kBeyondXMin) dirs << QStringLiteral("−X");
-    if (m_violations & core::kBeyondXMax) dirs << QStringLiteral("+X");
-    if (m_violations & core::kBeyondYMin) dirs << QStringLiteral("−Y");
-    if (m_violations & core::kBeyondYMax) dirs << QStringLiteral("+Y");
-    if (m_violations & core::kBelowPlate) dirs << tr("below the plate");
-    if (m_violations & core::kAboveTop) dirs << tr("height");
+    if (m_violations & core::kBeyondXMin)
+        dirs << QStringLiteral("−X");
+    if (m_violations & core::kBeyondXMax)
+        dirs << QStringLiteral("+X");
+    if (m_violations & core::kBeyondYMin)
+        dirs << QStringLiteral("−Y");
+    if (m_violations & core::kBeyondYMax)
+        dirs << QStringLiteral("+Y");
+    if (m_violations & core::kBelowPlate)
+        dirs << tr("below the plate");
+    if (m_violations & core::kAboveTop)
+        dirs << tr("height");
     return tr("Outside the build volume: %1").arg(dirs.join(QStringLiteral(", ")));
 }
 
@@ -199,6 +211,127 @@ void TransformController::rotateStep(int axis, int sign)
     core::Placement p = placement();
     p.rotateAboutPlateAxis(axis, sign < 0 ? -m_rotationStep : m_rotationStep);
     commit(p);
+}
+
+void TransformController::setGizmoMode(int mode)
+{
+    mode = std::clamp(mode, 0, 3);
+    if (mode != m_gizmoMode) {
+        if (m_dragging) {
+            cancelDrag();
+        }
+        m_gizmoMode = mode;
+        emit gizmoModeChanged();
+    }
+}
+
+void TransformController::toggleGizmo(int mode)
+{
+    setGizmoMode(mode == m_gizmoMode ? 0 : mode);
+}
+
+bool TransformController::beginDrag()
+{
+    if (m_id == 0 || m_dragging) {
+        return false;
+    }
+    m_dragging = true;
+    m_dragStart = m_placement;
+    m_dragStartAnchor = gizmoAnchor();
+    m_dragKey = "gizmo" + std::to_string(++m_dragCounter);
+    return true;
+}
+
+namespace {
+void sendDrag(core::ObjectId id, core::Placement p, const std::string& key)
+{
+    if (SceneController* scene = SceneController::instance()) {
+        p.clamp();
+        scene->setPlacement(id, p, key, true);
+    }
+}
+} // namespace
+
+void TransformController::dragMove(core::Vec3d delta)
+{
+    if (!m_dragging) {
+        return;
+    }
+    core::Placement p = m_dragStart;
+    p.position.x += delta.x;
+    p.position.y += delta.y;
+    if (!p.keepOnPlate) {
+        p.elevation = m_dragStart.elevation + delta.z;
+    }
+    sendDrag(m_id, p, m_dragKey);
+}
+
+void TransformController::dragRotate(core::Vec3d axis, double degrees)
+{
+    if (!m_dragging || !std::isfinite(degrees)) {
+        return;
+    }
+    core::Placement p = m_dragStart;
+    p.rotateAboutWorldAxis(axis, degrees);
+    // Turn around the gizmo anchor (a fixed point of the model): the footprint center alone would follow
+    // the bounding box, which changes with the angle, and make the model wander.
+    SceneController* scene = SceneController::instance();
+    const core::SceneObject* object = scene ? scene->scene().find(m_id) : nullptr;
+    if (object) {
+        const core::Vec3d pivot = m_dragStartAnchor;
+        core::SceneObject preview = *object;
+        preview.placement = p;
+        const core::WorldTransform w = scene->worldTransform(preview);
+        const core::Vec3d moved = w.linear * m_anchorLocal + w.translation;
+        p.position.x += pivot.x - moved.x;
+        p.position.y += pivot.y - moved.y;
+    }
+    sendDrag(m_id, p, m_dragKey);
+}
+
+void TransformController::dragScale(int axis, double ratio)
+{
+    if (!m_dragging || !std::isfinite(ratio) || ratio <= 0.0) {
+        return;
+    }
+    core::Placement p = m_dragStart;
+    if (axis < 0 || axis > 2 || m_proportional) {
+        double lo = 0.0;
+        double hi = std::numeric_limits<double>::infinity();
+        for (int i = 0; i < 3; ++i) {
+            lo = std::max(lo, core::Placement::kMinScale / p.scale[i]);
+            hi = std::min(hi, core::Placement::kMaxScale / p.scale[i]);
+        }
+        ratio = std::clamp(ratio, lo, std::max(lo, hi));
+        for (int i = 0; i < 3; ++i) {
+            p.scale[i] *= ratio;
+        }
+    } else {
+        p.scale[axis] *= ratio;
+    }
+    sendDrag(m_id, p, m_dragKey);
+}
+
+void TransformController::endDrag()
+{
+    if (!m_dragging) {
+        return;
+    }
+    m_dragging = false;
+    if (SceneController* scene = SceneController::instance()) {
+        scene->endGesture(m_id, m_dragKey);
+    }
+}
+
+void TransformController::cancelDrag()
+{
+    if (!m_dragging) {
+        return;
+    }
+    m_dragging = false;
+    if (SceneController* scene = SceneController::instance()) {
+        scene->cancelGesture(m_id, m_dragKey);
+    }
 }
 
 void TransformController::scaleBy(int axis, double factor, const std::string& mergeKey)

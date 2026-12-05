@@ -46,6 +46,22 @@ struct Mat3d
     }
     static constexpr Mat3d uniform(double s) { return scale({s, s, s}); }
     // Right-handed rotation about a principal axis (0 = X, 1 = Y, 2 = Z).
+    // Rotation about an arbitrary (not necessarily unit) axis, Rodrigues' formula.
+    static Mat3d rotationAbout(Vec3d axis, double radians)
+    {
+        const double n = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z);
+        if (n == 0.0) {
+            return {};
+        }
+        const double x = axis.x / n, y = axis.y / n, z = axis.z / n;
+        const double c = std::cos(radians), s = std::sin(radians), t = 1.0 - c;
+        Mat3d r;
+        r.m = {{{t * x * x + c, t * x * y - s * z, t * x * z + s * y},
+                {t * x * y + s * z, t * y * y + c, t * y * z - s * x},
+                {t * x * z - s * y, t * y * z + s * x, t * z * z + c}}};
+        return r;
+    }
+
     static Mat3d rotation(int axis, double radians)
     {
         const double c = std::cos(radians);
@@ -69,6 +85,25 @@ struct Mat3d
         }
         return r;
     }
+    // Inverse (adjugate / determinant); identity for a singular matrix.
+    Mat3d inverse() const
+    {
+        const auto& a = m;
+        const double c00 = a[1][1] * a[2][2] - a[1][2] * a[2][1];
+        const double c01 = a[1][2] * a[2][0] - a[1][0] * a[2][2];
+        const double c02 = a[1][0] * a[2][1] - a[1][1] * a[2][0];
+        const double det = a[0][0] * c00 + a[0][1] * c01 + a[0][2] * c02;
+        if (std::abs(det) < 1e-300) {
+            return {};
+        }
+        const double k = 1.0 / det;
+        Mat3d r;
+        r.m = {{{c00 * k, (a[0][2] * a[2][1] - a[0][1] * a[2][2]) * k, (a[0][1] * a[1][2] - a[0][2] * a[1][1]) * k},
+                {c01 * k, (a[0][0] * a[2][2] - a[0][2] * a[2][0]) * k, (a[0][2] * a[1][0] - a[0][0] * a[1][2]) * k},
+                {c02 * k, (a[0][1] * a[2][0] - a[0][0] * a[2][1]) * k, (a[0][0] * a[1][1] - a[0][1] * a[1][0]) * k}}};
+        return r;
+    }
+
     constexpr Vec3d operator*(Vec3d v) const
     {
         return {m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z, m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z,
