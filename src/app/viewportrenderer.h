@@ -2,6 +2,7 @@
 
 #include "resinforge/core/gizmo.hpp"
 #include "resinforge/core/mesh.hpp"
+#include "resinforge/core/placement.hpp"
 
 #include <QMatrix4x4>
 #include <QQuickRhiItemRenderer>
@@ -48,6 +49,8 @@ private:
     int m_plateFillVertices = 0;
     int m_plateLineVertices = 0;
     bool m_plateUploaded = false;
+    resinforge::core::BuildVolume m_plateVolume{134.4, 84.0, 165.0};
+    quint64 m_plateGeneration = 0;
     std::unique_ptr<QRhiBuffer> m_flatUbuf;
     std::unique_ptr<QRhiShaderResourceBindings> m_flatSrb;
     std::unique_ptr<QRhiGraphicsPipeline> m_fillPipeline;

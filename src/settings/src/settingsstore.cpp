@@ -144,6 +144,16 @@ void SettingsStore::save(const core::MouseSettings& in)
     writeSchemaVersion();
 }
 
+QString SettingsStore::loadCurrentPrinter() const
+{
+    return m_settings->value(QStringLiteral("printer/current")).toString().trimmed();
+}
+
+void SettingsStore::saveCurrentPrinter(const QString& id)
+{
+    m_settings->setValue(QStringLiteral("printer/current"), id);
+}
+
 core::ModelSettings SettingsStore::loadModels() const
 {
     core::ModelSettings r;

@@ -5,7 +5,8 @@ file(MAKE_DIRECTORY "${WORKDIR}")
 
 function(run_app)
     # Always use an isolated settings file so the user's own preferences never affect (or get touched by) tests.
-    execute_process(COMMAND "${APP}" --config "${WORKDIR}/settings.conf" ${ARGN}
+    # Same for printer profiles: never read or write the user's profile directory.
+    execute_process(COMMAND "${APP}" --config "${WORKDIR}/settings.conf" --profiles-dir "${WORKDIR}/profiles" ${ARGN}
         WORKING_DIRECTORY "${WORKDIR}"
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE out
@@ -82,6 +83,14 @@ elseif(MODE STREQUAL "scene")
         message(FATAL_ERROR "scene self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/scene.png")
+elseif(MODE STREQUAL "printers")
+    file(REMOVE_RECURSE "${WORKDIR}/profiles")
+    make_sphere("${WORKDIR}/sphere.stl")
+    run_app(--self-test-printers "${WORKDIR}/printers.png" "${WORKDIR}/sphere.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "printers self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/printers.png")
 elseif(MODE STREQUAL "gizmo")
     make_handle_sphere("${WORKDIR}/handle.stl") # asymmetric: rotation must turn it in place
     run_app(--self-test-gizmo "${WORKDIR}/gizmo.png" "${WORKDIR}/handle.stl")

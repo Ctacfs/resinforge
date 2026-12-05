@@ -53,34 +53,33 @@ Key mapping (verified against PrusaSlicer's `test_sla.ini` and `ConfigDefsSLA.cp
 | name | `printer_settings_id`, else the bundle section name, else the file name |
 | model / notes | `printer_model` / `printer_notes` (`\n` escapes) |
 | vendor | `; resinforge.vendor` (Prusa keeps the vendor in bundles' vendor sections) |
-| outputFormat | `; resinforge.output_format` (Prusa's `sla_archive_format` is written as `SL1`) |
+| outputFormat | `sla_archive_format` when PrusaSlicer knows the format (`SL1`, `SL1SVG`, `pwmx`, `pwmo`, `pwms`), else `SL1` plus `; resinforge.output_format` |
 
-Export also writes `printer_technology = SLA`, `bed_shape = 0x0,Wx0,WxH,0xH` and
-`sla_archive_format = SL1`. Single-config files: printer keys are taken from the flat file when
-`printer_technology = SLA`. Bundles: sections `[printer:<name>]` with `printer_technology = SLA`
-(the section header form is to be confirmed with a real bundle exported from PrusaSlicer during
-implementation; the parser accepts any `[printer:…]` section). `inherits` (possibly several,
+Export also writes `printer_technology = SLA` and `bed_shape = 0x0,Wx0,WxH,0xH`. Single-config files: printer keys are taken from the flat file when
+`printer_technology = SLA`. Bundles: sections `[printer:<name>]` with `printer_technology = SLA` (confirmed with PrusaSlicer 2.9.7's
+vendor bundle `AnycubicSLA.ini`, which also shows `display_width` always pairing with `display_pixels_x`).
+Sections whose name starts with `*` are abstract parents (only used through `inherits`) and are not offered. `inherits` (possibly several,
 `;`-separated) is resolved within the bundle, depth-first, with cycle protection. The result lists
 defaulted fields and ignored keys for the user.
 
 ### D3. Storage
-`settings/ProfileStore` (Qt Core): built-in profiles are JSON in Qt resources (`:/profiles/printers/`),
-user profiles are `QStandardPaths::AppDataLocation/profiles/printers/<slug>.json`:
+`settings/PrinterProfileStore` (Qt Core): built-in profiles come from code (`core::photonMono4K()`; no resource
+plumbing needed for one profile), user profiles are `QStandardPaths::AppDataLocation/profiles/printers/<slug>.json`:
 ```json
 { "format": 1, "kind": "printer", "name": "...", "resolution": [3840, 2400],
   "screenMm": [134.4, 84.0], "buildHeightMm": 165, "mirror": [false, false],
   "orientation": "landscape", "outputFormat": "pwmb", "vendor": "", "model": "", "notes": "" }
 ```
 Ids: `builtin:<slug>` and `user:<file stem>`. Unknown keys round-trip through `extra`. File names are
-slugs of the name with a numeric suffix on collision; renaming rewrites the name and renames the file
-atomically (write new, remove old). Writes use `QSaveFile`. A `--profiles-dir <dir>` development option
+slugs of the name at creation with a numeric suffix on collision; renaming only rewrites the name inside the
+file, so the id (and the remembered current printer) stays valid. Writes use `QSaveFile`. A `--profiles-dir <dir>` development option
 (and the GUI tests) points the store at an isolated directory. The current id is saved in the settings file
 (`printer/current`).
 
 ### D4. App layer
 `PrinterController` (QML singleton `Printers`, created in `main()`, not default-constructible):
 `profiles` (list model: id, name, builtin), `currentId`, `current` (read-only fields for display),
-`select(id)`, and manager operations (`create`, `duplicate`, `rename`, `remove`, `save(id, fields)`,
+`select(id)`, and manager operations (`createNew`, `duplicate`, `remove`, `save(id, fields)` — also renames —,
 `importPrusa(url)`, `exportPrusa(id, url)`). It emits `currentChanged(PrinterProfile)`; `SceneController`
 updates its build volume (re-evaluates violations; no history step) and the viewport stores the plate size
 and marks the plate geometry dirty. The renderer rebuilds the small plate/grid buffer in `synchronize`
@@ -94,6 +93,13 @@ File dialogs and import/export run synchronously: profile files are a few KB.
 ### D5. Top bar
 The printer name label becomes a `ComboBox` (`objectName: "printerSelector"`) whose last entry
 "Manage printers…" opens the manager and restores the previous selection.
+
+## Implementation notes
+
+- Verified against PrusaSlicer 2.9.7's installed vendor bundles: every SLA printer in `AnycubicSLA.ini` and
+  `PrusaResearchSLA.ini` imports with the right resolution, screen size and build height; FFF-only bundles
+  are refused with a message.
+- Switching printers takes ~0.6 ms (GUI self-test); only the plate buffer (a few hundred vertices) is rebuilt.
 
 ## Risks / Trade-offs
 

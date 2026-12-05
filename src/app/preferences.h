@@ -58,6 +58,9 @@ class Preferences : public QObject
 
 public:
     explicit Preferences(std::unique_ptr<resinforge::settings::SettingsStore> store, QObject* parent = nullptr);
+    // Current printer profile id (application state, saved immediately; not part of OK/Cancel).
+    QString currentPrinter() const;
+    void saveCurrentPrinter(const QString& id);
     ~Preferences() override;
 
     // The application-wide instance (null before main() created it, e.g. in unit tests).

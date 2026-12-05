@@ -21,6 +21,8 @@ qt_add_qml_module(resinforge
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/PrinterSelector.qml
+        qml/PrinterManager.qml
         qml/PerfOverlay.qml
         qml/ErrorBanner.qml
         qml/PreferencesWindow.qml
@@ -40,10 +42,10 @@ qt_add_qml_module(resinforge
     SOURCES
         viewportitem.h viewportitem.cpp
         viewportrenderer.h viewportrenderer.cpp
-        printerprofile.h
         preferences.h preferences.cpp
         scenecontroller.h scenecontroller.cpp
         transformcontroller.h transformcontroller.cpp
+        printercontroller.h printercontroller.cpp
         selftest.h selftest.cpp
 )
 

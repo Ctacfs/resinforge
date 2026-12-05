@@ -17,8 +17,8 @@ PrusaSlicer, whose SLA profile format is open (INI).
 - **Printer selector**: the printer name in the top bar becomes a drop-down list (built-in and user
   profiles, then "Manage printers…"). Switching applies immediately in every mode: plate drawing, build
   volume check, free-spot placement and Arrange use the new dimensions. The choice is remembered.
-- **Printer manager window**: list of profiles with New, Duplicate, Rename, Delete, and the profile's
-  fields. Built-in profiles are shown read-only (Duplicate to customize). Edits to a user profile are saved
+- **Printer manager window**: list of profiles with New, Duplicate, Delete, and the profile's
+  fields (renaming by editing the name). Built-in profiles are shown read-only (Duplicate to customize). Edits to a user profile are saved
   explicitly (Save / Revert); invalid values are rejected with a message.
 - **PrusaSlicer compatibility**: import printer profiles from PrusaSlicer INI files (single exported
   config or a config bundle with SLA printer sections) and export a profile as a PrusaSlicer INI.

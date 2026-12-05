@@ -1,7 +1,7 @@
 #include "viewportitem.h"
 
 #include "preferences.h"
-#include "printerprofile.h"
+#include "printercontroller.h"
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/stl.hpp"
 #include "scenecontroller.h"
@@ -101,6 +101,18 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
         connect(prefs, &Preferences::navigationChanged, this, apply);
     }
 
+    if (PrinterController* printers = PrinterController::instance()) {
+        auto applyPrinter = [this, printers] {
+            const auto v = printers->current().buildVolume();
+            if (v.width != m_plateVolume.width || v.depth != m_plateVolume.depth || v.height != m_plateVolume.height) {
+                m_plateVolume = v;
+                ++m_plateGeneration;
+                update();
+            }
+        };
+        applyPrinter();
+        connect(printers, &PrinterController::printerChanged, this, applyPrinter);
+    }
     if (SceneController* scene = SceneController::instance()) {
         connect(scene, &SceneController::objectsChanged, this, &ViewportItem::onSceneChanged);
         connect(scene, &SceneController::selectionChanged, this, &ViewportItem::onSceneChanged);
@@ -188,11 +200,6 @@ bool ViewportItem::spaceMouseConnected() const
     return m_spaceMouse && m_spaceMouse->isConnected();
 }
 
-QString ViewportItem::printerName() const
-{
-    return QString::fromUtf8(kPhotonMono4K.name);
-}
-
 float ViewportItem::aspect() const
 {
     return height() > 0 ? static_cast<float>(width() / height()) : 1.0f;
@@ -201,8 +208,9 @@ float ViewportItem::aspect() const
 core::Aabb ViewportItem::sceneBounds() const
 {
     core::Aabb box;
-    box.extend({-kPhotonMono4K.plateWidthMm / 2, -kPhotonMono4K.plateDepthMm / 2, -1.0f});
-    box.extend({kPhotonMono4K.plateWidthMm / 2, kPhotonMono4K.plateDepthMm / 2, kPhotonMono4K.buildHeightMm});
+    const float hw = float(m_plateVolume.width / 2), hd = float(m_plateVolume.depth / 2);
+    box.extend({-hw, -hd, -1.0f});
+    box.extend({hw, hd, float(m_plateVolume.height)});
     box.merge(m_worldBounds);
     return box;
 }
@@ -219,8 +227,8 @@ core::Aabb ViewportItem::fitBounds() const
         }
     }
     core::Aabb plate;
-    plate.extend({-kPhotonMono4K.plateWidthMm / 2, -kPhotonMono4K.plateDepthMm / 2, 0.0f});
-    plate.extend({kPhotonMono4K.plateWidthMm / 2, kPhotonMono4K.plateDepthMm / 2, 0.0f});
+    plate.extend({float(-m_plateVolume.width / 2), float(-m_plateVolume.depth / 2), 0.0f});
+    plate.extend({float(m_plateVolume.width / 2), float(m_plateVolume.depth / 2), 0.0f});
     return plate;
 }
 

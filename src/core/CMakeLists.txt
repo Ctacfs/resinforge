@@ -7,6 +7,8 @@ add_library(resinforge_core STATIC
     src/layout.cpp
     src/scene.cpp
     src/gizmo.cpp
+    src/printer.cpp
+    src/prusa_ini.cpp
 )
 add_library(resinforge::core ALIAS resinforge_core)
 

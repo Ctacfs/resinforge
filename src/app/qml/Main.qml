@@ -200,7 +200,10 @@ ApplicationWindow {
                 HoverHandler { id: smHover }
             }
             ToolSeparator {}
-            Label { text: viewport.printerName; opacity: 0.7 }
+            PrinterSelector {
+                objectName: "printerSelector"
+                onManageRequested: window.openPrinterManager()
+            }
         }
     }
 
@@ -347,6 +350,19 @@ ApplicationWindow {
             Item {}
             Item {}
         }
+    }
+
+    function openPrinterManager() {
+        if (!printerManagerLoader.active)
+            printerManagerLoader.active = true
+        printerManagerLoader.item.showAndRaise()
+    }
+
+    Loader {
+        id: printerManagerLoader
+        objectName: "printerManagerLoader"
+        active: false
+        sourceComponent: PrinterManager { transientParent: window }
     }
 
     // Created on first use; kept afterwards so reopening raises the same window.

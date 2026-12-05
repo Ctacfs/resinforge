@@ -26,3 +26,12 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
 // saves a screenshot with the move gizmo shown and exits 0/1.
 void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                       TransformController* transform, const QString& screenshot);
+
+class PrinterController;
+
+// --self-test-printers: needs one model and an isolated --profiles-dir. Creates a small printer, switches to
+// it (timing, plate/volume update, no vertex upload), checks the remembered choice, manager validation and
+// revert, PrusaSlicer export/import round trip and deleting the current profile; saves a screenshot of the
+// manager and exits 0/1.
+void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                        PrinterController* printers, const QString& screenshot);

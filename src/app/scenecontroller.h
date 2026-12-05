@@ -60,6 +60,8 @@ class SceneController : public QObject
 
 public:
     explicit SceneController(resinforge::core::BuildVolume volume, QObject* parent = nullptr);
+    // The current printer changed: re-evaluates the volume check (models stay where they are).
+    void setBuildVolume(resinforge::core::BuildVolume volume);
     ~SceneController() override;
 
     static SceneController* instance();

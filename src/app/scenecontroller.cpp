@@ -178,6 +178,12 @@ core::Boundsd SceneController::boundsOf(const std::vector<core::ObjectId>& ids)
     return all;
 }
 
+void SceneController::setBuildVolume(core::BuildVolume volume)
+{
+    m_scene.setVolume(volume);
+    sceneChanged(false);
+}
+
 void SceneController::sceneChanged(bool structure)
 {
     // The inch hint goes away once its model is changed or deleted.

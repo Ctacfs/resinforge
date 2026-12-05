@@ -1,5 +1,6 @@
 #pragma once
 
+#include "resinforge/core/placement.hpp"
 #include "resinforge/core/camera.hpp"
 #include "resinforge/core/gizmo.hpp"
 #include "resinforge/core/mesh.hpp"
@@ -57,7 +58,6 @@ class ViewportItem : public QQuickRhiItem
     Q_PROPERTY(qint64 frameCount READ frameCount NOTIFY statsChanged)
     Q_PROPERTY(QString graphicsApi READ graphicsApi NOTIFY statsChanged)
     Q_PROPERTY(bool spaceMouseConnected READ spaceMouseConnected NOTIFY spaceMouseConnectedChanged)
-    Q_PROPERTY(QString printerName READ printerName CONSTANT)
     // Raw SpaceMouse deflection [tx, ty, tz, rx, ry, rz] in [-1, 1], for the preferences indicator.
     // Orbit center marker: visible while the view moves and shortly after (if enabled), in item coordinates.
     Q_PROPERTY(bool pivotVisible READ pivotVisible NOTIFY pivotChanged)
@@ -82,7 +82,8 @@ public:
     qint64 frameCount() const { return m_frameCount; }
     QString graphicsApi() const { return m_graphicsApi; }
     bool spaceMouseConnected() const;
-    QString printerName() const;
+    // Current printer's plate (screen) size and build height.
+    resinforge::core::BuildVolume plateVolume() const { return m_plateVolume; }
     QVariantList spaceMouseAxes() const;
     bool gizmoEnabled() const { return m_gizmoEnabled; }
     void setGizmoEnabled(bool on);
@@ -231,6 +232,8 @@ private:
     bool m_bodyPickPending = false;
     bool m_bodyClickPending = false; // released before the pick came back: treat as a click
     QPointF m_bodyLatestPos;
+    resinforge::core::BuildVolume m_plateVolume{134.4, 84.0, 165.0};
+    quint64 m_plateGeneration = 1;
     double m_gizmoMaxUpdateMs = 0.0;
     double m_gizmoMaxHitMs = 0.0;
     QString m_gizmoLabel;

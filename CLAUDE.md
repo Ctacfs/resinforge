@@ -49,6 +49,9 @@ Development options of the app (also usable for automated checks):
   (time, no upload), delete/clear + undo, arrange; exit 0/1.
 - `--self-test-gizmo <png>`: scripted gizmo drags (move with a pause, Esc cancel, 45° Z ring turning in place, uniform scale, body
   drag); checks values, one undo step per drag, no vertex upload; prints the slowest update; exit 0/1.
+- `--self-test-printers <png>`: creates/switches/edits/exports/imports/deletes printer profiles in the
+  `--profiles-dir`; checks plate and volume update, timing, no vertex upload; screenshot of the manager; exit 0/1.
+- `--profiles-dir <dir>`: user printer profiles directory (GUI tests always pass an isolated one).
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
 - `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`
   (GUI tests always pass an isolated one; use it for manual experiments too).
@@ -82,6 +85,9 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
 - `src/core/scene.hpp` — models on the plate (ids, shared meshes, selection, snapshot undo/redo, bounds cache);
   `layout.hpp` — free-spot search and row arrangement.
+- `src/core/printer.hpp` — printer profile (screen, build height, output format, validation);
+  `prusa_ini.hpp` — PrusaSlicer INI import/export. `src/settings/printerprofilestore.hpp` — built-in + user
+  JSON profiles. App: `PrinterController` (QML `Printers`), `qml/PrinterSelector.qml`, `qml/PrinterManager.qml`.
 - `src/core/gizmo.hpp` — transform gizmo geometry, screen-space hit test and drag math (Qt-free).
 - `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
   build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.
