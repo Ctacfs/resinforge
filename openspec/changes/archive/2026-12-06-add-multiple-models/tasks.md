@@ -35,4 +35,4 @@
 
 - [x] 7.1 Zoom stalls near the orbit center (SpaceMouse / center wheel zoom): dolly through the target; core tests
 - [x] 7.2 Move "Arrange" with a spacing field into the Move section (saved preference), keep "Clear plate" in the left panel; panel hint no longer hides plate-wide controls; update `gui.scene`
-- [ ] 7.3 Manual check with the user: adding several models, list and viewport selection, per-model transforms, duplicate, delete, arrange, undo, feel of the three-column layout
+- [x] 7.3 Manual check with the user: adding several models, list and viewport selection, per-model transforms, duplicate, delete, arrange, undo, feel of the three-column layout
