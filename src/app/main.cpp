@@ -1,29 +1,28 @@
 #include "preferences.h"
 #include "printercontroller.h"
-#include "resincontroller.h"
-#include "slicecontroller.h"
 #include "projectcontroller.h"
+#include "resincontroller.h"
+#include "resinforge/settings/settingsstore.hpp"
 #include "scenecontroller.h"
 #include "selftest.h"
+#include "slicecontroller.h"
+#include "supportcontroller.h"
 #include "transformcontroller.h"
 #include "viewportitem.h"
 
-#include "resinforge/settings/settingsstore.hpp"
-
+#include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
-#include <QStandardPaths>
 #include <QElapsedTimer>
-#include <QApplication>
 #include <QLoggingCategory>
 #include <QPalette>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 #include <QWheelEvent>
-
 #include <memory>
 
 namespace {
@@ -66,87 +65,110 @@ int main(int argc, char* argv[])
     parser.setApplicationDescription(QStringLiteral("Slicer for MSLA resin 3D printers"));
     parser.addHelpOption();
     parser.addVersionOption();
-    QCommandLineOption grabOption(QStringLiteral("grab"),
-                                  QStringLiteral("Development: save a screenshot of the window to <png> once the "
-                                                 "model is shown, then quit."),
-                                  QStringLiteral("png"));
+    QCommandLineOption grabOption(
+        QStringLiteral("grab"),
+        QStringLiteral("Development: save a screenshot of the window to <png> once the "
+                       "model is shown, then quit."),
+        QStringLiteral("png"));
     parser.addOption(grabOption);
-    QCommandLineOption benchOption(QStringLiteral("bench-orbit"),
-                                   QStringLiteral("Development: once the model is shown, orbit continuously for "
-                                                  "<seconds>, print frame statistics and quit."),
-                                   QStringLiteral("seconds"));
+    QCommandLineOption benchOption(
+        QStringLiteral("bench-orbit"),
+        QStringLiteral("Development: once the model is shown, orbit continuously for "
+                       "<seconds>, print frame statistics and quit."),
+        QStringLiteral("seconds"));
     parser.addOption(benchOption);
-    QCommandLineOption zoomTestOption(QStringLiteral("self-test-zoom"),
-                                      QStringLiteral("Development: once the model is shown, send wheel events over "
-                                                     "the model and over empty space, log the picks and quit."));
+    QCommandLineOption zoomTestOption(
+        QStringLiteral("self-test-zoom"),
+        QStringLiteral("Development: once the model is shown, send wheel events over "
+                       "the model and over empty space, log the picks and quit."));
     parser.addOption(zoomTestOption);
-    QCommandLineOption prefsTestOption(QStringLiteral("self-test-preferences"),
-                                       QStringLiteral("Development: open the Preferences window, apply one change "
-                                                      "and revert another, save a screenshot to <png> and quit."),
-                                       QStringLiteral("png"));
+    QCommandLineOption prefsTestOption(
+        QStringLiteral("self-test-preferences"),
+        QStringLiteral("Development: open the Preferences window, apply one change "
+                       "and revert another, save a screenshot to <png> and quit."),
+        QStringLiteral("png"));
     parser.addOption(prefsTestOption);
-    QCommandLineOption transformTestOption(QStringLiteral("self-test-transform"),
-                                           QStringLiteral("Development: run scripted transforms on the model, check "
-                                                          "them, save a screenshot, then quit."),
-                                           QStringLiteral("png"));
+    QCommandLineOption transformTestOption(
+        QStringLiteral("self-test-transform"),
+        QStringLiteral("Development: run scripted transforms on the model, check "
+                       "them, save a screenshot, then quit."),
+        QStringLiteral("png"));
     parser.addOption(transformTestOption);
     QCommandLineOption sceneTestOption(QStringLiteral("self-test-scene"),
                                        QStringLiteral("Development: multi-model checks on the given model "
                                                       "(adds it twice), save a screenshot, then quit."),
                                        QStringLiteral("png"));
     parser.addOption(sceneTestOption);
-    QCommandLineOption gizmoTestOption(QStringLiteral("self-test-gizmo"),
-                                       QStringLiteral("Development: scripted gizmo drags on the model, save a "
-                                                      "screenshot, then quit."),
-                                       QStringLiteral("png"));
+    QCommandLineOption gizmoTestOption(
+        QStringLiteral("self-test-gizmo"),
+        QStringLiteral("Development: scripted gizmo drags on the model, save a "
+                       "screenshot, then quit."),
+        QStringLiteral("png"));
     parser.addOption(gizmoTestOption);
-    QCommandLineOption printersTestOption(QStringLiteral("self-test-printers"),
-                                          QStringLiteral("Development: printer profile switching and manager "
-                                                         "checks (use with --profiles-dir), screenshot, exit 0/1."),
-                                          QStringLiteral("png"));
+    QCommandLineOption printersTestOption(
+        QStringLiteral("self-test-printers"),
+        QStringLiteral("Development: printer profile switching and manager "
+                       "checks (use with --profiles-dir), screenshot, exit 0/1."),
+        QStringLiteral("png"));
     parser.addOption(printersTestOption);
-    QCommandLineOption resinsTestOption(QStringLiteral("self-test-resins"),
-                                        QStringLiteral("Development: Slice panel / resin profile checks (use with "
-                                                       "--profiles-dir), screenshot, exit 0/1."),
-                                        QStringLiteral("png"));
+    QCommandLineOption resinsTestOption(
+        QStringLiteral("self-test-resins"),
+        QStringLiteral("Development: Slice panel / resin profile checks (use with "
+                       "--profiles-dir), screenshot, exit 0/1."),
+        QStringLiteral("png"));
     parser.addOption(resinsTestOption);
-    QCommandLineOption sliceTestOption(QStringLiteral("self-test-slice"),
-                                       QStringLiteral("Development: slice the loaded model, check layers, preview, "
-                                                      "outdated state and cancel, screenshot, exit 0/1."),
-                                       QStringLiteral("png"));
+    QCommandLineOption sliceTestOption(
+        QStringLiteral("self-test-slice"),
+        QStringLiteral("Development: slice the loaded model, check layers, preview, "
+                       "outdated state and cancel, screenshot, exit 0/1."),
+        QStringLiteral("png"));
     parser.addOption(sliceTestOption);
-    QCommandLineOption copiesOption(QStringLiteral("copies"),
-                                    QStringLiteral("Development: duplicate the first loaded model to n copies "
-                                                   "and arrange them."),
-                                    QStringLiteral("n"));
+    QCommandLineOption copiesOption(
+        QStringLiteral("copies"),
+        QStringLiteral("Development: duplicate the first loaded model to n copies "
+                       "and arrange them."),
+        QStringLiteral("n"));
     parser.addOption(copiesOption);
-    QCommandLineOption configOption(QStringLiteral("config"),
-                                    QStringLiteral("Read and write settings from <file> instead of the default "
-                                                   "location."),
-                                    QStringLiteral("file"));
+    QCommandLineOption configOption(
+        QStringLiteral("config"),
+        QStringLiteral("Read and write settings from <file> instead of the default "
+                       "location."),
+        QStringLiteral("file"));
     parser.addOption(configOption);
-    QCommandLineOption profilesDirOption(QStringLiteral("profiles-dir"),
-                                         QStringLiteral("Use <dir> for user printer profiles instead of the default "
-                                                        "location."),
-                                         QStringLiteral("dir"));
+    QCommandLineOption profilesDirOption(
+        QStringLiteral("profiles-dir"),
+        QStringLiteral("Use <dir> for user printer profiles instead of the default "
+                       "location."),
+        QStringLiteral("dir"));
     parser.addOption(profilesDirOption);
-    QCommandLineOption recoveryDirOption(QStringLiteral("recovery-dir"),
-                                         QStringLiteral("Use <dir> for crash-recovery copies instead of the default "
-                                                        "location."),
-                                         QStringLiteral("dir"));
+    QCommandLineOption recoveryDirOption(
+        QStringLiteral("recovery-dir"),
+        QStringLiteral("Use <dir> for crash-recovery copies instead of the default "
+                       "location."),
+        QStringLiteral("dir"));
     parser.addOption(recoveryDirOption);
-    QCommandLineOption projectTestOption(QStringLiteral("self-test-project"),
-                                         QStringLiteral("Development: project save/open/bundle/missing model/profile "
-                                                        "warning/recovery checks (use with --profiles-dir and "
-                                                        "--recovery-dir), screenshot, exit 0/1."),
-                                         QStringLiteral("png"));
+    QCommandLineOption projectTestOption(
+        QStringLiteral("self-test-project"),
+        QStringLiteral("Development: project save/open/bundle/missing model/profile "
+                       "warning/recovery checks (use with --profiles-dir and "
+                       "--recovery-dir), screenshot, exit 0/1."),
+        QStringLiteral("png"));
     parser.addOption(projectTestOption);
-    QCommandLineOption recoveryTestOption(QStringLiteral("self-test-recovery"),
-                                          QStringLiteral("Development: the start after --self-test-project; checks "
-                                                         "the restore offer, screenshot, exit 0/1."),
-                                          QStringLiteral("png"));
+    QCommandLineOption recoveryTestOption(
+        QStringLiteral("self-test-recovery"),
+        QStringLiteral("Development: the start after --self-test-project; checks "
+                       "the restore offer, screenshot, exit 0/1."),
+        QStringLiteral("png"));
     parser.addOption(recoveryTestOption);
-    parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Model (STL) or project (.rfproj) to open."), QStringLiteral("[file]"));
+    QCommandLineOption supportsTestOption(
+        QStringLiteral("self-test-supports"),
+        QStringLiteral("Development: scripted support placement, selection, "
+                       "slicing and project round trip; screenshot, exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(supportsTestOption);
+    parser.addPositionalArgument(QStringLiteral("file"),
+                                 QStringLiteral("Model (STL) or project (.rfproj) to open."),
+                                 QStringLiteral("[file]"));
     parser.process(app);
 
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
@@ -163,11 +185,13 @@ int main(int argc, char* argv[])
     using resinforge::settings::PrinterProfileStore;
     using resinforge::settings::ResinProfileStore;
     const QString profilesRoot = parser.value(profilesDirOption);
-    PrinterController printers(
-        parser.isSet(profilesDirOption) ? PrinterProfileStore::directoryIn(profilesRoot)
-                                        : PrinterProfileStore::defaultDirectory(),
-        preferences.currentPrinter(), [&preferences](const QString& id) { preferences.saveCurrentPrinter(id); });
-    qInfo("printer profiles: %s; current: %s", qPrintable(printers.directory()), qPrintable(printers.currentName()));
+    PrinterController printers(parser.isSet(profilesDirOption)
+                                   ? PrinterProfileStore::directoryIn(profilesRoot)
+                                   : PrinterProfileStore::defaultDirectory(),
+                               preferences.currentPrinter(),
+                               [&preferences](const QString& id) { preferences.saveCurrentPrinter(id); });
+    qInfo("printer profiles: %s; current: %s", qPrintable(printers.directory()),
+          qPrintable(printers.currentName()));
     ResinController resins(parser.isSet(profilesDirOption) ? ResinProfileStore::directoryIn(profilesRoot)
                                                            : ResinProfileStore::defaultDirectory(),
                            &printers, &preferences);
@@ -176,6 +200,11 @@ int main(int argc, char* argv[])
     QObject::connect(&printers, &PrinterController::printerChanged, &scene,
                      [&] { scene.setBuildVolume(printers.current().buildVolume()); });
     TransformController transform(&scene);
+    using resinforge::settings::SupportProfileStore;
+    SupportController supports(parser.isSet(profilesDirOption)
+                                   ? SupportProfileStore::directoryIn(profilesRoot)
+                                   : SupportProfileStore::defaultDirectory(),
+                               &scene);
     SliceController slicing(&scene, &printers, &resins);
     const QString recoveryDir =
         parser.isSet(recoveryDirOption)
@@ -191,8 +220,9 @@ int main(int argc, char* argv[])
     }
     engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile},
                                  {QStringLiteral("openPreferencesOnStart"), parser.isSet(prefsTestOption)}});
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
-                     [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
+    QObject::connect(
+        &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+        [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule("ResinForge", "Main");
 
     if (parser.isSet(grabOption) && !engine.rootObjects().isEmpty()) {
@@ -219,14 +249,16 @@ int main(int argc, char* argv[])
         auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
         const double seconds = parser.value(benchOption).toDouble();
         if (viewport) {
-            QObject::connect(viewport, &ViewportItem::benchmarkFinished, &app, [viewport](const QString& report) {
-                qInfo("load time: %.0f ms", viewport->lastLoadMs());
-                qInfo("%s", qPrintable(report));
-                QCoreApplication::quit();
-            });
+            QObject::connect(viewport, &ViewportItem::benchmarkFinished, &app,
+                             [viewport](const QString& report) {
+                                 qInfo("load time: %.0f ms", viewport->lastLoadMs());
+                                 qInfo("%s", qPrintable(report));
+                                 QCoreApplication::quit();
+                             });
             auto* poll = new QTimer(&app);
             QObject::connect(poll, &QTimer::timeout, &app, [=] {
-                if (!viewport->property("loading").toBool() && viewport->property("lastLoadMs").toDouble() > 0) {
+                if (!viewport->property("loading").toBool() &&
+                    viewport->property("lastLoadMs").toDouble() > 0) {
                     poll->stop();
                     viewport->startOrbitBenchmark(seconds);
                 }
@@ -241,8 +273,8 @@ int main(int argc, char* argv[])
         if (viewport) {
             auto wheelAt = [window, viewport](QPointF itemPos) {
                 const QPointF scenePos = viewport->mapToScene(itemPos);
-                QWheelEvent ev(scenePos, window->mapToGlobal(scenePos), QPoint(), QPoint(0, 120), Qt::NoButton,
-                               Qt::NoModifier, Qt::NoScrollPhase, false);
+                QWheelEvent ev(scenePos, window->mapToGlobal(scenePos), QPoint(), QPoint(0, 120),
+                               Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
                 QCoreApplication::sendEvent(window, &ev);
             };
             // Expectation: three wheel events -> three picks, and the first one (screen center, over
@@ -276,7 +308,8 @@ int main(int argc, char* argv[])
                 poll->stop();
                 const QPointF center(viewport->width() / 2, viewport->height() / 2);
                 wheelAt(center);
-                QTimer::singleShot(700, viewport, [=] { wheelAt({viewport->width() * 0.5, viewport->height() * 0.97}); });
+                QTimer::singleShot(700, viewport,
+                                   [=] { wheelAt({viewport->width() * 0.5, viewport->height() * 0.97}); });
                 QTimer::singleShot(1400, viewport, [=] { wheelAt({viewport->width() * 0.5, 3.0}); });
                 QTimer::singleShot(2500, viewport, finish);
             });
@@ -307,10 +340,11 @@ int main(int argc, char* argv[])
             QTimer::singleShot(300, prefsWindow, [prefsWindow, out, &preferences, dirtyAfterEdit] {
                 const bool saved = prefsWindow->grabWindow().save(out);
                 QMetaObject::invokeMethod(&preferences, "revert");
-                const bool ok = saved && dirtyAfterEdit && !preferences.dirty() && !preferences.mouseOrbitMiddle() &&
-                                preferences.mouseInvertWheel() && preferences.importDefaultUnit() == 2 &&
-                                preferences.modelSpacing() == 8.0 && !preferences.navShowPivot() &&
-                                preferences.navDoubleClickPivot() && preferences.navCloseRange() == 30.0;
+                const bool ok = saved && dirtyAfterEdit && !preferences.dirty() &&
+                                !preferences.mouseOrbitMiddle() && preferences.mouseInvertWheel() &&
+                                preferences.importDefaultUnit() == 2 && preferences.modelSpacing() == 8.0 &&
+                                !preferences.navShowPivot() && preferences.navDoubleClickPivot() &&
+                                preferences.navCloseRange() == 30.0;
                 qInfo("self-test-preferences: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(out));
                 QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
             });
@@ -327,7 +361,8 @@ int main(int argc, char* argv[])
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
         auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
         if (viewport && !initialFile.isEmpty()) {
-            runSceneSelfTest(window, viewport, &scene, &transform, initialFile, parser.value(sceneTestOption));
+            runSceneSelfTest(window, viewport, &scene, &transform, initialFile,
+                             parser.value(sceneTestOption));
         }
     }
     if (parser.isSet(gizmoTestOption) && !engine.rootObjects().isEmpty()) {
@@ -359,6 +394,12 @@ int main(int argc, char* argv[])
             runProjectSelfTest(window, &scene, &resins, &project, parser.value(projectTestOption));
         }
     }
+    if (parser.isSet(supportsTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runSupportSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
+                               &supports, &resins, &slicing, &project, parser.value(supportsTestOption));
+        }
+    }
     if (parser.isSet(recoveryTestOption) && !engine.rootObjects().isEmpty()) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runRecoverySelfTest(window, &scene, &project, parser.value(recoveryTestOption));
@@ -367,15 +408,16 @@ int main(int argc, char* argv[])
     if (parser.isSet(copiesOption)) {
         const int copies = parser.value(copiesOption).toInt();
         auto conn = std::make_shared<QMetaObject::Connection>();
-        *conn = QObject::connect(&scene, &SceneController::modelLoaded, &scene, [&scene, copies, conn](double) {
-            QObject::disconnect(*conn);
-            for (int i = 1; i < copies; ++i) {
-                scene.duplicateSelected();
-            }
-            scene.arrange();
-            scene.clearSelection();
-            qInfo("copies: %d models on the plate", scene.count());
-        });
+        *conn =
+            QObject::connect(&scene, &SceneController::modelLoaded, &scene, [&scene, copies, conn](double) {
+                QObject::disconnect(*conn);
+                for (int i = 1; i < copies; ++i) {
+                    scene.duplicateSelected();
+                }
+                scene.arrange();
+                scene.clearSelection();
+                qInfo("copies: %d models on the plate", scene.count());
+            });
     }
     return QGuiApplication::exec();
 }

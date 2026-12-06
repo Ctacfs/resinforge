@@ -24,6 +24,7 @@ qt_add_qml_module(resinforge
         qml/PrinterSelector.qml
         qml/PrinterManager.qml
         qml/SlicePanel.qml
+        qml/SupportPanel.qml
         qml/PerfOverlay.qml
         qml/ErrorBanner.qml
         qml/PreferencesWindow.qml
@@ -51,6 +52,7 @@ qt_add_qml_module(resinforge
         resincontroller.h resincontroller.cpp
         slicecontroller.h slicecontroller.cpp
         projectcontroller.h projectcontroller.cpp
+        supportcontroller.h supportcontroller.cpp
         layerpreviewitem.h layerpreviewitem.cpp
         selftest.h selftest.cpp
 )

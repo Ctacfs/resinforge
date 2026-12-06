@@ -101,6 +101,10 @@ QVariant ModelListModel::data(const QModelIndex& index, int role) const
         case EmbeddedRole:
         case LinkedRole:
             return false;
+        case SupportCountRole:
+            return m.supports ? static_cast<int>(m.supports->supports.size()) : 0;
+        case SupportsChangedRole:
+            return m.supports && m.supports->changedAfterSupports;
         default:
             return {};
         }
@@ -125,6 +129,10 @@ QVariant ModelListModel::data(const QModelIndex& index, int role) const
         return m_scene->scene().isSelected(o.id);
     case ObjectIdRole:
         return static_cast<qulonglong>(o.id);
+    case SupportCountRole:
+        return o.supports ? static_cast<int>(o.supports->supports.size()) : 0;
+    case SupportsChangedRole:
+        return o.supports && o.supports->changedAfterSupports;
     default:
         return {};
     }
@@ -132,9 +140,17 @@ QVariant ModelListModel::data(const QModelIndex& index, int role) const
 
 QHash<int, QByteArray> ModelListModel::roleNames() const
 {
-    return {{NameRole, "name"},         {TrianglesRole, "triangles"}, {OutOfVolumeRole, "outOfVolume"},
-            {SelectedRole, "selected"}, {ObjectIdRole, "objectId"},   {MissingRole, "missing"},
-            {ChangedRole, "changed"},   {EmbeddedRole, "embedded"},   {LinkedRole, "linked"}};
+    return {{NameRole, "name"},
+            {TrianglesRole, "triangles"},
+            {OutOfVolumeRole, "outOfVolume"},
+            {SelectedRole, "selected"},
+            {ObjectIdRole, "objectId"},
+            {MissingRole, "missing"},
+            {ChangedRole, "changed"},
+            {EmbeddedRole, "embedded"},
+            {LinkedRole, "linked"},
+            {SupportCountRole, "supportCount"},
+            {SupportsChangedRole, "supportsChanged"}};
 }
 
 void ModelListModel::refresh(bool structureChanged)
@@ -146,7 +162,8 @@ void ModelListModel::refresh(bool structureChanged)
         endResetModel();
     } else if (m_rows > 0) {
         emit dataChanged(index(0), index(m_rows - 1),
-                         {OutOfVolumeRole, SelectedRole, EmbeddedRole, ChangedRole});
+                         {OutOfVolumeRole, SelectedRole, EmbeddedRole, ChangedRole, SupportCountRole,
+                          SupportsChangedRole});
     }
 }
 
@@ -364,11 +381,11 @@ const core::SceneObject* SceneController::objectAtRow(int row) const
 }
 
 void SceneController::replaceAll(std::vector<core::SceneObject> objects, std::vector<MissingModel> missing,
-                                 std::set<const core::ModelSource*> changed)
+                                 std::set<const core::ModelSource*> changed, core::SupportPlate plate)
 {
     m_missing = std::move(missing);
     m_changed = std::move(changed);
-    m_scene.replaceAll(std::move(objects));
+    m_scene.replaceAll(std::move(objects), plate);
     setInchHint(0);
     m_anchorRow = -1;
     sceneChanged(true);
@@ -385,10 +402,10 @@ void SceneController::resolveMissing(int row, LoadedModel model)
     m_missing.erase(m_missing.begin() + static_cast<std::ptrdiff_t>(i));
     // Duplicates of the same missing file are resolved together, sharing the mesh.
     auto mesh = std::make_shared<const core::Mesh>(std::move(model.mesh).value());
-    m_scene.addPlaced(mesh, m.name.toStdString(), m.placement, model.source);
+    m_scene.addPlaced(mesh, m.name.toStdString(), m.placement, model.source, m.supports);
     for (auto it = m_missing.begin(); it != m_missing.end();) {
         if (it->source.key == m.source.key) {
-            m_scene.addPlaced(mesh, it->name.toStdString(), it->placement, model.source);
+            m_scene.addPlaced(mesh, it->name.toStdString(), it->placement, model.source, it->supports);
             it = m_missing.erase(it);
         } else {
             ++it;

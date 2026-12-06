@@ -4,11 +4,10 @@
 
 #include <QFile>
 #include <QMetaObject>
-#include <rhi/qshader.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <rhi/qshader.h>
 #include <vector>
 
 using namespace resinforge;
@@ -46,6 +45,10 @@ constexpr float kModelColor[4] = {0.70f, 0.73f, 0.78f, 1.0f};
 constexpr float kSelectedColor[4] = {0.56f, 0.72f, 0.95f, 1.0f};
 constexpr float kOutOfVolumeColor[4] = {0.86f, 0.36f, 0.34f, 1.0f};
 constexpr float kSelectedOutOfVolumeColor[4] = {0.94f, 0.60f, 0.56f, 1.0f};
+constexpr float kSupportColor[4] = {0.62f, 0.66f, 0.58f, 1.0f};
+constexpr float kSupportSelectedColor[4] = {0.98f, 0.78f, 0.30f, 1.0f};
+constexpr float kSupportInvalidColor[4] = {0.90f, 0.25f, 0.22f, 1.0f};
+constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};
 
 // Uniform block layouts (std140): mesh = mvp + modelView + color + info; flat = mvp.
 constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16;
@@ -144,14 +147,14 @@ void ViewportRenderer::ensureSlots(int count)
     m_meshUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, bytes));
     m_meshUbuf->create();
     // Rebuilding the same SRB objects keeps the pipelines (created against them) valid.
-    m_meshSrb->setBindings(
-        {QRhiShaderResourceBinding::uniformBufferWithDynamicOffset(0, stages, m_meshUbuf.get(), kMeshUboSize)});
+    m_meshSrb->setBindings({QRhiShaderResourceBinding::uniformBufferWithDynamicOffset(
+        0, stages, m_meshUbuf.get(), kMeshUboSize)});
     m_meshSrb->create();
     if (m_pickSrb) {
         m_pickUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, bytes));
         m_pickUbuf->create();
-        m_pickSrb->setBindings(
-            {QRhiShaderResourceBinding::uniformBufferWithDynamicOffset(0, stages, m_pickUbuf.get(), kMeshUboSize)});
+        m_pickSrb->setBindings({QRhiShaderResourceBinding::uniformBufferWithDynamicOffset(
+            0, stages, m_pickUbuf.get(), kMeshUboSize)});
         m_pickSrb->create();
     }
 }
@@ -168,7 +171,9 @@ void ViewportRenderer::syncMeshes()
             GpuMesh g;
             g.mesh = it.mesh;
             m_gpuMeshes.emplace(it.mesh.get(), std::move(g));
-            ++m_vertexUploads;
+            if (it.style == RenderItem::Model) {
+                ++m_vertexUploads;
+            }
         }
     }
 }
@@ -198,8 +203,8 @@ void ViewportRenderer::createMainPipelines()
         m_flatUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kFlatUboSize));
         m_flatUbuf->create();
         m_flatSrb.reset(m_rhi->newShaderResourceBindings());
-        m_flatSrb->setBindings({QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage,
-                                                                         m_flatUbuf.get())});
+        m_flatSrb->setBindings({QRhiShaderResourceBinding::uniformBuffer(
+            0, QRhiShaderResourceBinding::VertexStage, m_flatUbuf.get())});
         m_flatSrb->create();
 
         m_slotStride = static_cast<quint32>(m_rhi->ubufAligned(kMeshUboSize));
@@ -257,13 +262,15 @@ void ViewportRenderer::createPickResources()
     m_pickIdSupported = m_rhi->isTextureFormatSupported(QRhiTexture::RGBA32F);
     m_pickSupported = m_pickIdSupported || m_rhi->isTextureFormatSupported(QRhiTexture::R32F);
     if (!m_pickSupported) {
-        qWarning("Float textures not supported: zoom-to-cursor falls back to the plate plane, no click selection");
+        qWarning(
+            "Float textures not supported: zoom-to-cursor falls back to the plate plane, no click selection");
         return;
     }
     if (!m_pickIdSupported) {
         qWarning("RGBA32F render targets not supported: click selection unavailable (use the model list)");
     }
-    m_pickTex.reset(m_rhi->newTexture(m_pickIdSupported ? QRhiTexture::RGBA32F : QRhiTexture::R32F, QSize(1, 1), 1,
+    m_pickTex.reset(m_rhi->newTexture(m_pickIdSupported ? QRhiTexture::RGBA32F : QRhiTexture::R32F,
+                                      QSize(1, 1), 1,
                                       QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource));
     m_pickTex->create();
     m_pickDepth.reset(m_rhi->newRenderBuffer(QRhiRenderBuffer::DepthStencil, QSize(1, 1)));
@@ -315,8 +322,9 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     if (const quint64 done = m_pickCompletedId.load(); done != 0 && done == m_pickRenderedId) {
         const float distance = m_pickDistance;
         const auto object = static_cast<quint64>(std::lround(m_pickObject));
-        QMetaObject::invokeMethod(item, [item, done, distance, object] { item->applyPick(done, distance, object); },
-                                  Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            item, [item, done, distance, object] { item->applyPick(done, distance, object); },
+            Qt::QueuedConnection);
         m_pickCompletedId = 0;
         m_pickAwaitingDelivery = false;
     }
@@ -347,8 +355,8 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     m_gizmoVertices.clear();
     if (item->m_gizmoShownMode != core::GizmoMode::None) {
         core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
-        m_gizmoVertices = core::buildGizmo(item->m_gizmoShownMode, gv, item->m_gizmoCenter, item->m_gizmoHighlight,
-                                           item->m_gizmoZLocked);
+        m_gizmoVertices = core::buildGizmo(item->m_gizmoShownMode, gv, item->m_gizmoCenter,
+                                           item->m_gizmoHighlight, item->m_gizmoZLocked);
     }
 
     if (item->m_pickInFlight && item->m_pickId != m_pickRequestedId) {
@@ -357,7 +365,8 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         if (!m_pickSupported || m_items.empty()) {
             // Nothing to pick against: answer immediately with "no hit".
             const quint64 id = m_pickRequestedId;
-            QMetaObject::invokeMethod(item, [item, id] { item->applyPick(id, -1.0f, 0); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(
+                item, [item, id] { item->applyPick(id, -1.0f, 0); }, Qt::QueuedConnection);
             m_pickRenderedId = id;
         }
     }
@@ -420,6 +429,22 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         const QMatrix4x4 modelView = m_view * it.model;
         const float* color = it.outOfVolume ? (it.selected ? kSelectedOutOfVolumeColor : kOutOfVolumeColor)
                                             : (it.selected ? kSelectedColor : kModelColor);
+        switch (it.style) {
+        case RenderItem::Support:
+            color = kSupportColor;
+            break;
+        case RenderItem::SupportSelected:
+            color = kSupportSelectedColor;
+            break;
+        case RenderItem::SupportInvalid:
+            color = kSupportInvalidColor;
+            break;
+        case RenderItem::SupportGhost:
+            color = kSupportGhostColor;
+            break;
+        case RenderItem::Model:
+            break;
+        }
         const float info[4] = {static_cast<float>(it.id), 0.0f, 0.0f, 0.0f};
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset, 64, mvp.constData());
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 64, 64, modelView.constData());
@@ -479,14 +504,16 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     if (gizmoCount > 0) {
         if (gizmoCount > m_gizmoCapacity) {
             m_gizmoCapacity = std::max(gizmoCount, 4096u);
-            m_gizmoVbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
-                                               m_gizmoCapacity * static_cast<quint32>(sizeof(core::GizmoVertex))));
+            m_gizmoVbuf.reset(
+                m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
+                                 m_gizmoCapacity * static_cast<quint32>(sizeof(core::GizmoVertex))));
             m_gizmoVbuf->create();
         }
         if (!rub) {
             rub = m_rhi->nextResourceUpdateBatch(); // the pick pass consumed the first batch
         }
-        rub->updateDynamicBuffer(m_gizmoVbuf.get(), 0, gizmoCount * static_cast<quint32>(sizeof(core::GizmoVertex)),
+        rub->updateDynamicBuffer(m_gizmoVbuf.get(), 0,
+                                 gizmoCount * static_cast<quint32>(sizeof(core::GizmoVertex)),
                                  m_gizmoVertices.data());
     }
 
@@ -518,5 +545,4 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         cb->draw(gizmoCount);
     }
     cb->endPass();
-
 }

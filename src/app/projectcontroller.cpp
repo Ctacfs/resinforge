@@ -58,6 +58,7 @@ struct ProjectController::SaveSnapshot
         std::shared_ptr<const core::ModelSource> source;
         QString name;
         core::Placement placement;
+        std::shared_ptr<const core::SupportSet> supports;
     };
     QString path;
     Kind kind = Kind::Save;
@@ -66,6 +67,7 @@ struct ProjectController::SaveSnapshot
     project::ProfileRecord printer;
     project::ProfileRecord resin;
     QString resinStored;
+    core::SupportPlate plate;
     QJsonObject camera;
     QString originalPath;
 };
@@ -350,9 +352,10 @@ std::shared_ptr<ProjectController::SaveSnapshot> ProjectController::snapshot(con
     s->path = path;
     s->kind = kind;
     for (const core::SceneObject& o : m_scene->scene().objects()) {
-        s->objects.push_back({o.mesh, o.source, QString::fromStdString(o.name), o.placement});
+        s->objects.push_back({o.mesh, o.source, QString::fromStdString(o.name), o.placement, o.supports});
     }
     s->missing = m_scene->missing();
+    s->plate = m_scene->scene().plate();
     const core::PrinterProfile& printer = m_printers->current();
     s->printer = {m_printers->currentId(), QString::fromStdString(printer.name),
                   project::printerChecksum(printer), project::printerValues(printer)};
@@ -461,29 +464,30 @@ void ProjectController::startSave(const QString& path, Kind kind)
                 found = keys.emplace(identity, rec.key).first;
                 doc.sources.push_back(rec);
             }
-            doc.models.push_back({found->second, o.name, o.placement});
+            doc.models.push_back({found->second, o.name, o.placement, o.supports});
         }
+        // Missing linked models are written back unchanged, pointing at the same file from the new location.
         for (const MissingModel& m : snap->missing) {
-            project::SourceRecord rec = m.source;
-            const auto existing =
-                std::find_if(doc.sources.begin(), doc.sources.end(),
-                             [&](const project::SourceRecord& r) { return r.key == rec.key; });
-            if (existing == doc.sources.end() &&
-                std::none_of(doc.sources.begin(), doc.sources.end(),
-                             [&](const project::SourceRecord& r) { return r.key == rec.key; })) {
+            const auto same =
+                std::find_if(doc.sources.begin(), doc.sources.end(), [&](const project::SourceRecord& r) {
+                    return !r.embedded && r.absolute == m.source.absolute && r.sha256 == m.source.sha256;
+                });
+            QString key;
+            if (same != doc.sources.end()) {
+                key = same->key;
+            } else {
+                project::SourceRecord rec = m.source;
                 rec.key = QStringLiteral("x%1").arg(next++);
-                // Keep pointing at the same file from the new location.
-                const QString candidate =
-                    !m.source.relative.isEmpty() ? m.source.relative : m.source.absolute;
-                rec.relative = project::relativePath(dir, candidate);
+                // After opening, `relative` holds the absolute path where the relative link pointed.
+                const bool resolved =
+                    !m.source.relative.isEmpty() && QFileInfo(m.source.relative).isAbsolute();
+                rec.relative = project::relativePath(dir, resolved ? m.source.relative : m.source.absolute);
+                key = rec.key;
                 doc.sources.push_back(rec);
             }
-            const QString key =
-                std::find_if(doc.sources.rbegin(), doc.sources.rend(), [&](const project::SourceRecord& r) {
-                    return r.absolute == m.source.absolute && r.sha256 == m.source.sha256 && !r.embedded;
-                })->key;
-            doc.models.push_back({key, m.name, m.placement});
+            doc.models.push_back({key, m.name, m.placement, m.supports});
         }
+        doc.supportPlate = snap->plate;
 
         QSaveFile out(snap->path);
         QString error;
@@ -741,7 +745,7 @@ void ProjectController::finishOpen(Job* job, const std::shared_ptr<OpenResult>& 
         }
         OpenResult::Source& src = it->second;
         if (src.status == OpenResult::Source::Missing || src.status == OpenResult::Source::Error) {
-            MissingModel mm{m.name, m.placement, src.record};
+            MissingModel mm{m.name, m.placement, src.record, m.supports};
             if (!src.relativeCandidate.isEmpty()) {
                 mm.source.relative = src.relativeCandidate; // absolute until saved again
             }
@@ -762,6 +766,7 @@ void ProjectController::finishOpen(Job* job, const std::shared_ptr<OpenResult>& 
         o.name = m.name.toStdString();
         o.placement = m.placement;
         o.source = src.loaded.source;
+        o.supports = m.supports;
         if (src.status == OpenResult::Source::Changed) {
             changed.insert(o.source.get());
             changedNames.push_back(m.name);
@@ -770,7 +775,7 @@ void ProjectController::finishOpen(Job* job, const std::shared_ptr<OpenResult>& 
     }
     missingNames.removeDuplicates();
     changedNames.removeDuplicates();
-    m_scene->replaceAll(std::move(objects), std::move(missing), std::move(changed));
+    m_scene->replaceAll(std::move(objects), std::move(missing), std::move(changed), doc.supportPlate);
     if (m_viewport) {
         if (doc.camera.isEmpty()) {
             m_viewport->fitView();

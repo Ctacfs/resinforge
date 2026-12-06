@@ -21,4 +21,4 @@
 
 - [x] 3.1 README (projects), CLAUDE.md (layout, new options), `docs/formats/project.md` (format description), perf notes
 - [x] 3.2 Full release and dev (ASan/UBSan) suites pass; benchmarks within budget
-- [ ] 3.3 Manual check by the user: save/open, bundle on another folder, missing model, changed profile warning, crash recovery
+- [x] 3.3 Manual check by the user: save/open, bundle on another folder, missing model, changed profile warning, crash recovery

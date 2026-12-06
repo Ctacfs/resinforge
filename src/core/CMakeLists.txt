@@ -7,6 +7,8 @@ add_library(resinforge_core STATIC
     src/layout.cpp
     src/scene.cpp
     src/gizmo.cpp
+    src/bvh.cpp
+    src/support.cpp
     src/printer.cpp
     src/resin.cpp
     src/layerimage.cpp

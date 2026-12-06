@@ -35,7 +35,9 @@ public:
         MissingRole,  // a project model whose linked file was not found (row after the scene objects)
         ChangedRole,  // the linked file changed since the project was saved
         EmbeddedRole, // stored inside the project file
-        LinkedRole    // has a source file it can be linked to
+        LinkedRole,   // has a source file it can be linked to
+        SupportCountRole,
+        SupportsChangedRole // tilted or scaled after the supports were placed
     };
 
     explicit ModelListModel(SceneController* scene);
@@ -58,6 +60,7 @@ struct MissingModel
     QString name;
     resinforge::core::Placement placement;
     resinforge::project::SourceRecord source;
+    std::shared_ptr<const resinforge::core::SupportSet> supports;
 };
 
 // A loaded model file: the mesh (vertices centered once) and where it came from.
@@ -150,12 +153,15 @@ public:
     const std::vector<MissingModel>& missing() const { return m_missing; }
     // Replaces everything (project opened / new project).
     void replaceAll(std::vector<resinforge::core::SceneObject> objects, std::vector<MissingModel> missing,
-                    std::set<const resinforge::core::ModelSource*> changed);
+                    std::set<const resinforge::core::ModelSource*> changed,
+                    resinforge::core::SupportPlate plate = {});
     bool isChanged(const resinforge::core::ModelSource* source) const { return m_changed.contains(source); }
     // Turns a missing row into a model loaded from `model` (keeps its placement).
     void resolveMissing(int row, LoadedModel model);
     void replaceSource(const resinforge::core::ModelSource* from,
                        std::shared_ptr<const resinforge::core::ModelSource> to);
+    // Supports changed the scene through scene() (SupportController): refresh the list and notify.
+    void supportsEdited() { sceneChanged(false); }
 signals:
     void missingChanged();
 

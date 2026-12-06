@@ -80,7 +80,7 @@ std::optional<Vec2d> Scene::freeSpotFor(const SceneObject& object, const std::ve
 }
 
 ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
-                          std::shared_ptr<const ModelSource> source)
+                          std::shared_ptr<const ModelSource> source, std::shared_ptr<const SupportSet> supports)
 {
     SceneObject obj;
     obj.id = m_nextId++;
@@ -88,6 +88,7 @@ ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, co
     obj.name = std::move(name);
     obj.placement = placement;
     obj.source = std::move(source);
+    obj.supports = std::move(supports);
     const ObjectId id = obj.id;
     SceneState next = m_history.current();
     next.objects.push_back(std::move(obj));
@@ -96,9 +97,10 @@ ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, co
     return id;
 }
 
-void Scene::replaceAll(std::vector<SceneObject> objects)
+void Scene::replaceAll(std::vector<SceneObject> objects, SupportPlate plate)
 {
     SceneState next;
+    next.plate = plate;
     for (SceneObject& o : objects) {
         o.id = m_nextId++;
         next.objects.push_back(std::move(o));
@@ -182,7 +184,9 @@ void Scene::remove(const std::vector<ObjectId>& ids)
 
 void Scene::clear()
 {
-    commit(SceneState{});
+    SceneState next;
+    next.plate = plate();
+    commit(std::move(next));
 }
 
 namespace {
@@ -200,7 +204,14 @@ bool Scene::setPlacement(ObjectId id, Placement placement, const std::string& me
     }
     placement.clamp();
     SceneState next = m_history.current();
-    next.objects[static_cast<std::size_t>(index)].placement = placement;
+    SceneObject& o = next.objects[static_cast<std::size_t>(index)];
+    if (o.supports && !o.supports->supports.empty() && !o.supports->changedAfterSupports &&
+        !isZRotationOrIdentity(linearPart(o.placement), linearPart(placement))) {
+        auto set = std::make_shared<SupportSet>(*o.supports);
+        set->changedAfterSupports = true;
+        o.supports = std::move(set);
+    }
+    o.placement = placement;
     const bool changed = !(next == m_history.current());
     commit(std::move(next), objectKey(mergeKey, id), gesture);
     return changed;
@@ -233,6 +244,88 @@ void Scene::arrange(double spacing)
         next.objects[i].placement.position = centers[i];
     }
     commit(std::move(next));
+}
+
+std::optional<SupportId> Scene::addSupport(ObjectId id, Support support)
+{
+    const int index = indexOf(id);
+    if (index < 0) {
+        return std::nullopt;
+    }
+    SceneState next = m_history.current();
+    SceneObject& o = next.objects[static_cast<std::size_t>(index)];
+    auto set = o.supports ? std::make_shared<SupportSet>(*o.supports) : std::make_shared<SupportSet>();
+    if (set->supports.empty()) {
+        set->changedAfterSupports = false;
+        o.placement.keepOnPlate = false;
+        o.placement.elevation = next.plate.modelElevation();
+    }
+    support.id = set->nextId++;
+    set->supports.push_back(support);
+    o.supports = std::move(set);
+    commit(std::move(next));
+    return support.id;
+}
+
+std::size_t Scene::removeSupports(const std::vector<std::pair<ObjectId, SupportId>>& ids)
+{
+    SceneState next = m_history.current();
+    std::size_t removed = 0;
+    for (SceneObject& o : next.objects) {
+        if (!o.supports) {
+            continue;
+        }
+        auto set = std::make_shared<SupportSet>(*o.supports);
+        const std::size_t before = set->supports.size();
+        std::erase_if(set->supports, [&](const Support& s) {
+            return std::find(ids.begin(), ids.end(), std::pair{o.id, s.id}) != ids.end();
+        });
+        if (set->supports.size() != before) {
+            removed += before - set->supports.size();
+            if (set->supports.empty()) {
+                set->changedAfterSupports = false;
+            }
+            o.supports = std::move(set);
+        }
+    }
+    if (removed > 0) {
+        commit(std::move(next));
+    }
+    return removed;
+}
+
+void Scene::clearSupports(const std::vector<ObjectId>& ids)
+{
+    SceneState next = m_history.current();
+    bool changed = false;
+    for (SceneObject& o : next.objects) {
+        if (o.supports && !o.supports->supports.empty() &&
+            std::find(ids.begin(), ids.end(), o.id) != ids.end()) {
+            auto set = std::make_shared<SupportSet>();
+            set->nextId = o.supports->nextId;
+            o.supports = std::move(set);
+            changed = true;
+        }
+    }
+    if (changed) {
+        commit(std::move(next));
+    }
+}
+
+void Scene::setSupportPlate(SupportPlate plate)
+{
+    plate.clamp();
+    SceneState next = m_history.current();
+    next.plate = plate;
+    for (SceneObject& o : next.objects) {
+        if (o.supports && !o.supports->supports.empty()) {
+            o.placement.keepOnPlate = false;
+            o.placement.elevation = plate.modelElevation();
+        }
+    }
+    if (!(next == m_history.current())) {
+        commit(std::move(next));
+    }
 }
 
 void Scene::commit(SceneState next, const std::string& mergeKey, bool gesture)

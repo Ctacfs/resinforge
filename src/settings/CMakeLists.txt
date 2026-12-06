@@ -9,6 +9,8 @@ add_library(resinforge_settingsstore STATIC
     src/printerprofilestore.cpp
     include/resinforge/settings/resinprofilestore.hpp
     src/resinprofilestore.cpp
+    include/resinforge/settings/supportprofilestore.hpp
+    src/supportprofilestore.cpp
 )
 add_library(resinforge::settings_store ALIAS resinforge_settingsstore)
 

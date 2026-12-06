@@ -53,6 +53,8 @@ Pane {
                 required property bool changed
                 required property bool embedded
                 required property bool linked
+                required property int supportCount
+                required property bool supportsChanged
 
                 width: ListView.view.width
                 highlighted: selected
@@ -82,6 +84,19 @@ Pane {
                         font.bold: row.selected
                         font.italic: row.missing
                         opacity: row.missing ? 0.6 : 1
+                    }
+                    Label {
+                        objectName: "supportsMark"
+                        text: row.supportsChanged ? "⟂⚠" : "⟂"
+                        visible: row.supportCount > 0
+                        color: row.supportsChanged ? "#ffcc80" : palette.text
+                        opacity: row.supportsChanged ? 1 : 0.6
+                        ToolTip.visible: supHover.hovered
+                        ToolTip.text: row.supportsChanged
+                                      ? qsTr("%n support(s); tilted or scaled after the supports were placed", "",
+                                             row.supportCount)
+                                      : qsTr("%n support(s)", "", row.supportCount)
+                        HoverHandler { id: supHover }
                     }
                     Label {
                         text: "📦"

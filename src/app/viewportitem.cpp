@@ -5,6 +5,7 @@
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/stl.hpp"
 #include "scenecontroller.h"
+#include "supportcontroller.h"
 #include "transformcontroller.h"
 #include "viewportrenderer.h"
 
@@ -117,6 +118,9 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
     if (SceneController* scene = SceneController::instance()) {
         connect(scene, &SceneController::objectsChanged, this, &ViewportItem::onSceneChanged);
         connect(scene, &SceneController::selectionChanged, this, &ViewportItem::onSceneChanged);
+        if (SupportController* supports = SupportController::instance()) {
+            connect(supports, &SupportController::geometryChanged, this, &ViewportItem::onSceneChanged);
+        }
         connect(scene, &SceneController::loadingCountChanged, this, &ViewportItem::loadingChanged);
         connect(scene, &SceneController::firstModelAdded, this, [this] {
             onSceneChanged();
@@ -173,6 +177,23 @@ void ViewportItem::onSceneChanged()
                 m_worldBounds.extend({float(w.bounds.min.x), float(w.bounds.min.y), float(w.bounds.min.z)});
                 m_worldBounds.extend({float(w.bounds.max.x), float(w.bounds.max.y), float(w.bounds.max.z)});
             }
+        }
+    }
+    if (SupportController* supports = SupportController::instance()) {
+        for (auto& shown : supports->displayItems()) {
+            RenderItem item;
+            item.id = shown.owner; // clicking a support in the Transform mode selects its model
+            item.mesh = std::move(shown.mesh);
+            item.style = shown.style == SupportController::DisplayItem::Selected ? RenderItem::SupportSelected
+                         : shown.style == SupportController::DisplayItem::Invalid ? RenderItem::SupportInvalid
+                         : shown.style == SupportController::DisplayItem::Ghost   ? RenderItem::SupportGhost
+                                                                                  : RenderItem::Support;
+            const auto& b = item.mesh->bounds();
+            if (b.valid && item.style != RenderItem::SupportGhost) {
+                m_worldBounds.extend(b.min);
+                m_worldBounds.extend(b.max);
+            }
+            m_items.push_back(std::move(item));
         }
     }
     ++m_itemsGeneration;
@@ -424,7 +445,13 @@ void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
         return;
     }
     if (event->button() == m_dragButton) {
-        if (m_dragButton == Qt::LeftButton && !m_movedSincePress) {
+        SupportController* supports = SupportController::instance();
+        if (m_dragButton == Qt::LeftButton && !m_movedSincePress && supports && supports->active()) {
+            const core::Ray r = rayAt(event->position());
+            supports->click({r.origin.x, r.origin.y, r.origin.z},
+                            {r.direction.x, r.direction.y, r.direction.z},
+                            event->modifiers().testFlag(Qt::ControlModifier));
+        } else if (m_dragButton == Qt::LeftButton && !m_movedSincePress) {
             requestPick(event->position(), PickPurpose::Select, event->modifiers());
         }
         m_dragButton = Qt::NoButton;
@@ -536,8 +563,27 @@ void ViewportItem::updateGizmoState()
     }
 }
 
+void ViewportItem::hoverLeaveEvent(QHoverEvent* event)
+{
+    if (SupportController* supports = SupportController::instance()) {
+        supports->leave();
+    }
+    QQuickRhiItem::hoverLeaveEvent(event);
+}
+
+core::Ray ViewportItem::rayAt(QPointF itemPos) const
+{
+    const float ndcX = static_cast<float>(2.0 * itemPos.x() / std::max(width(), 1.0) - 1.0);
+    const float ndcY = static_cast<float>(1.0 - 2.0 * itemPos.y() / std::max(height(), 1.0));
+    return m_camera.rayThroughNdc(ndcX, ndcY, aspect());
+}
+
 void ViewportItem::hoverMoveEvent(QHoverEvent* event)
 {
+    if (SupportController* supports = SupportController::instance(); supports && supports->active()) {
+        const core::Ray r = rayAt(event->position());
+        supports->hover({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z});
+    }
     if (m_gizmoShownMode != core::GizmoMode::None && !gizmoDragging()) {
         const QPointF p = event->position();
         QElapsedTimer timer;

@@ -12,8 +12,12 @@ The main window SHALL show a mode bar with the modes "Transform", "Supports" and
 - **THEN** the "Transform" mode is active and the Transform panel is shown
 
 #### Scenario: Unavailable modes
-- **WHEN** a mode is not implemented yet ("Supports" in this version)
+- **WHEN** a mode is not implemented yet (none in this version)
 - **THEN** its button is visible but disabled, and its tooltip says that the mode is not available yet
+
+#### Scenario: Supports mode
+- **WHEN** the user clicks "Supports"
+- **THEN** the Supports panel with the Place/Edit tools, the support profile and the raft settings is shown
 
 #### Scenario: Slice mode
 - **WHEN** the user clicks "Slice"

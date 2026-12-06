@@ -9,6 +9,8 @@ add_executable(resinforge_core_tests
     placement_test.cpp
     scene_test.cpp
     gizmo_test.cpp
+    bvh_test.cpp
+    support_test.cpp
     printer_test.cpp
     resin_test.cpp
     slicer_test.cpp

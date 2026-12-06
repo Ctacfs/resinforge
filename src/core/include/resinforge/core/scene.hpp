@@ -7,6 +7,7 @@
 #include "resinforge/core/layout.hpp"
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/placement.hpp"
+#include "resinforge/core/support.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -39,17 +40,20 @@ struct SceneObject
     std::string name;
     Placement placement;
     std::shared_ptr<const ModelSource> source; // shared like the mesh; may be null (generated meshes)
+    std::shared_ptr<const SupportSet>
+        supports; // null or empty: no supports; replaced (never mutated) on change
 
     bool operator==(const SceneObject& o) const
     {
         return id == o.id && mesh == o.mesh && name == o.name && placement == o.placement &&
-               source == o.source;
+               source == o.source && supports == o.supports;
     }
 };
 
 struct SceneState
 {
     std::vector<SceneObject> objects;
+    SupportPlate plate;
     bool operator==(const SceneState&) const = default;
 };
 
@@ -98,9 +102,10 @@ public:
                  std::shared_ptr<const ModelSource> source = {});
     // Adds with an exact placement (no free-spot search), e.g. a located missing model of a project.
     ObjectId addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
-                       std::shared_ptr<const ModelSource> source = {});
+                       std::shared_ptr<const ModelSource> source = {},
+                       std::shared_ptr<const SupportSet> supports = {});
     // Replaces the whole scene (a project was opened): new ids, empty history and selection.
-    void replaceAll(std::vector<SceneObject> objects);
+    void replaceAll(std::vector<SceneObject> objects, SupportPlate plate = {});
     // Points every object using `from` to `to` (embed / link); one history step.
     bool replaceSource(const ModelSource* from, std::shared_ptr<const ModelSource> to);
     // The current state (for "modified since saved" comparisons).
@@ -118,6 +123,14 @@ public:
     bool cancelGesture(ObjectId id, const std::string& key);
     // Row arrangement of all objects (D4).
     void arrange(double spacing);
+
+    // Supports (one history step each). The first support of a model lifts it to plate().modelElevation().
+    [[nodiscard]] const SupportPlate& plate() const { return state().plate; }
+    std::optional<SupportId> addSupport(ObjectId id, Support support);
+    std::size_t removeSupports(const std::vector<std::pair<ObjectId, SupportId>>& ids);
+    void clearSupports(const std::vector<ObjectId>& ids);
+    // Changes the raft/lift settings and re-lifts every supported model.
+    void setSupportPlate(SupportPlate plate);
 
     bool undo();
     bool redo();

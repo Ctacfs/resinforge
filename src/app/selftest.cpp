@@ -23,6 +23,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QWheelEvent>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -1456,4 +1457,247 @@ void runRecoverySelfTest(QQuickWindow* window, SceneController* scene, ProjectCo
             finish();
         });
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Supports
+
+#include "supportcontroller.h"
+
+#include <qpa/qwindowsysteminterface.h>
+
+void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                        SupportController* supports, ResinController* resins, SliceController* slicing,
+                        ProjectController* project, const QString& screenshot)
+{
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    const QString projectPath = QFileInfo(screenshot).absolutePath() + QStringLiteral("/supports.rfproj");
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-supports: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-supports:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > timeoutMs) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(30, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    // World ray from below the model through plate point (x, y) relative to the model's footprint center.
+    auto center = std::make_shared<resinforge::core::Vec3d>();
+    auto clickUp = [=](double dx, double dy, bool ctrl = false) {
+        const auto t0 = std::chrono::steady_clock::now();
+        supports->click({center->x + dx, center->y + dy, -50}, {0, 0, 1}, ctrl);
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    };
+    auto added = std::make_shared<int>(0);
+    auto refused = std::make_shared<int>(0);
+    QObject::connect(supports, &SupportController::supportAdded, window,
+                     [=](bool ok) { ++(ok ? *added : *refused); });
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    steps->push_back([=] {
+        window->setProperty("mode", QStringLiteral("supports"));
+        c->expect(supports->active(), QStringLiteral("Supports mode active"));
+        auto* panel = window->findChild<QQuickItem*>(QStringLiteral("supportPanel"));
+        c->expect(panel && panel->isVisible(), QStringLiteral("Supports panel shown"));
+        waitFor(
+            [=] {
+                return !supports->preparing() && !supports->displayItems().empty() ? true
+                                                                                   : !supports->preparing();
+            },
+            20000, QStringLiteral("BVH prepared"));
+    });
+    // A real click on the model goes to the support tools, not to model selection.
+    steps->push_back([=] {
+        scene->clearSelection();
+        const QPointF p(viewport->width() / 2, viewport->height() / 2);
+        const QPointF g = viewport->mapToScene(p);
+        QMouseEvent press(QEvent::MouseButtonPress, p, g, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent release(QEvent::MouseButtonRelease, p, g, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(viewport, &press);
+        QCoreApplication::sendEvent(viewport, &release);
+        later(300);
+    });
+    steps->push_back([=] {
+        c->expect(*added + *refused == 1,
+                  QStringLiteral("viewport click reached the support tool (%1)").arg(*added + *refused));
+        c->expect(scene->selectionCount() == 0, QStringLiteral("no model selected by the click"));
+        // Start from a clean model: undo the support the real click may have placed.
+        if (*added == 1) {
+            scene->undo();
+        }
+        const auto b = scene->boundsOf({});
+        *center = b.center();
+        // Columns from below; the first one lifts the model.
+        double worst = 0;
+        for (const auto& d : {std::pair{0.4, 0.3}, std::pair{6.0, 3.0}, std::pair{-5.0, -4.0}}) {
+            worst = std::max(worst, clickUp(d.first, d.second));
+        }
+        c->expect(supports->supportCount() == 3,
+                  QStringLiteral("3 columns placed (%1)").arg(supports->supportCount()));
+        const auto& o = scene->scene().objects()[0];
+        c->expect(!o.placement.keepOnPlate &&
+                      std::abs(o.placement.elevation - scene->scene().plate().modelElevation()) < 1e-9,
+                  QStringLiteral("first support lifted the model"));
+        c->timing(worst < 16, QStringLiteral("placing a support took %1 ms").arg(worst));
+        qInfo("self-test-supports: slowest placement %.2f ms", worst);
+        later(50);
+    });
+    // Clicking along an existing stem selects it; with "model only" a new support goes through it.
+    steps->push_back([=] {
+        clickUp(0.4, 0.3);
+        c->expect(supports->supportCount() == 3 && supports->selectedCount() == 1,
+                  QStringLiteral("click on a support selects it (count %1, selected %2)")
+                      .arg(supports->supportCount())
+                      .arg(supports->selectedCount()));
+        supports->setModelOnly(true);
+        clickUp(0.6, 0.3);
+        c->expect(supports->supportCount() == 4, QStringLiteral("model only: placed through the support"));
+        supports->setModelOnly(false);
+        supports->clearSelection();
+        // Bridge between two points.
+        supports->setKind(QStringLiteral("bridge"));
+        clickUp(-3.0, 6.0);
+        c->expect(supports->bridgePending(), QStringLiteral("first bridge point pending"));
+        clickUp(3.0, 6.0);
+        c->expect(!supports->bridgePending() && supports->supportCount() == 5,
+                  QStringLiteral("bridge placed (%1)").arg(supports->supportCount()));
+        supports->setKind(QStringLiteral("column"));
+        // Ctrl+click selection, Delete and undo.
+        clickUp(6.0, 3.0, true);
+        clickUp(-5.0, -4.0, true);
+        c->expect(supports->selectedCount() == 2, QStringLiteral("Ctrl+click selected two supports"));
+        // X (Blender-style) through the real shortcut path (shortcuts need the active window).
+        window->requestActivate();
+        QCoreApplication::processEvents();
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, QStringLiteral("x"));
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyRelease, Qt::Key_X, Qt::NoModifier, QStringLiteral("x"));
+        c->expect(supports->supportCount() == 3 && supports->selectedCount() == 0,
+                  QStringLiteral("X removed the two selected (%1 left)").arg(supports->supportCount()));
+        scene->undo();
+        c->expect(supports->supportCount() == 5, QStringLiteral("undo brought them back"));
+        // Edit tool: a click on the model does not place.
+        supports->setTool(QStringLiteral("edit"));
+        clickUp(9.0, -2.0);
+        c->expect(supports->supportCount() == 5, QStringLiteral("Edit tool does not place"));
+        supports->setTool(QStringLiteral("place"));
+        later(50);
+    });
+    // Tilt marks the model; Z rotation does not.
+    steps->push_back([=] {
+        const auto& o = scene->scene().objects()[0];
+        resinforge::core::Placement p = o.placement;
+        p.rotationDeg.z += 90;
+        scene->setPlacement(o.id, p, {});
+        c->expect(supports->changedModels() == 0, QStringLiteral("Z rotation keeps the supports valid"));
+        p.rotationDeg.x += 20;
+        scene->setPlacement(o.id, p, {});
+        c->expect(supports->changedModels() == 1, QStringLiteral("tilt marks the model"));
+        scene->undo();
+        scene->undo();
+        c->expect(supports->changedModels() == 0, QStringLiteral("undo clears the mark"));
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+        // Debug/sanitizer builds are ~20× slower: coarser layers keep the test short (same code paths).
+        resins->setField(QStringLiteral("layerHeightMm"), 0.2);
+        resins->setField(QStringLiteral("antiAliasing"), 2);
+#else
+        (void)resins;
+#endif
+        slicing->slice();
+        waitFor([=] { return !slicing->busy(); }, 80000, QStringLiteral("slicing finished"));
+    });
+    steps->push_back([=] {
+        c->expect(slicing->hasResult(), QStringLiteral("slice result"));
+        const double h = slicing->result() ? slicing->result()->layerHeightMm : 0.05;
+        const auto area = [&](double z) {
+            return slicing->layerInfo(int(z / h)).value(QStringLiteral("areaMm2")).toDouble();
+        };
+        const double raft = area(0.5);
+        const double stems = area(scene->scene().plate().raftTop() + 3.0);
+        qInfo("self-test-supports: raft layer %.1f mm², stem layer %.2f mm², %d layers", raft, stems,
+              slicing->layerCount());
+        c->expect(raft > 100, QStringLiteral("raft in the first layers (%1 mm²)").arg(raft));
+        c->expect(stems > 0.5 && stems < 30, QStringLiteral("stems above the raft (%1 mm²)").arg(stems));
+        const auto& o = scene->scene().objects()[0];
+        resinforge::core::Placement p = o.placement;
+        p.position.x += 1;
+        scene->setPlacement(o.id, p, {});
+        scene->undo();
+        c->expect(!slicing->outdated(), QStringLiteral("undo back: result current"));
+        supports->setPlateValue(QStringLiteral("lift"), 7);
+        c->expect(slicing->outdated(), QStringLiteral("lift change outdates the slice"));
+        const auto meshTris = [=] {
+            const auto m = supports->sliceMeshes();
+            return m.empty() ? std::size_t{0} : m[0]->triangleCount();
+        };
+        const std::size_t mergedTris = meshTris();
+        supports->setRaftMerged(false);
+        const std::size_t padTris = meshTris();
+        c->expect(!supports->raftMerged() && padTris != mergedTris,
+                  QStringLiteral("separate raft pads (%1 vs %2 triangles)").arg(padTris).arg(mergedTris));
+        c->expect(
+            std::abs(scene->scene().objects()[0].placement.elevation - 8.0) < 1e-9,
+            QStringLiteral("lift re-applied (%1)").arg(scene->scene().objects()[0].placement.elevation));
+        // Project round trip.
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(project, &ProjectController::saved, window, [=](bool ok) {
+            QObject::disconnect(*conn);
+            c->expect(ok, QStringLiteral("project saved"));
+            later(50);
+        });
+        project->saveAs(QUrl::fromLocalFile(projectPath));
+    });
+    steps->push_back([=] {
+        const auto before = *scene->scene().objects()[0].supports;
+        scene->clear();
+        c->expect(supports->supportCount() == 0, QStringLiteral("cleared"));
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(project, &ProjectController::opened, window, [=](bool ok) {
+            QObject::disconnect(*conn);
+            c->expect(ok && scene->scene().objects().size() == 1, QStringLiteral("project reopened"));
+            if (!scene->scene().objects().empty() && scene->scene().objects()[0].supports) {
+                c->expect(*scene->scene().objects()[0].supports == before,
+                          QStringLiteral("supports restored"));
+            } else {
+                c->expect(false, QStringLiteral("supports restored"));
+            }
+            c->expect(std::abs(scene->scene().plate().lift - 7) < 1e-9, QStringLiteral("lift restored"));
+            later(400);
+        });
+        project->open(QUrl::fromLocalFile(projectPath));
+    });
+    (*next)();
 }

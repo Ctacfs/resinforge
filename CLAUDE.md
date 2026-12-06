@@ -59,7 +59,10 @@ Development options of the app (also usable for automated checks):
 - `--self-test-project <png>`: save/reopen (placement, resin edits, modified marker and undo), bundle, missing
   and changed linked files with Locate, resin checksum warning, then a recovery copy and a simulated crash;
   `--self-test-recovery <png>` is the next start (restore offer, restore); exit 0/1.
-- `--profiles-dir <dir>`: profiles root with `printers/` and `resins/` (GUI tests always pass an isolated one).
+- `--self-test-supports <png>`: Supports mode on an asymmetric sphere: a real click goes to the support tool, columns
+  by rays from below (first lifts the model), click selects a support, model-only placement, bridge, Ctrl+click,
+  Delete + undo, tilt mark, slicing shows raft and stems, lift re-applied, project round trip; exit 0/1.
+- `--profiles-dir <dir>`: profiles root with `printers/`, `resins/` and `supports/` (GUI tests always pass an isolated one).
 - `--recovery-dir <dir>`: crash-recovery copies and the session lock (GUI tests always pass an isolated one).
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
 - `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`
@@ -109,6 +112,12 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   `SliceController` (QML `Slicing`: job, outdated fingerprint, stats), `LayerPreviewItem` (QML `LayerPreview`).
 - `src/core/formats/anycubic.hpp` — Anycubic `.pwma` writer/reader (port of UVtools' `AnycubicFile`, PW0 RLE,
   machine table); layout notes in `docs/formats/anycubic.md`. Export job: `SliceController::exportFile`.
+- `src/core/bvh.hpp` — BVH ray casts (cache per mesh, built in workers); `support.hpp` — supports (tips in mesh
+  coordinates on `SceneObject::supports`, plate raft/lift in `SceneState::plate`), geometry (columns,
+  model-to-model, bridges, raft), validity and picking. `src/settings/supportprofilestore.hpp` — support profiles.
+  App: `SupportController` (QML `Supports`: Place/Edit tools, selection, profiles, geometry cache, CPU picking via
+  `ViewportItem::rayAt`), `qml/SupportPanel.qml`; support meshes are extra `RenderItem`s with a style (not counted
+  as model uploads) and extra slice objects.
 - `src/core/gizmo.hpp` — transform gizmo geometry, screen-space hit test and drag math (Qt-free).
 - `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
   build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.

@@ -1,29 +1,27 @@
 #pragma once
 
-#include "resinforge/core/placement.hpp"
 #include "resinforge/core/camera.hpp"
 #include "resinforge/core/gizmo.hpp"
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/navigation.hpp"
+#include "resinforge/core/placement.hpp"
 #include "resinforge/core/result.hpp"
 #include "resinforge/core/scene.hpp"
 #include "resinforge/input/spacemouse.hpp"
 
 #include <QElapsedTimer>
-#include <QPointF>
-#include <QTimer>
 #include <QMatrix4x4>
+#include <QPointF>
 #include <QQuickRhiItem>
+#include <QTimer>
 #include <QUrl>
-
-#include <optional>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
-
 #include <array>
 #include <deque>
-#include <vector>
 #include <memory>
+#include <optional>
+#include <vector>
 
 class ViewportRenderer;
 
@@ -35,6 +33,8 @@ struct RenderItem
     QMatrix4x4 model;
     bool selected = false;
     bool outOfVolume = false;
+    // Generated meshes (supports): drawn in their own colors, not counted as model uploads.
+    enum Style { Model, Support, SupportSelected, SupportInvalid, SupportGhost } style = Model;
 };
 
 enum class PickPurpose { Zoom, Select, Pivot, Body };
@@ -141,6 +141,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void hoverMoveEvent(QHoverEvent* event) override;
+    void hoverLeaveEvent(QHoverEvent* event) override;
     // During a gizmo drag, Esc is taken from the whole window (whatever has keyboard focus).
     bool eventFilter(QObject* watched, QEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
@@ -149,6 +150,8 @@ private:
     friend class ViewportRenderer;
 
     float aspect() const;
+    // World ray through an item position (Supports mode picking on the CPU).
+    resinforge::core::Ray rayAt(QPointF itemPos) const;
     resinforge::core::Aabb sceneBounds() const;
     resinforge::core::Aabb fitBounds() const;
     void applyPick(quint64 pickId, float distance, quint64 objectId);
@@ -164,7 +167,8 @@ private:
     void updatePivotPos();
     // Gizmo.
     void updateGizmoState();
-    void startGizmoDrag(resinforge::core::GizmoHandle handle, QPointF pos, resinforge::core::Vec3 grabPoint = {});
+    void startGizmoDrag(resinforge::core::GizmoHandle handle, QPointF pos,
+                        resinforge::core::Vec3 grabPoint = {});
     void updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers);
     void finishGizmoDrag(bool cancel);
     void setGizmoLabel(const QString& text, QPointF pos);
@@ -224,9 +228,9 @@ private:
     {
         resinforge::core::GizmoHandle handle = resinforge::core::GizmoHandle::None;
         resinforge::core::Vec2f start;
-        resinforge::core::Vec3 center;    // gizmo center at drag start
-        resinforge::core::Vec3 grab;      // body drag: grabbed surface point
-        resinforge::core::Vec3 viewAxis;  // view ring: axis towards the eye at drag start
+        resinforge::core::Vec3 center;   // gizmo center at drag start
+        resinforge::core::Vec3 grab;     // body drag: grabbed surface point
+        resinforge::core::Vec3 viewAxis; // view ring: axis towards the eye at drag start
         resinforge::core::AngleUnwrapper angle;
         QPointF lastPos;
         Qt::KeyboardModifiers lastModifiers;

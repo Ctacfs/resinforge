@@ -4,6 +4,7 @@
 #include "resincontroller.h"
 #include "resinforge/core/formats/anycubic.hpp"
 #include "scenecontroller.h"
+#include "supportcontroller.h"
 
 #include <QFileInfo>
 #include <QJSEngine>
@@ -132,7 +133,7 @@ SliceController* SliceController::create(QQmlEngine*, QJSEngine*)
     return s_instance;
 }
 
-core::SliceInput SliceController::makeInput() const
+core::SliceInput SliceController::makeInput(bool withSupports) const
 {
     const core::ResinProfile& resin = m_resins->effective();
     core::SliceInput in =
@@ -141,15 +142,29 @@ core::SliceInput SliceController::makeInput() const
         const core::WorldTransform w = m_scene->worldTransform(o);
         in.objects.push_back({o.mesh, w.linear, w.translation});
     }
+    if (withSupports) {
+        if (SupportController* s = SupportController::instance()) {
+            for (auto& mesh : s->sliceMeshes()) {
+                in.objects.push_back({std::move(mesh), core::Mat3d{}, core::Vec3d{}});
+            }
+        }
+    }
     return in;
 }
 
 SliceController::Fingerprint SliceController::fingerprint() const
 {
     Fingerprint f;
-    const core::SliceInput in = makeInput();
-    f.numbers = {double(in.resolutionX), double(in.resolutionY), in.screenWidthMm,
-                 in.screenDepthMm,       in.layerHeightMm,       double(in.antiAliasing)};
+    const core::SliceInput in = makeInput(false);
+    // Supports by identity (snapshots replace a support set on every change) plus the raft/lift settings.
+    for (const auto& o : m_scene->scene().objects()) {
+        f.meshes.push_back(o.supports && !o.supports->supports.empty() ? o.supports.get() : nullptr);
+    }
+    const core::SupportPlate& plate = m_scene->scene().plate();
+    f.numbers.insert(f.numbers.end(), {double(plate.raft), double(plate.raftMerged), plate.raftThickness,
+                                       plate.raftMargin, plate.raftChamfer, plate.lift});
+    f.numbers.insert(f.numbers.end(), {double(in.resolutionX), double(in.resolutionY), in.screenWidthMm,
+                                       in.screenDepthMm, in.layerHeightMm, double(in.antiAliasing)});
     for (const auto& o : in.objects) {
         f.meshes.push_back(o.mesh.get());
         for (const auto& row : o.linear.m) {

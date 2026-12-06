@@ -11,6 +11,7 @@ ApplicationWindow {
     property bool openPreferencesOnStart: false
     // Active workspace mode: "transform", "supports" or "slice".
     property string mode: "transform"
+    Binding { target: Supports; property: "active"; value: window.mode === "supports" }
 
     width: 1400
     height: 900
@@ -172,8 +173,9 @@ ApplicationWindow {
         id: deleteAction
         text: qsTr("&Delete")
         shortcut: StandardKey.Delete
-        enabled: Scene.selectionCount > 0
-        onTriggered: Scene.removeSelected()
+        // In the Supports mode Delete removes the selected supports, not the models.
+        enabled: window.mode === "supports" ? Supports.selectedCount > 0 : Scene.selectionCount > 0
+        onTriggered: window.mode === "supports" ? Supports.deleteSelected() : Scene.removeSelected()
     }
     Action {
         id: duplicateAction
@@ -255,7 +257,7 @@ ApplicationWindow {
             Repeater {
                 model: [
                     { key: "transform", label: qsTr("Transform"), available: true },
-                    { key: "supports", label: qsTr("Supports"), available: false },
+                    { key: "supports", label: qsTr("Supports"), available: true },
                     { key: "slice", label: qsTr("Slice"), available: true }
                 ]
                 // Wrapper so the tooltip also works on disabled buttons.
@@ -638,7 +640,7 @@ ApplicationWindow {
             currentIndex: ["transform", "supports", "slice"].indexOf(window.mode)
 
             TransformPanel {}
-            Item {}
+            SupportPanel {}
             SlicePanel {}
         }
     }

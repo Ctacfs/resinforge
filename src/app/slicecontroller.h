@@ -107,7 +107,7 @@ private:
         bool operator==(const Fingerprint&) const = default;
     };
     Fingerprint fingerprint() const;
-    resinforge::core::SliceInput makeInput() const;
+    resinforge::core::SliceInput makeInput(bool withSupports = true) const;
     void checkOutdated();
     void updateStats();
     void finish(Job* job, std::shared_ptr<resinforge::core::SliceResult> result);
