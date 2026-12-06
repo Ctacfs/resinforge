@@ -24,7 +24,7 @@ The system SHALL load triangle meshes from STL files in both binary and ASCII en
 - **THEN** the model is shown as 25.4 × 25.4 × 25.4 mm
 
 ### Requirement: Ways to open a model
-The system SHALL let the user add models through an "Open" action (menu/toolbar and the standard keyboard shortcut), which accepts several files at once, and by dragging one or more files onto the window. Opened models SHALL be added to the plate; models already on the plate SHALL stay.
+The system SHALL let the user add models through an "Open" action (menu/toolbar and the standard keyboard shortcut), which accepts several files at once, and by dragging one or more files onto the window. Opened models SHALL be added to the plate; models already on the plate SHALL stay. A `.rfproj` project file chosen through Open or dropped onto the window SHALL open as a project (replacing the current scene after the unsaved-changes prompt) instead of being added.
 
 #### Scenario: Open via dialog
 - **WHEN** the user triggers "Open" and selects an STL file
@@ -37,6 +37,10 @@ The system SHALL let the user add models through an "Open" action (menu/toolbar 
 #### Scenario: Drag and drop
 - **WHEN** the user drops an STL file onto the window
 - **THEN** the model is loaded and added to the plate
+
+#### Scenario: Project file
+- **WHEN** the user drops a `.rfproj` file onto the window
+- **THEN** the project opens in place of the current scene (after asking about unsaved changes)
 
 ### Requirement: Non-blocking loading
 Model loading SHALL NOT block the user interface; the viewport keeps rendering and responding to navigation while a file is loading, and the user sees that loading is in progress.

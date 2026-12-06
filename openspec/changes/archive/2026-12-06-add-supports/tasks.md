@@ -24,4 +24,4 @@
 
 - [x] 4.1 README, CLAUDE.md, `docs/formats/project.md`, perf notes
 - [x] 4.2 Full release and dev suites pass; benchmarks within budget
-- [ ] 4.3 Manual check by the user
+- [x] 4.3 Manual check by the user
