@@ -16,7 +16,7 @@ the layer, height, area and center SHALL be known.
 - **THEN** that island is no longer reported
 
 ### Requirement: Automatic check
-While Islands is on in the View block, the check SHALL run in the background about one second after the last change
+While Islands is on in the View block and the Supports mode is active, the check SHALL run in the background about one second after the last change
 of models, supports, raft/lift, printer, layer height or the minimum island size, cancel and restart on further changes, and never block the
 UI. While a check runs the panel SHALL show it; turning Islands off SHALL cancel it and hide the results.
 

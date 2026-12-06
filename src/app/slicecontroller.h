@@ -50,6 +50,15 @@ public:
     ~SliceController() override;
 
     static SliceController* instance();
+    // What the slice depends on (scene, supports, plate, printer, layer height, AA): equal -> same result.
+    struct Fingerprint
+    {
+        std::vector<const void*> meshes;
+        std::vector<double> numbers;
+        bool operator==(const Fingerprint&) const = default;
+    };
+    Fingerprint fingerprint() const;
+    resinforge::core::SliceInput makeInput(bool withSupports = true) const;
     static SliceController* create(QQmlEngine*, QJSEngine*);
 
     bool busy() const { return m_job != nullptr; }
@@ -100,14 +109,6 @@ private:
     struct Job;
     struct ExportJob;
     void finishExport(ExportJob* job, const QString& error, qint64 bytes, const QString& path);
-    struct Fingerprint
-    {
-        std::vector<const void*> meshes;
-        std::vector<double> numbers;
-        bool operator==(const Fingerprint&) const = default;
-    };
-    Fingerprint fingerprint() const;
-    resinforge::core::SliceInput makeInput(bool withSupports = true) const;
     void checkOutdated();
     void updateStats();
     void finish(Job* job, std::shared_ptr<resinforge::core::SliceResult> result);

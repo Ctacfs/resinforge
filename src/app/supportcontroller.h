@@ -226,8 +226,9 @@ private:
     bool m_hasHover = false;
     void updateMove(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
     std::optional<resinforge::core::Vec3d> movePoint(const std::vector<resinforge::core::PlacedObject>& all,
-                                                     resinforge::core::Vec3d origin, resinforge::core::Vec3d dir,
-                                                     bool onSurface, resinforge::core::Vec3d planePoint,
+                                                     resinforge::core::Vec3d origin,
+                                                     resinforge::core::Vec3d dir, bool onSurface,
+                                                     resinforge::core::Vec3d planePoint,
                                                      resinforge::core::Vec3d planeNormal) const;
     std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>> m_selection;
     std::unordered_map<resinforge::core::ObjectId, Cache> m_display;

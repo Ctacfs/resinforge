@@ -1049,9 +1049,10 @@ void SupportController::updateMove(core::Vec3d origin, core::Vec3d dir)
     if (m_scene->scene().setSupports(moved, kMoveKey, true)) {
         m_scene->supportsEdited();
     }
-    setMessage(stuck > 0 ? tr("%n support(s) cannot move there (no surface): they stay", "", stuck)
-                         : tr("Moving %n support(s): click or Enter to confirm, Esc or right button to cancel", "",
-                              int(m_move->start.size())));
+    setMessage(stuck > 0
+                   ? tr("%n support(s) cannot move there (no surface): they stay", "", stuck)
+                   : tr("Moving %n support(s): click or Enter to confirm, Esc or right button to cancel", "",
+                        int(m_move->start.size())));
 }
 
 void SupportController::confirmMove()
@@ -1095,4 +1096,3 @@ int SupportController::applyToSelected()
     }
     return static_cast<int>(changed.size());
 }
-

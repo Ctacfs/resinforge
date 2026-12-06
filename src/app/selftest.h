@@ -79,6 +79,14 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
                         SupportController* supports, ResinController* resins, SliceController* slicing,
                         ProjectController* project, const QString& screenshot);
 
+// --self-test-support-editing: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/
+// --recovery-dir. Automatic island check (debounce, sphere bottom island, supported, focus, min size, off),
+// Apply to selected + undo, tip drag (one undo step, stem press, cancel), G move with Enter/Esc through the
+// real shortcuts, overhang switch and angle without vertex upload; exit 0/1.
+void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                               SupportController* supports, ResinController* resins,
+                               const QString& screenshot);
+
 // --self-test-view: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
 // View block: hide / fade each category (pixel checks), buttons in the panel, persistence, clicks through
 // hidden supports, hidden models not clickable, slicing unaffected, no vertex upload on toggles; exit 0/1.

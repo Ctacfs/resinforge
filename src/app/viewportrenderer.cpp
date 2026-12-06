@@ -1,5 +1,6 @@
 #include "viewportrenderer.h"
 
+#include "islandcontroller.h"
 #include "viewportitem.h"
 
 #include <QFile>
@@ -51,6 +52,7 @@ constexpr float kSupportInvalidColor[4] = {0.90f, 0.25f, 0.22f, 1.0f};
 constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};
 
 // Uniform block layouts (std140): mesh = mvp + modelView + color + info; flat = mvp.
+constexpr std::size_t kMaxIslandMarkers = 500;
 constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16 + 16;
 constexpr quint32 kFlatUboSize = 64 + 16; // mvp + params (x: alpha)
 
@@ -395,6 +397,30 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
         m_gizmoVertices = core::buildGizmo(item->m_gizmoShownMode, gv, item->m_gizmoCenter,
                                            item->m_gizmoHighlight, item->m_gizmoZLocked);
+    }
+    // Island markers (Supports mode): small red octahedra of constant screen size, on top like the gizmo.
+    if (const IslandController* islands = IslandController::instance();
+        islands && item->islandMarkersShown()) {
+        core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
+        const auto& list = islands->islands();
+        const std::size_t n = std::min<std::size_t>(list.size(), kMaxIslandMarkers);
+        m_gizmoVertices.reserve(m_gizmoVertices.size() + n * 24);
+        for (std::size_t k = 0; k < n; ++k) {
+            const core::Vec3 c{static_cast<float>(list[k].center.x), static_cast<float>(list[k].center.y),
+                               static_cast<float>(list[k].center.z)};
+            const float s = gv.worldPerPixel(c) * 6.0f;
+            const core::Vec3 v[6] = {{c.x + s, c.y, c.z}, {c.x - s, c.y, c.z}, {c.x, c.y + s, c.z},
+                                     {c.x, c.y - s, c.z}, {c.x, c.y, c.z + s}, {c.x, c.y, c.z - s}};
+            static constexpr int faces[8][3] = {{0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4},
+                                                {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}};
+            for (int f = 0; f < 8; ++f) {
+                const float shade = f < 4 ? 1.0f : 0.7f;
+                for (int corner : faces[f]) {
+                    m_gizmoVertices.push_back(
+                        {v[corner].x, v[corner].y, v[corner].z, 0.95f * shade, 0.15f * shade, 0.15f * shade});
+                }
+            }
+        }
     }
 
     if (item->m_pickInFlight && item->m_pickId != m_pickRequestedId) {

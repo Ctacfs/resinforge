@@ -1,5 +1,6 @@
 #include "viewportitem.h"
 
+#include "islandcontroller.h"
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resinforge/core/navigation.hpp"
@@ -126,6 +127,17 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
         if (SupportController* supports = SupportController::instance()) {
             connect(supports, &SupportController::geometryChanged, this, &ViewportItem::onSceneChanged);
             connect(supports, &SupportController::activeChanged, this, [this] { update(); });
+        }
+        if (IslandController* islands = IslandController::instance()) {
+            connect(islands, &IslandController::islandsChanged, this, [this] { update(); });
+            connect(islands, &IslandController::stateChanged, this, [this] { update(); });
+            connect(islands, &IslandController::focusRequested, this, [this](QVector3D p) {
+                // Close-range view of the island, keeping the view direction; the orbit center goes there.
+                m_camera.setTarget({p.x(), p.y(), p.z()});
+                m_camera.setDistance(30.0f);
+                touchPivotMarker();
+                update();
+            });
         }
         connect(scene, &SceneController::loadingCountChanged, this, &ViewportItem::loadingChanged);
         connect(scene, &SceneController::firstModelAdded, this, [this] {
@@ -423,7 +435,8 @@ void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 {
     if (SupportController* supports = SupportController::instance(); supports && supports->tipDragging()) {
         const core::Ray r = rayAt(event->position());
-        supports->dragTip({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z});
+        supports->dragTip({r.origin.x, r.origin.y, r.origin.z},
+                          {r.direction.x, r.direction.y, r.direction.z});
         event->accept();
         return;
     }
@@ -1104,4 +1117,10 @@ bool ViewportItem::overhangsShown() const
 {
     const SupportController* supports = SupportController::instance();
     return m_viewSettings.overhangs && supports && supports->active();
+}
+
+bool ViewportItem::islandMarkersShown() const
+{
+    const IslandController* islands = IslandController::instance();
+    return islands && islands->enabled() && islands->checked();
 }

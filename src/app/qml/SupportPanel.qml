@@ -249,6 +249,51 @@ Pane {
                 onClicked: Supports.clearSupports()
             }
 
+            // Islands (automatic check, see the View block).
+            MenuSeparator { Layout.fillWidth: true; visible: Islands.enabled }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: Islands.enabled
+                Label {
+                    objectName: "islandSummary"
+                    Layout.fillWidth: true
+                    font.bold: true
+                    wrapMode: Text.WordWrap
+                    color: Islands.checked && Islands.count > 0 ? "#ff8a80" : palette.windowText
+                    text: !Islands.checked ? qsTr("Islands: checking…")
+                          : Islands.count === 0 ? qsTr("No islands")
+                          : qsTr("%n island(s)", "", Islands.count)
+                }
+                BusyIndicator {
+                    running: Islands.checking
+                    visible: running
+                    implicitWidth: 20
+                    implicitHeight: 20
+                }
+            }
+            ListView {
+                objectName: "islandList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 160)
+                visible: Islands.enabled && Islands.checked && Islands.count > 0
+                clip: true
+                model: Islands.islands
+                ScrollBar.vertical: ScrollBar {}
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+                    padding: 2
+                    text: qsTr("Layer %1 · %2 mm · %3 mm²").arg(modelData.layer)
+                              .arg(modelData.z.toFixed(2)).arg(modelData.area.toFixed(2))
+                    font.pointSize: 9
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("Show this island")
+                    onClicked: Islands.focus(index)
+                }
+            }
+
             MenuSeparator { Layout.fillWidth: true }
 
             // Profile.
