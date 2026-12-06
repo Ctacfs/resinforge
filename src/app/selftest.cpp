@@ -987,9 +987,16 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
     steps->push_back([=] {
         window->setProperty("mode", QStringLiteral("slice"));
         c->expect(scene->count() == 1, QStringLiteral("one model loaded"));
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+        // Debug/sanitizer builds are ~20× slower: coarser layers keep the test short (same code paths).
+        resins->setField(QStringLiteral("layerHeightMm"), 0.2);
+        resins->setField(QStringLiteral("antiAliasing"), 2);
+        const QVariantMap saved = resins->saveAs(QStringLiteral("Test coarse"));
+        c->expect(saved.value("ok").toBool(), QStringLiteral("coarse test resin"));
+#endif
         slicing->slice();
         c->expect(slicing->busy(), QStringLiteral("slicing runs in the background"));
-        whenIdle(30000);
+        whenIdle(80000);
     });
     // Layer count and the middle layer's area (sphere of radius r on the plate: z in [0, 2r]).
     steps->push_back([=] {
@@ -1029,7 +1036,7 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                                       Q_ARG(int, slicing->result()->height / 2));
             QMetaObject::invokeMethod(preview, "lastDecodeMs", Q_RETURN_ARG(double, ms));
             c->expect(center == 255, QStringLiteral("preview shows the lit middle (%1)").arg(center));
-            c->expect(ms < 50, QStringLiteral("layer decode %1 ms").arg(ms));
+            c->timing(ms < 50, QStringLiteral("layer decode %1 ms").arg(ms));
             qInfo("self-test-slice: preview decode %.2f ms", ms);
         }
         *shot = window->grabWindow();

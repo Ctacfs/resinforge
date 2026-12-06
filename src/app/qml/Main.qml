@@ -328,6 +328,7 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: window.mode === "slice" && Slicing.previewActive
                 color: "#111316"
+                clip: true // zoomed/panned layers must not draw over the side panels
                 LayerPreview {
                     id: layerPreview
                     objectName: "layerPreview"
