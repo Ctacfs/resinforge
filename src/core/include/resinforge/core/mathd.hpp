@@ -122,6 +122,18 @@ struct Mat3d
     constexpr bool operator==(const Mat3d&) const = default;
 };
 
+constexpr double dot(Vec3d a, Vec3d b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+constexpr Vec3d cross(Vec3d a, Vec3d b)
+{
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+inline double length(Vec3d v) { return std::sqrt(dot(v, v)); }
+inline Vec3d normalize(Vec3d v)
+{
+    const double l = length(v);
+    return l > 0.0 ? v * (1.0 / l) : Vec3d{};
+}
+
 inline bool approxEqual(const Mat3d& a, const Mat3d& b, double eps = 1e-9)
 {
     for (int i = 0; i < 3; ++i) {

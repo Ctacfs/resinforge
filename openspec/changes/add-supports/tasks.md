@@ -2,10 +2,10 @@
 
 ## 1. Core
 
-- [ ] 1.1 BVH (binned SAH) with nearest-hit ray cast; tests (hits vs brute force on random rays, empty mesh) and a benchmark (2 M triangles build + 10 k rays)
-- [ ] 1.2 Support data (`Support`, `SupportParams`, `SupportSet`, `SupportPlate`) in the scene state; add/remove/bridge/plate settings as history steps; first support lifts the model; lift/raft changes re-lift; `changedAfterSupports` on non-Z rotation or scale; tests
-- [ ] 1.3 Geometry: column, model-to-model (blocked path through any object), bridge, invalid detection, raft (hull + margin + chamfer); closed meshes; tests (counts, raft area, blocked path, invalid cases) and a benchmark (1,000 supports)
-- [ ] 1.4 Ray–capsule picking of supports; tests
+- [x] 1.1 BVH (binned SAH) with nearest-hit ray cast; tests (hits vs brute force on random rays, empty mesh) and a benchmark (2 M triangles build + 10 k rays)
+- [x] 1.2 Support data (`Support`, `SupportParams`, `SupportSet`, `SupportPlate`) in the scene state; add/remove/bridge/plate settings as history steps; first support lifts the model; lift/raft changes re-lift; `changedAfterSupports` on non-Z rotation or scale; tests
+- [x] 1.3 Geometry: column, model-to-model (blocked path through any object), bridge, invalid detection, raft (hull + margin + chamfer); closed meshes; tests (counts, raft area, blocked path, invalid cases) and a benchmark (1,000 supports)
+- [x] 1.4 Ray–capsule picking of supports; tests
 
 ## 2. Settings and project
 
