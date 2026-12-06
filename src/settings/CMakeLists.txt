@@ -3,8 +3,12 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS Core)
 add_library(resinforge_settingsstore STATIC
     include/resinforge/settings/settingsstore.hpp
     src/settingsstore.cpp
+    include/resinforge/settings/profilestore.hpp
+    src/profilestore.cpp
     include/resinforge/settings/printerprofilestore.hpp
     src/printerprofilestore.cpp
+    include/resinforge/settings/resinprofilestore.hpp
+    src/resinprofilestore.cpp
 )
 add_library(resinforge::settings_store ALIAS resinforge_settingsstore)
 

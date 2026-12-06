@@ -5,6 +5,7 @@
 // ResinForge-only fields travel as `; resinforge.<key> = <value>` comment lines, which PrusaSlicer ignores.
 
 #include "resinforge/core/printer.hpp"
+#include "resinforge/core/resin.hpp"
 
 #include <string>
 #include <string_view>
@@ -28,6 +29,23 @@ struct PrinterImport
 // `fallbackName` names a printer when the file carries no name (e.g. the file's base name).
 PrinterImport importPrusaPrinters(std::string_view text, std::string_view fallbackName);
 std::string exportPrusaPrinter(const PrinterProfile& profile);
+
+struct ImportedResin
+{
+    ResinProfile profile;
+    std::vector<std::string> defaulted;
+    std::vector<std::string> ignoredKeys;
+};
+
+struct ResinImport
+{
+    std::vector<ImportedResin> resins;
+    std::string error;
+};
+
+// SLA materials from a single exported configuration or a bundle ([sla_material:<name>] sections).
+ResinImport importPrusaResins(std::string_view text, std::string_view fallbackName);
+std::string exportPrusaResin(const ResinProfile& profile);
 
 // Output formats PrusaSlicer can write itself (`sla_archive_format`).
 bool prusaKnowsArchiveFormat(std::string_view format);

@@ -163,7 +163,7 @@ ApplicationWindow {
                 model: [
                     { key: "transform", label: qsTr("Transform"), available: true },
                     { key: "supports", label: qsTr("Supports"), available: false },
-                    { key: "slice", label: qsTr("Slice"), available: false }
+                    { key: "slice", label: qsTr("Slice"), available: true }
                 ]
                 // Wrapper so the tooltip also works on disabled buttons.
                 Item {
@@ -348,7 +348,7 @@ ApplicationWindow {
 
             TransformPanel {}
             Item {}
-            Item {}
+            SlicePanel {}
         }
     }
 

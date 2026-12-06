@@ -1,5 +1,6 @@
 #include "preferences.h"
 #include "printercontroller.h"
+#include "resincontroller.h"
 #include "scenecontroller.h"
 #include "selftest.h"
 #include "transformcontroller.h"
@@ -101,6 +102,11 @@ int main(int argc, char* argv[])
                                                          "checks (use with --profiles-dir), screenshot, exit 0/1."),
                                           QStringLiteral("png"));
     parser.addOption(printersTestOption);
+    QCommandLineOption resinsTestOption(QStringLiteral("self-test-resins"),
+                                        QStringLiteral("Development: Slice panel / resin profile checks (use with "
+                                                       "--profiles-dir), screenshot, exit 0/1."),
+                                        QStringLiteral("png"));
+    parser.addOption(resinsTestOption);
     QCommandLineOption copiesOption(QStringLiteral("copies"),
                                     QStringLiteral("Development: duplicate the first loaded model to n copies "
                                                    "and arrange them."),
@@ -130,11 +136,18 @@ int main(int argc, char* argv[])
     qInfo("settings: %s", qPrintable(store->fileName()));
     Preferences preferences(std::move(store));
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &preferences, &Preferences::sync);
+    using resinforge::settings::PrinterProfileStore;
+    using resinforge::settings::ResinProfileStore;
+    const QString profilesRoot = parser.value(profilesDirOption);
     PrinterController printers(
-        parser.isSet(profilesDirOption) ? parser.value(profilesDirOption)
-                                        : resinforge::settings::PrinterProfileStore::defaultDirectory(),
+        parser.isSet(profilesDirOption) ? PrinterProfileStore::directoryIn(profilesRoot)
+                                        : PrinterProfileStore::defaultDirectory(),
         preferences.currentPrinter(), [&preferences](const QString& id) { preferences.saveCurrentPrinter(id); });
     qInfo("printer profiles: %s; current: %s", qPrintable(printers.directory()), qPrintable(printers.currentName()));
+    ResinController resins(parser.isSet(profilesDirOption) ? ResinProfileStore::directoryIn(profilesRoot)
+                                                           : ResinProfileStore::defaultDirectory(),
+                           &printers, &preferences);
+    qInfo("resin: %s", qPrintable(resins.currentName()));
     SceneController scene(printers.current().buildVolume());
     QObject::connect(&printers, &PrinterController::printerChanged, &scene,
                      [&] { scene.setBuildVolume(printers.current().buildVolume()); });
@@ -299,6 +312,11 @@ int main(int argc, char* argv[])
         auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
         if (viewport) {
             runPrinterSelfTest(window, viewport, &scene, &printers, parser.value(printersTestOption));
+        }
+    }
+    if (parser.isSet(resinsTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runResinSelfTest(window, &printers, &resins, parser.value(resinsTestOption));
         }
     }
     if (parser.isSet(copiesOption)) {

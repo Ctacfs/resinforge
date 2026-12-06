@@ -23,6 +23,7 @@ qt_add_qml_module(resinforge
         qml/Main.qml
         qml/PrinterSelector.qml
         qml/PrinterManager.qml
+        qml/SlicePanel.qml
         qml/PerfOverlay.qml
         qml/ErrorBanner.qml
         qml/PreferencesWindow.qml
@@ -46,6 +47,7 @@ qt_add_qml_module(resinforge
         scenecontroller.h scenecontroller.cpp
         transformcontroller.h transformcontroller.cpp
         printercontroller.h printercontroller.cpp
+        resincontroller.h resincontroller.cpp
         selftest.h selftest.cpp
 )
 
@@ -70,3 +72,9 @@ set_target_properties(resinforge PROPERTIES
     OUTPUT_NAME resinforge)
 
 target_compile_definitions(resinforge PRIVATE RESINFORGE_VERSION="${PROJECT_VERSION}")
+
+if(MSVC)
+    # C4702 (unreachable code) is reported inside Qt 6.8 headers (qmetatype.h, qvariant.h) when compiling the
+    # C++ that qmlcachegen generates; /external:W0 does not cover this back-end warning.
+    target_compile_options(resinforge PRIVATE /wd4702)
+endif()

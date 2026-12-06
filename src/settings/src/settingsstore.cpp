@@ -1,7 +1,6 @@
 #include "resinforge/settings/settingsstore.hpp"
 
 #include <QSettings>
-
 #include <array>
 
 namespace resinforge::settings {
@@ -136,8 +135,9 @@ void SettingsStore::save(const core::MouseSettings& in)
     core::MouseSettings v = in;
     v.clamp();
     QSettings& s = *m_settings;
-    s.setValue(QStringLiteral("mouse/orbitButton"),
-               v.orbitButton == core::OrbitButton::Middle ? QStringLiteral("middle") : QStringLiteral("left"));
+    s.setValue(QStringLiteral("mouse/orbitButton"), v.orbitButton == core::OrbitButton::Middle
+                                                        ? QStringLiteral("middle")
+                                                        : QStringLiteral("left"));
     s.setValue(QStringLiteral("mouse/invertWheel"), v.invertWheel);
     s.setValue(QStringLiteral("mouse/zoomToCursor"), v.zoomToCursor);
     s.setValue(QStringLiteral("mouse/orbitSpeed"), static_cast<double>(v.orbitSpeed));
@@ -154,6 +154,20 @@ void SettingsStore::saveCurrentPrinter(const QString& id)
     m_settings->setValue(QStringLiteral("printer/current"), id);
 }
 
+QString SettingsStore::loadState(const QString& key) const
+{
+    return m_settings->value(QStringLiteral("state/") + key).toString();
+}
+
+void SettingsStore::saveState(const QString& key, const QString& value)
+{
+    if (value.isEmpty()) {
+        m_settings->remove(QStringLiteral("state/") + key);
+    } else {
+        m_settings->setValue(QStringLiteral("state/") + key, value);
+    }
+}
+
 core::ModelSettings SettingsStore::loadModels() const
 {
     core::ModelSettings r;
@@ -163,7 +177,8 @@ core::ModelSettings SettingsStore::loadModels() const
     } else if (unit == QLatin1String("inch")) {
         r.defaultUnit = core::ModelUnit::Inch;
     } // "mm" or anything unknown -> millimeters
-    r.arrangeSpacing = readFloat(*m_settings, QStringLiteral("models/arrangeSpacing"), static_cast<float>(r.arrangeSpacing));
+    r.arrangeSpacing =
+        readFloat(*m_settings, QStringLiteral("models/arrangeSpacing"), static_cast<float>(r.arrangeSpacing));
     r.clamp();
     return r;
 }
