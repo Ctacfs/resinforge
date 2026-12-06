@@ -12,18 +12,22 @@ The system SHALL write sliced layers as an Anycubic `.pwma` file for the Photon 
 - **THEN** UVtools shows the same layer count, resolution, exposure and lift values and the layer images
 
 ### Requirement: Layer encoding
-Layer images SHALL be encoded with the Anycubic 4-bit run-length encoding: each run stores a grey level in the high nibble (the 8-bit value divided by 16, rounded, clamped to 15) and its length in 12 bits (at most 4095 pixels per run, longer runs split), followed by the encoding's 16-bit CRC as expected by the printer. Fully dark and fully lit pixels SHALL stay 0 and 15 (no anti-aliasing loss on solid areas).
+Layer images SHALL be encoded with the Anycubic "PW0" 4-bit run-length encoding as implemented by UVtools: the grey level of a pixel is its 8-bit value shifted right by 4 (0–15); levels 0 and 15 are written as 2-byte runs (level in the top 4 bits, length up to 4095 in the lower 12 bits), levels 1–14 as 1-byte runs (level in the high nibble, length up to 15); longer runs are split and runs continue across rows. No checksum is appended. Fully dark and fully lit pixels SHALL stay 0 and 15. The colour table SHALL map the 16 levels as UVtools does for the file's anti-aliasing level.
 
 #### Scenario: Run longer than 4095 pixels
-- **WHEN** a layer row of 3840 dark pixels is followed by more dark rows
-- **THEN** the dark area is written as runs of at most 4095 pixels and decodes back to the same pixels
+- **WHEN** a lit run of 4900 pixels is encoded
+- **THEN** it is written as two runs and decodes back to the same pixels
+
+#### Scenario: Grey pixel
+- **WHEN** a pixel has the 8-bit value 128
+- **THEN** it is encoded as level 8 and decodes to 136 (8 × 17)
 
 ### Requirement: Orientation and mirroring at export
-Export SHALL apply the printer profile's mirroring (X, Y) and image orientation to the layer images and the preview, so that the printed part matches the plate layout seen in ResinForge.
+The exported layer images SHALL follow PrusaSlicer's SLA raster convention: the image is the plate seen from above with row 0 at the maximum Y, then mirrored horizontally when the printer profile's "mirror X" is set and vertically (cancelling the row flip) when "mirror Y" is set; portrait orientation rotates the image by 90°. The built-in Photon Mono 4K profile SHALL mirror X, like PrusaSlicer's Anycubic profiles. The preview image SHALL show the plate from above (+Y up, not mirrored).
 
-#### Scenario: Mirrored printer
-- **WHEN** the printer profile has "mirror X" enabled
-- **THEN** the exported layer images are mirrored horizontally relative to the sliced layers
+#### Scenario: Asymmetric part
+- **WHEN** a part with a handle towards +X is exported for the built-in Mono 4K
+- **THEN** the handle is on the low-column side of the file's layer images
 
 ### Requirement: Export flow
 After slicing, the Slice panel SHALL offer *Export…* (disabled while slicing, without a result or with an outdated result). It SHALL open a save dialog proposing the first model's name with the printer's extension, write the file in the background with progress and cancellation (a cancelled export leaves no file), and report success with the file name and size, or a readable error. Export SHALL be refused, with a message naming the format, when the current printer's output format cannot be written by ResinForge.

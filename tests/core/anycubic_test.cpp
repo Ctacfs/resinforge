@@ -1,13 +1,11 @@
 #include "mesh_generators.hpp"
-
 #include "resinforge/core/formats/anycubic.hpp"
 #include "resinforge/core/printstats.hpp"
 #include "resinforge/core/slicer.hpp"
 
-#include <gtest/gtest.h>
-
 #include <chrono>
 #include <cstdio>
+#include <gtest/gtest.h>
 
 using namespace resinforge;
 namespace ac = core::anycubic;
@@ -32,7 +30,8 @@ Sliced sliceHandle(double layer = 0.1, int aa = 4)
     s.resin.antiAliasing = aa;
     core::SliceInput in = core::SliceInput::forPrinter(s.printer, layer, aa);
     in.objects.push_back({std::make_shared<const core::Mesh>(test::makeSphereWithHandle(20000, 10.0f)),
-                          core::Mat3d::identity(), {20, 10, 10}});
+                          core::Mat3d::identity(),
+                          {20, 10, 10}});
     s.result = *core::slice(in);
     std::vector<double> areas;
     for (std::size_t i = 0; i < s.result.layers.size(); ++i) {
@@ -139,7 +138,8 @@ TEST(Anycubic, RoundTrip516)
         for (int y = 0; y < h; y += 3) {
             for (int x = 0; x < w; x += 3) {
                 const int sx = s.printer.mirrorX ? w - 1 - x : x;
-                const std::uint8_t expected = std::uint8_t(((src[std::size_t(h - 1 - y) * w + sx] >> 4) * 17));
+                const std::uint8_t expected =
+                    std::uint8_t(((src[std::size_t(h - 1 - y) * w + sx] >> 4) * 17));
                 mismatches += (*img)[std::size_t(y) * w + x] != expected;
             }
         }
@@ -173,7 +173,7 @@ TEST(Anycubic, HandleEndsUpOnTheMirroredSide)
         }
     }
     ASSERT_GT(count, 0);
-    EXPECT_LT(double(sumX) / count, 1920 - 400);
+    EXPECT_LT(static_cast<double>(sumX) / static_cast<double>(count), 1920 - 400);
 }
 
 TEST(Anycubic, Version515HasNoExtraTables)
@@ -212,7 +212,8 @@ TEST(AnycubicPerf, ThousandLayers)
 {
     core::SliceInput in = core::SliceInput::forPrinter(core::photonMono4K(), 0.05, 4);
     in.objects.push_back({std::make_shared<const core::Mesh>(test::makeSphere(1000000, 25.0f)),
-                          core::Mat3d::identity(), {0, 0, 25}});
+                          core::Mat3d::identity(),
+                          {0, 0, 25}});
     const core::SliceResult r = *core::slice(in);
     Sliced s;
     s.result = r;

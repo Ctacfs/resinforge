@@ -293,7 +293,8 @@ Rgb565Image makePreview(const SliceResult& result, int width, int height)
                 while (p < end) {
                     const int y = int(p / std::uint64_t(result.width));
                     const int x0 = int(p % std::uint64_t(result.width));
-                    const int x1 = int(std::min<std::uint64_t>(end - std::uint64_t(y) * result.width, result.width));
+                    const int x1 =
+                        int(std::min<std::uint64_t>(end - std::uint64_t(y) * result.width, result.width));
                     const int py = height - 1 - int(offY + (y + 0.5) * result.pixelDepthMm * scale);
                     const int px0 = int(offX + x0 * result.pixelWidthMm * scale);
                     const int px1 = int(offX + x1 * result.pixelWidthMm * scale);
@@ -312,8 +313,8 @@ Rgb565Image makePreview(const SliceResult& result, int width, int height)
     img.pixels.resize(top.size());
     for (std::size_t i = 0; i < top.size(); ++i) {
         const float t = top[i];
-        img.pixels[i] = t < 0 ? rgb565(24, 26, 30)
-                              : rgb565(int(60 + 120 * t), int(140 + 100 * t), int(170 + 80 * t));
+        img.pixels[i] =
+            t < 0 ? rgb565(24, 26, 30) : rgb565(int(60 + 120 * t), int(140 + 100 * t), int(170 + 80 * t));
     }
     return img;
 }
@@ -367,8 +368,8 @@ bool decodePw0(const std::uint8_t* data, std::size_t size, std::vector<std::uint
     return pixel == total;
 }
 
-std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t>& out, SliceProgress* progress,
-                                 std::stop_token stop)
+std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t>& out,
+                                 SliceProgress* progress, std::stop_token stop)
 {
     if (!in.layers || in.layers->layers.empty()) {
         return "nothing to export";
@@ -377,7 +378,8 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     if (!machine) {
         return "unsupported output format: " + in.printer.outputFormat;
     }
-    if (std::find(machine->versions.begin(), machine->versions.end(), in.version) == machine->versions.end()) {
+    if (std::find(machine->versions.begin(), machine->versions.end(), in.version) ==
+        machine->versions.end()) {
         return "unsupported file version " + std::to_string(in.version);
     }
     const SliceResult& sr = *in.layers;
