@@ -194,8 +194,8 @@ core::ProjectSettings SettingsStore::loadProject() const
 }
 
 namespace {
-constexpr const char* kViewKeys[core::kViewCategoryCount] = {"models", "plate", "raft", "stems", "tips",
-                                                                 "holes"};
+constexpr const char* kViewKeys[core::kViewCategoryCount] = {"models", "plate", "raft",
+                                                             "stems",  "tips",  "holes"};
 } // namespace
 
 core::ViewSettings SettingsStore::loadView() const

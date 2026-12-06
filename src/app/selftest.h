@@ -97,6 +97,13 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
 // --self-test-view: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
 // View block: hide / fade each category (pixel checks), buttons in the panel, persistence, clicks through
 // hidden supports, hidden models not clickable, slicing unaffected, no vertex upload on toggles; exit 0/1.
+// --self-test-hollow: needs one model (sphere on the plate) and isolated --config/--profiles-dir/--recovery-dir.
+// Hollow on + undo, trapped resin check (closed, hole opens it), hole click/X/undo, drag (one undo step),
+// holes follow a rotation, bottom hole + channel on a model on the plate, ring in a sliced layer, project round
+// trip; exit 0/1.
+void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinController* resins,
+                       SliceController* slicing, ProjectController* project, const QString& screenshot);
+
 void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                      SupportController* supports, ResinController* resins, SliceController* slicing,
                      const QString& screenshot);

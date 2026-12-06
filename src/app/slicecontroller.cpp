@@ -213,7 +213,8 @@ void SliceController::updateStats()
                {QStringLiteral("largestAreaMm2"), s.largestAreaMm2},
                {QStringLiteral("printSeconds"), s.printSeconds},
                {QStringLiteral("printTime"), formatDuration(s.printSeconds)},
-               {QStringLiteral("sliceSeconds"), m_result->seconds}};
+               {QStringLiteral("sliceSeconds"), m_result->seconds},
+               {QStringLiteral("trapped"), static_cast<int>(m_result->trapped.size())}};
     emit statsChanged();
 }
 

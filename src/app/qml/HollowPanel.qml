@@ -1,0 +1,185 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import ResinForge
+
+// Hollow mode side panel: the selected model's Hollow switch and wall, values for new drain holes (Apply to
+// selected), hints for placing holes and channels, and the closed cavity ("trapped resin") list.
+Pane {
+    id: root
+
+    objectName: "hollowPanel"
+    padding: 8
+
+    component ValueRow: RowLayout {
+        id: vrow
+        property string label
+        property string key
+        property real value
+        property real step: 0.1
+        property int decimals: 1
+        signal committed(real v)
+        Layout.fillWidth: true
+        Label { text: vrow.label; Layout.fillWidth: true; elide: Text.ElideRight }
+        NumberField {
+            objectName: "hollow_" + vrow.key
+            Layout.preferredWidth: 90
+            decimals: vrow.decimals
+            step: vrow.step
+            value: vrow.value
+            onCommitted: v => vrow.committed(v)
+        }
+        Label { text: qsTr("mm"); opacity: 0.7; Layout.preferredWidth: 26 }
+    }
+
+    Shortcut {
+        objectName: "deleteHolesShortcut"
+        sequence: "X"
+        enabled: root.visible && (Hollow.selectedCount > 0 || Hollow.channelSelected)
+        onActivated: Hollow.deleteSelected()
+    }
+    Shortcut {
+        objectName: "channelShortcut"
+        sequence: "E"
+        enabled: root.visible && !Hollow.growing
+        onActivated: Hollow.startGrow()
+    }
+    Shortcut {
+        sequence: "Esc"
+        enabled: root.visible && (Hollow.selectedCount > 0 || Hollow.growing)
+        onActivated: Hollow.cancel()
+    }
+
+    ScrollView {
+        anchors.fill: parent
+        contentWidth: availableWidth
+        clip: true
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 6
+
+            Label { text: qsTr("Shell"); font.bold: true }
+            Label {
+                visible: !Hollow.hasTarget
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                opacity: 0.7
+                text: qsTr("Select a single model")
+            }
+            ColumnLayout {
+                visible: Hollow.hasTarget
+                Layout.fillWidth: true
+                spacing: 4
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideMiddle
+                    opacity: 0.7
+                    text: Hollow.targetName
+                }
+                CheckBox {
+                    objectName: "hollowEnabled"
+                    text: qsTr("Hollow")
+                    checked: Hollow.hollowEnabled
+                    onToggled: Hollow.setHollowEnabled(checked)
+                }
+                ValueRow {
+                    label: qsTr("Wall thickness")
+                    key: "wall"
+                    value: Hollow.wall
+                    onCommitted: v => Hollow.setWall(v)
+                }
+                Label {
+                    visible: !Hollow.hollowEnabled && Hollow.holeCount > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: "#ffcc80"
+                    text: qsTr("Hollow is off: the drain holes of this model are kept but not cut")
+                }
+            }
+
+            MenuSeparator { Layout.fillWidth: true }
+            Label { text: qsTr("Drain holes"); font.bold: true }
+            ValueRow {
+                label: qsTr("Diameter")
+                key: "diameter"
+                value: Hollow.holeDiameter
+                onCommitted: v => Hollow.holeDiameter = v
+            }
+            ValueRow {
+                label: qsTr("Depth")
+                key: "depth"
+                value: Hollow.holeDepth
+                onCommitted: v => Hollow.holeDepth = v
+            }
+            Button {
+                objectName: "applyHoles"
+                text: qsTr("Apply to selected")
+                enabled: Hollow.selectedCount > 0
+                Layout.fillWidth: true
+                onClicked: Hollow.applyToSelected()
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                opacity: 0.7
+                font.pointSize: 8.5
+                text: Hollow.growing
+                      ? qsTr("E: click the model where a channel from the active hole should come out. Esc or right button stops.")
+                      : qsTr("Click the model to place a drain hole (it becomes active). Click a hole to select it, Ctrl+click to add to the selection; drag a selected hole to move it, X or Delete removes, E adds channels to the active hole (for models printed on the plate).")
+            }
+            Label {
+                objectName: "hollowMessage"
+                visible: Hollow.message !== ""
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: "#ffcc80"
+                text: Hollow.message
+            }
+
+            // Closed cavities (automatic check, see the View block).
+            MenuSeparator { Layout.fillWidth: true; visible: Hollow.checkEnabled }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: Hollow.checkEnabled
+                Label {
+                    objectName: "trappedSummary"
+                    Layout.fillWidth: true
+                    font.bold: true
+                    wrapMode: Text.WordWrap
+                    color: Hollow.checked && Hollow.trapped.length > 0 ? "#ff8a80" : palette.windowText
+                    text: !Hollow.checked ? qsTr("Trapped resin: checking…")
+                          : Hollow.trapped.length === 0 ? qsTr("No closed cavities")
+                          : qsTr("%n closed cavity(ies)", "", Hollow.trapped.length)
+                }
+                BusyIndicator {
+                    running: Hollow.checking
+                    visible: running
+                    implicitWidth: 20
+                    implicitHeight: 20
+                }
+            }
+            ListView {
+                objectName: "trappedList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 160)
+                visible: Hollow.checkEnabled && Hollow.checked && Hollow.trapped.length > 0
+                clip: true
+                model: Hollow.trapped
+                ScrollBar.vertical: ScrollBar {}
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+                    padding: 2
+                    text: qsTr("%1 · %2 mm³").arg(modelData.name).arg(modelData.volume.toFixed(0))
+                    font.pointSize: 9
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("Show this cavity")
+                    onClicked: Hollow.focusTrapped(index)
+                }
+            }
+        }
+    }
+}

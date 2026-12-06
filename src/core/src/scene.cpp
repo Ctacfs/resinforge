@@ -81,7 +81,8 @@ std::optional<Vec2d> Scene::freeSpotFor(const SceneObject& object, const std::ve
 
 ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
                           std::shared_ptr<const ModelSource> source,
-                          std::shared_ptr<const SupportSet> supports, std::shared_ptr<const HollowState> hollow)
+                          std::shared_ptr<const SupportSet> supports,
+                          std::shared_ptr<const HollowState> hollow)
 {
     SceneObject obj;
     obj.id = m_nextId++;

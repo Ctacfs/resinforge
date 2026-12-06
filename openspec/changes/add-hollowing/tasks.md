@@ -13,14 +13,14 @@
 
 ## 3. Application
 
-- [ ] 3.1 Mode bar: Hollow mode, Ctrl+1…4, tooltips; update self-tests using mode shortcuts
-- [ ] 3.2 `HollowController`: selected model settings, hole placement, selection, drag, removal, Apply to selected, E channels, undo, picking
-- [ ] 3.3 Hole rendering (category, normal/selected/active styles); model list marks hollowed models
-- [ ] 3.4 `qml/HollowPanel.qml`: shell, new hole values, selection hints, closed cavity list with framing
-- [ ] 3.5 Background trapped resin check in the Hollow mode; Slice panel warning; island check and slicing inputs include hollow state; outdated fingerprint includes it
+- [x] 3.1 Mode bar: Hollow mode, Ctrl+1…4, tooltips; update self-tests using mode shortcuts
+- [x] 3.2 `HollowController`: selected model settings, hole placement, selection, drag, removal, Apply to selected, E channels, undo, picking
+- [x] 3.3 Hole rendering (category, normal/selected/active styles); model list marks hollowed models
+- [x] 3.4 `qml/HollowPanel.qml`: shell, new hole values, selection hints, closed cavity list with framing
+- [x] 3.5 Background trapped resin check in the Hollow mode; Slice panel warning; island check and slicing inputs include hollow state; outdated fingerprint includes it
 
 ## 4. Tests and docs
 
-- [ ] 4.1 GUI self-test `--self-test-hollow`: hollow ring in a layer, hole placement/drag/removal and undo, holes follow a rotation, channel on a model on the plate, trapped resin appears and disappears, supports stay solid, project round trip
-- [ ] 4.2 README, CLAUDE.md (self-test option, layout), `docs/perf/hollowing.md`
+- [x] 4.1 GUI self-test `--self-test-hollow`: hollow ring in a layer, hole placement/drag/removal and undo, holes follow a rotation, channel on a model on the plate, trapped resin appears and disappears, supports stay solid, project round trip
+- [x] 4.2 README, CLAUDE.md (self-test option, layout), `docs/perf/hollowing.md`
 - [ ] 4.3 Manual check by the user

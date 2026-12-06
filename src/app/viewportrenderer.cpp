@@ -1,5 +1,6 @@
 #include "viewportrenderer.h"
 
+#include "hollowcontroller.h"
 #include "islandcontroller.h"
 #include "supportcontroller.h"
 #include "viewportitem.h"
@@ -428,15 +429,27 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     // Island markers (Supports mode): small red octahedra of constant screen size after the gizmo vertices,
     // drawn with the depth test (the model hides them; the island list keeps them findable).
     m_markerFirst = m_gizmoVertices.size();
+    std::vector<core::Vec3d> markers; // islands (Supports mode) and closed cavities (Hollow mode)
     if (const IslandController* islands = IslandController::instance();
         islands && item->islandMarkersShown()) {
+        for (const auto& i : islands->islands()) {
+            markers.push_back(i.center);
+        }
+    }
+    if (const HollowController* hollow = HollowController::instance();
+        hollow && item->trappedMarkersShown()) {
+        for (const auto& t : hollow->trapped()) {
+            markers.push_back(t.center);
+        }
+    }
+    if (!markers.empty()) {
         core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
-        const auto& list = islands->islands();
+        const auto& list = markers;
         const std::size_t n = std::min<std::size_t>(list.size(), kMaxIslandMarkers);
         m_gizmoVertices.reserve(m_gizmoVertices.size() + n * 24);
         for (std::size_t k = 0; k < n; ++k) {
-            const core::Vec3 c{static_cast<float>(list[k].center.x), static_cast<float>(list[k].center.y),
-                               static_cast<float>(list[k].center.z)};
+            const core::Vec3 c{static_cast<float>(list[k].x), static_cast<float>(list[k].y),
+                               static_cast<float>(list[k].z)};
             const float s = gv.worldPerPixel(c) * 6.0f;
             const core::Vec3 v[6] = {{c.x + s, c.y, c.z}, {c.x - s, c.y, c.z}, {c.x, c.y + s, c.z},
                                      {c.x, c.y - s, c.z}, {c.x, c.y, c.z + s}, {c.x, c.y, c.z - s}};

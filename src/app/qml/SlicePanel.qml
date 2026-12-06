@@ -304,6 +304,15 @@ Pane {
             Label { text: qsTr("Sliced in"); opacity: 0.7 }
             Label { text: qsTr("%1 s").arg(Number(Slicing.stats.sliceSeconds || 0).toFixed(2)); opacity: 0.7 }
         }
+        Label {
+            objectName: "trappedWarning"
+            Layout.fillWidth: true
+            visible: Slicing.hasResult && (Slicing.stats.trapped || 0) > 0
+            text: qsTr("⚠ %n closed cavity(ies) in hollowed models: resin stays trapped without a drain hole", "",
+                       Slicing.stats.trapped || 0)
+            color: "#ffcc80"
+            wrapMode: Text.Wrap
+        }
         ColumnLayout {
             Layout.fillWidth: true
             visible: Slicing.previewActive

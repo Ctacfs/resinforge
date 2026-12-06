@@ -2431,14 +2431,18 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
         waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
     });
     steps->push_back([=] {
-        // Mode shortcuts (Ctrl+3, Ctrl+1, Ctrl+2).
-        key(Qt::Key_3, QStringLiteral("3"), Qt::ControlModifier);
-        c->expect(window->property("mode").toString() == QStringLiteral("slice"), QStringLiteral("Ctrl+3: Slice"));
+        // Mode shortcuts (Ctrl+4, Ctrl+1, Ctrl+2, Ctrl+3).
+        key(Qt::Key_4, QStringLiteral("4"), Qt::ControlModifier);
+        c->expect(window->property("mode").toString() == QStringLiteral("slice"),
+                  QStringLiteral("Ctrl+4: Slice"));
         key(Qt::Key_1, QStringLiteral("1"), Qt::ControlModifier);
         c->expect(window->property("mode").toString() == QStringLiteral("transform"),
                   QStringLiteral("Ctrl+1: Transform"));
         key(Qt::Key_2, QStringLiteral("2"), Qt::ControlModifier);
-        c->expect(supports->active(), QStringLiteral("Ctrl+2: Supports mode"));
+        c->expect(window->property("mode").toString() == QStringLiteral("hollow"),
+                  QStringLiteral("Ctrl+2: Hollow"));
+        key(Qt::Key_3, QStringLiteral("3"), Qt::ControlModifier);
+        c->expect(supports->active(), QStringLiteral("Ctrl+3: Supports mode"));
         const auto& o = scene->scene().objects()[0];
         const auto w = scene->worldTransform(o);
         const auto& pos = o.mesh->positions();
@@ -2612,16 +2616,17 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
                       b1.problem == core::SupportProblem::None,
                   QStringLiteral("node stops below its branch start"));
         scene->undo();
-        // The trunk top (one point with the end of the main tip's cone) moves up and down; it stops just below
-        // the contact point.
+        // The trunk top (one point with the end of the main tip's cone) moves up and down; it stops just
+        // below the contact point.
         began = supports->beginTipDrag({}, {0, 0, -1}, 0);
         if (began) {
             supports->dragTip({b0.trunkTop.x + 40, b0.trunkTop.y, b0.trunkTop.z + 1.0}, {-1, 0, 0});
         }
         auto b2 = built(*trunkId);
-        c->expect(began && std::abs(b2.trunkTop.z - b0.trunkTop.z - 1.0) < 0.01 &&
-                      core::length(b2.tipA - b2.trunkTop) < 1e-6 && b2.problem == core::SupportProblem::None,
-                  QStringLiteral("trunk top up 1 mm (%1), the cone ends there").arg(b2.trunkTop.z - b0.trunkTop.z));
+        c->expect(
+            began && std::abs(b2.trunkTop.z - b0.trunkTop.z - 1.0) < 0.01 &&
+                core::length(b2.tipA - b2.trunkTop) < 1e-6 && b2.problem == core::SupportProblem::None,
+            QStringLiteral("trunk top up 1 mm (%1), the cone ends there").arg(b2.trunkTop.z - b0.trunkTop.z));
         if (began) {
             supports->dragTip({b0.trunkTop.x + 40, b0.trunkTop.y, b0.trunkTop.z + 30.0}, {-1, 0, 0});
             supports->endTipDrag(false);
@@ -2695,4 +2700,224 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
         later(300);
     });
     QTimer::singleShot(0, window, [next] { (*next)(); });
+}
+
+#include "hollowcontroller.h"
+
+void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinController* resins,
+                       SliceController* slicing, ProjectController* project, const QString& screenshot)
+{
+    namespace core = resinforge::core;
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    HollowController* hollow = HollowController::instance();
+    SupportController* supports = SupportController::instance();
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-hollow: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-hollow:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > timeoutMs) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(30, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto center = std::make_shared<core::Vec3d>();
+    auto radius = std::make_shared<double>(0);
+    auto object = [=]() -> const core::SceneObject& { return scene->scene().objects()[0]; };
+    auto holes = [=] {
+        const auto& o = object();
+        return o.hollow ? o.hollow->holes : std::vector<core::DrainHole>{};
+    };
+    auto worldOf = [=](const core::SupportTip& t) {
+        const auto w = scene->worldTransform(object());
+        return w.linear * t.point + w.translation;
+    };
+    // A ray from outside toward the center along `dir` at height dz (relative to the center).
+    auto clickFrom = [=](core::Vec3d dir, double dz, bool ctrl = false) {
+        const core::Vec3d o = *center + core::Vec3d{0, 0, dz} - dir * 100.0;
+        hollow->click(o, dir, ctrl);
+    };
+    auto checked = [=](int expected) {
+        return [=] {
+            return hollow->checked() && !hollow->checking() && int(hollow->trapped().size()) == expected;
+        };
+    };
+    auto checkStart = std::make_shared<QElapsedTimer>();
+    auto saved = std::make_shared<core::HollowState>();
+    const QString projectPath = QFileInfo(screenshot).absolutePath() + QStringLiteral("/hollow.rfproj");
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    steps->push_back([=] {
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+        resins->setField(QStringLiteral("layerHeightMm"), 0.2);
+        resins->setField(QStringLiteral("antiAliasing"), 1);
+#else
+        (void)resins;
+#endif
+        c->expect(hollow && supports, QStringLiteral("controllers"));
+        window->setProperty("mode", QStringLiteral("hollow"));
+        c->expect(hollow->active() && !supports->active(), QStringLiteral("Hollow mode"));
+        c->expect(hollow->hasTarget() && !hollow->hollowEnabled(),
+                  QStringLiteral("single model is the target"));
+        const auto w = scene->worldTransform(object());
+        *center = (w.bounds.min + w.bounds.max) * 0.5;
+        *radius = (w.bounds.max.x - w.bounds.min.x) * 0.5;
+        waitFor([=] { return supports->placed().has_value(); }, 20000, QStringLiteral("BVH prepared"));
+    });
+    // Hollow on (one undo step), then the automatic check finds the closed cavity (the sphere stands on the
+    // plate).
+    steps->push_back([=] {
+        hollow->setHollowEnabled(true);
+        c->expect(object().hollowed() && hollow->hollowEnabled(), QStringLiteral("Hollow on"));
+        c->expect(scene->models()->data(scene->models()->index(0), ModelListModel::HollowedRole).toBool(),
+                  QStringLiteral("model list marks the hollowed model"));
+        scene->undo();
+        c->expect(!object().hollowed(), QStringLiteral("undo: solid again"));
+        scene->redo();
+        c->expect(object().hollowed(), QStringLiteral("redo: hollow"));
+        checkStart->start();
+        later(100);
+    });
+    steps->push_back([=] {
+        c->expect(hollow->checking(), QStringLiteral("check pending after a change"));
+        waitFor(checked(1), 30000, QStringLiteral("one closed cavity without holes"));
+    });
+    steps->push_back([=] {
+        qInfo("self-test-hollow: trapped check in %lld ms (incl. %d ms debounce), %.0f mm³",
+              checkStart->elapsed(), HollowController::kDebounceMs, hollow->trapped()[0].volumeMm3);
+        // A hole on the side reaches the cavity (depth = wall + 1 mm).
+        clickFrom({-1, 0, 0}, 0);
+        const auto hs = holes();
+        c->expect(hs.size() == 1, QStringLiteral("hole placed (%1)").arg(hs.size()));
+        c->expect(hollow->selectedCount() == 1, QStringLiteral("new hole selected"));
+        if (!hs.empty()) {
+            const core::Vec3d p = worldOf(hs[0].at);
+            c->expect(std::abs(p.x - (center->x + *radius)) < 0.5 && std::abs(p.z - center->z) < 0.5,
+                      QStringLiteral("hole at the clicked point"));
+            c->expect(std::abs(hs[0].depth - 3.0) < 1e-9 && std::abs(hs[0].diameter - 3.0) < 1e-9,
+                      QStringLiteral("default diameter and depth"));
+        }
+        waitFor(checked(0), 30000, QStringLiteral("hole opens the cavity"));
+    });
+    // Selection by click, X, undo.
+    steps->push_back([=] {
+        hollow->clearSelection();
+        clickFrom({-1, 0, 0}, 0);
+        c->expect(holes().size() == 1 && hollow->selectedCount() == 1,
+                  QStringLiteral("click on the hole selects it (no new hole)"));
+        hollow->deleteSelected();
+        c->expect(holes().empty(), QStringLiteral("X removes the hole"));
+        scene->undo();
+        c->expect(holes().size() == 1, QStringLiteral("undo brings the hole back"));
+        // Drag along the surface: one undo step.
+        hollow->clearSelection();
+        clickFrom({-1, 0, 0}, 0);
+        const core::DrainHole before = holes()[0];
+        const core::Vec3d o0 = *center + core::Vec3d{100, 0, 0};
+        c->expect(hollow->beginDrag(o0, {-1, 0, 0}), QStringLiteral("drag starts on the selected hole"));
+        for (int k = 1; k <= 5; ++k) {
+            hollow->drag(o0 + core::Vec3d{0, 2.0 * k, 0}, {-1, 0, 0});
+        }
+        hollow->endDrag(false);
+        const core::Vec3d moved = worldOf(holes()[0].at);
+        c->expect(std::abs(moved.y - (center->y + 10.0)) < 0.5, QStringLiteral("hole followed the drag"));
+        scene->undo();
+        c->expect(holes()[0] == before, QStringLiteral("one undo step for the drag"));
+        // Rotation: the hole stays on the same model point.
+        core::Placement p = object().placement;
+        p.rotationDeg.x += 90;
+        scene->scene().setPlacement(object().id, p);
+        scene->supportsEdited();
+        const core::Vec3d rotated = worldOf(holes()[0].at);
+        const auto w = scene->worldTransform(object());
+        const core::Vec3d mid = (w.bounds.min + w.bounds.max) * 0.5;
+        c->expect(std::abs(core::length(rotated - mid) - *radius) < 0.5 && std::abs(rotated.x - mid.x) > 25,
+                  QStringLiteral("hole follows the rotation"));
+        scene->undo();
+        // Remove the side hole: closed again.
+        hollow->clearSelection();
+        clickFrom({-1, 0, 0}, 0);
+        hollow->deleteSelected();
+        waitFor(checked(1), 30000, QStringLiteral("closed again without the hole"));
+    });
+    // Model on the plate: a hole in the bottom is closed by the plate until a channel leads to the side.
+    steps->push_back([=] {
+        clickFrom({0, 0, 1}, 0);
+        c->expect(holes().size() == 1 && worldOf(holes()[0].at).z < 1.0, QStringLiteral("bottom hole"));
+        later(100);
+    });
+    steps->push_back([=] { waitFor(checked(1), 30000, QStringLiteral("bottom hole alone stays closed")); });
+    steps->push_back([=] {
+        hollow->startGrow();
+        c->expect(hollow->growing(), QStringLiteral("E: channel tool"));
+        clickFrom({1, 0, 0}, -(center->z - 3.0)); // the -X side, 3 mm above the plate
+        hollow->stopGrow();
+        c->expect(!holes().empty() && holes()[0].channels.size() == 1, QStringLiteral("channel added"));
+        waitFor(checked(0), 30000, QStringLiteral("channel opens the cavity"));
+    });
+    // Real slice: a ring in the middle layer, no closed cavity.
+    steps->push_back([=] {
+        slicing->slice();
+        waitFor([=] { return !slicing->busy() && slicing->hasResult(); }, 120000, QStringLiteral("sliced"));
+    });
+    steps->push_back([=] {
+        const auto r = slicing->result();
+        const auto& layer = r->layers[std::size_t(std::lround(center->z / r->layerHeightMm))];
+        const double area = layer.litPixels() * r->pixelWidthMm * r->pixelDepthMm;
+        const double outer = M_PI * *radius * *radius, inner = M_PI * (*radius - 2) * (*radius - 2);
+        c->expect(
+            std::abs(area - (outer - inner)) < 0.1 * (outer - inner),
+            QStringLiteral("middle layer is a 2 mm ring (%1 mm², expected %2)").arg(area).arg(outer - inner));
+        c->expect(slicing->stats().value(QStringLiteral("trapped")).toInt() == 0,
+                  QStringLiteral("no closed cavity in the slice"));
+        *saved = *object().hollow;
+        project->saveAs(QUrl::fromLocalFile(projectPath));
+        waitFor([=] { return !project->busy(); }, 20000, QStringLiteral("project saved"));
+    });
+    steps->push_back([=] {
+        hollow->setHollowEnabled(false);
+        project->open(QUrl::fromLocalFile(projectPath));
+        waitFor(
+            [=] {
+                return !project->busy() && scene->scene().objects().size() == 1 && object().hollow &&
+                       object().hollowed();
+            },
+            20000, QStringLiteral("project reopened"));
+    });
+    steps->push_back([=] {
+        c->expect(*object().hollow == *saved, QStringLiteral("hollow settings and holes round trip"));
+        later(300);
+    });
+    (*next)();
 }

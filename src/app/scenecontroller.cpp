@@ -105,6 +105,8 @@ QVariant ModelListModel::data(const QModelIndex& index, int role) const
             return m.supports ? static_cast<int>(m.supports->supports.size()) : 0;
         case SupportsChangedRole:
             return m.supports && m.supports->changedAfterSupports;
+        case HollowedRole:
+            return m.hollow && m.hollow->enabled;
         default:
             return {};
         }
@@ -133,6 +135,8 @@ QVariant ModelListModel::data(const QModelIndex& index, int role) const
         return o.supports ? static_cast<int>(o.supports->supports.size()) : 0;
     case SupportsChangedRole:
         return o.supports && o.supports->changedAfterSupports;
+    case HollowedRole:
+        return o.hollowed();
     default:
         return {};
     }
@@ -150,7 +154,8 @@ QHash<int, QByteArray> ModelListModel::roleNames() const
             {EmbeddedRole, "embedded"},
             {LinkedRole, "linked"},
             {SupportCountRole, "supportCount"},
-            {SupportsChangedRole, "supportsChanged"}};
+            {SupportsChangedRole, "supportsChanged"},
+            {HollowedRole, "hollowed"}};
 }
 
 void ModelListModel::refresh(bool structureChanged)
@@ -163,7 +168,7 @@ void ModelListModel::refresh(bool structureChanged)
     } else if (m_rows > 0) {
         emit dataChanged(index(0), index(m_rows - 1),
                          {OutOfVolumeRole, SelectedRole, EmbeddedRole, ChangedRole, SupportCountRole,
-                          SupportsChangedRole});
+                          SupportsChangedRole, HollowedRole});
     }
 }
 

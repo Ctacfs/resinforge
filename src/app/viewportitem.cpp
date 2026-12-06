@@ -1,5 +1,6 @@
 #include "viewportitem.h"
 
+#include "hollowcontroller.h"
 #include "islandcontroller.h"
 #include "preferences.h"
 #include "printercontroller.h"
@@ -139,6 +140,16 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
                 update();
             });
         }
+        if (HollowController* hollow = HollowController::instance()) {
+            connect(hollow, &HollowController::geometryChanged, this, &ViewportItem::onSceneChanged);
+            connect(hollow, &HollowController::trappedChanged, this, [this] { update(); });
+            connect(hollow, &HollowController::focusRequested, this, [this](QVector3D p) {
+                m_camera.setTarget({p.x(), p.y(), p.z()});
+                m_camera.setDistance(60.0f);
+                touchPivotMarker();
+                update();
+            });
+        }
         connect(scene, &SceneController::loadingCountChanged, this, &ViewportItem::loadingChanged);
         connect(scene, &SceneController::firstModelAdded, this, [this] {
             onSceneChanged();
@@ -231,6 +242,19 @@ void ViewportItem::onSceneChanged()
                 m_worldBounds.extend(b.min);
                 m_worldBounds.extend(b.max);
             }
+            m_items.push_back(std::move(item));
+        }
+    }
+    if (HollowController* hollow = HollowController::instance()) {
+        for (auto& shown : hollow->displayItems()) {
+            RenderItem item;
+            item.id = shown.owner;
+            item.mesh = std::move(shown.mesh);
+            item.style = shown.style == HollowController::DisplayItem::Active ? RenderItem::SupportActive
+                         : shown.style == HollowController::DisplayItem::Selected
+                             ? RenderItem::SupportSelected
+                             : RenderItem::Support;
+            item.category = core::ViewCategory::Holes;
             m_items.push_back(std::move(item));
         }
     }
@@ -393,6 +417,32 @@ void ViewportItem::resetView()
 void ViewportItem::mousePressEvent(QMouseEvent* event)
 {
     forceActiveFocus(Qt::MouseFocusReason);
+    if (HollowController* hollow = HollowController::instance(); hollow && hollow->active()) {
+        if (hollow->dragging()) {
+            if (event->button() == Qt::RightButton) {
+                hollow->endDrag(true);
+                m_dragButton = Qt::NoButton;
+            }
+            event->accept();
+            return;
+        }
+        if (hollow->growing() && event->button() == Qt::RightButton) {
+            hollow->stopGrow();
+            event->accept();
+            return;
+        }
+        if (event->button() == Qt::LeftButton && m_dragButton == Qt::NoButton) {
+            const core::Ray r = rayAt(event->position());
+            if (hollow->beginDrag({r.origin.x, r.origin.y, r.origin.z},
+                                  {r.direction.x, r.direction.y, r.direction.z})) {
+                m_dragButton = Qt::LeftButton;
+                m_pressPos = m_lastMousePos = event->position();
+                m_movedSincePress = false;
+                event->accept();
+                return;
+            }
+        }
+    }
     if (SupportController* supports = SupportController::instance(); supports && supports->active()) {
         if (supports->tipDragging() || supports->moving()) {
             if (event->button() == Qt::RightButton) {
@@ -472,6 +522,12 @@ void ViewportItem::mousePressEvent(QMouseEvent* event)
 
 void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 {
+    if (HollowController* hollow = HollowController::instance(); hollow && hollow->dragging()) {
+        const core::Ray r = rayAt(event->position());
+        hollow->drag({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z});
+        event->accept();
+        return;
+    }
     if (SupportController* supports = SupportController::instance(); supports && supports->tipDragging()) {
         const core::Ray r = rayAt(event->position());
         supports->dragTip({r.origin.x, r.origin.y, r.origin.z},
@@ -517,6 +573,20 @@ void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 
 void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (HollowController* hollow = HollowController::instance();
+        hollow && hollow->dragging() && event->button() == Qt::LeftButton) {
+        // A press and release without movement on a selected hole is a click (selects only that hole).
+        const bool click = QLineF(m_pressPos, event->position()).length() < 4.0;
+        hollow->endDrag(false);
+        m_dragButton = Qt::NoButton;
+        if (click) {
+            const core::Ray r = rayAt(event->position());
+            hollow->click({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z},
+                          event->modifiers().testFlag(Qt::ControlModifier));
+        }
+        event->accept();
+        return;
+    }
     if (SupportController* supports = SupportController::instance();
         supports && supports->tipDragging() && event->button() == Qt::LeftButton) {
         supports->endTipDrag(false);
@@ -541,7 +611,12 @@ void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
     }
     if (event->button() == m_dragButton) {
         SupportController* supports = SupportController::instance();
-        if (m_dragButton == Qt::LeftButton && !m_movedSincePress && supports && supports->active()) {
+        HollowController* hollow = HollowController::instance();
+        if (m_dragButton == Qt::LeftButton && !m_movedSincePress && hollow && hollow->active()) {
+            const core::Ray r = rayAt(event->position());
+            hollow->click({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z},
+                          event->modifiers().testFlag(Qt::ControlModifier));
+        } else if (m_dragButton == Qt::LeftButton && !m_movedSincePress && supports && supports->active()) {
             const core::Ray r = rayAt(event->position());
             supports->click({r.origin.x, r.origin.y, r.origin.z},
                             {r.direction.x, r.direction.y, r.direction.z},
@@ -1156,6 +1231,12 @@ bool ViewportItem::overhangsShown() const
 {
     const SupportController* supports = SupportController::instance();
     return m_viewSettings.overhangs && supports && supports->active();
+}
+
+bool ViewportItem::trappedMarkersShown() const
+{
+    const HollowController* hollow = HollowController::instance();
+    return hollow && hollow->checkEnabled() && hollow->checked();
 }
 
 bool ViewportItem::islandMarkersShown() const

@@ -1,8 +1,8 @@
 #pragma once
 
-// Hollowing: per-model settings and drain holes (stored on scene objects in model coordinates), hole and channel
-// cylinders in world space, and the layer-stack pass used by the slicer: 3D cavity on a coarse grid, hole cutting
-// and closed-cavity ("trapped resin") detection. Qt-free. See openspec change "add-hollowing".
+// Hollowing: per-model settings and drain holes (stored on scene objects in model coordinates), hole and
+// channel cylinders in world space, and the layer-stack pass used by the slicer: 3D cavity on a coarse grid,
+// hole cutting and closed-cavity ("trapped resin") detection. Qt-free. See openspec change "add-hollowing".
 
 #include "resinforge/core/layerimage.hpp"
 #include "resinforge/core/mathd.hpp"
@@ -21,10 +21,10 @@ using HoleId = std::uint32_t;
 struct DrainHole
 {
     HoleId id = 0;
-    SupportTip at;                     // surface point and outward normal, mesh coordinates
-    double diameter = 3.0;             // mm
-    double depth = 3.0;                // mm into the model from the surface
-    std::vector<SupportTip> channels;  // channel ends on the surface (mesh coordinates)
+    SupportTip at;                    // surface point and outward normal, mesh coordinates
+    double diameter = 3.0;            // mm
+    double depth = 3.0;               // mm into the model from the surface
+    std::vector<SupportTip> channels; // channel ends on the surface (mesh coordinates)
     bool operator==(const DrainHole&) const = default;
 };
 
@@ -52,11 +52,13 @@ struct HoleCylinder
     double radius = 0;
 };
 
-// The hole's cylinder followed by one cylinder per channel. A channel runs from just outside its end point to the
-// point of the hole axis at the end point's height (clamped to the hole between the surface and its inner end).
+// The hole's cylinder followed by one cylinder per channel. A channel runs from just outside its end point to
+// the point of the hole axis at the end point's height (clamped to the hole between the surface and its inner
+// end).
 std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation);
 // All cylinders of a state's holes.
-std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& linear, const Vec3d& translation);
+std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& linear,
+                                        const Vec3d& translation);
 // True when the world point is inside the cylinder.
 bool insideCylinder(const HoleCylinder& c, Vec3d p);
 
@@ -76,11 +78,11 @@ struct HollowLayerParams
     double originX = 0, originY = 0;
     double wallMm = 2.0;
     std::vector<HoleCylinder> holes;
-    double cavityCellMm = 0.1;        // target cavity grid cell (rounded to whole pixels / layers)
-    double minTrappedMm3 = 1.0;       // smaller closed cavities are ignored
+    double cavityCellMm = 0.1;             // target cavity grid cell (rounded to whole pixels / layers)
+    double minTrappedMm3 = 1.0;            // smaller closed cavities are ignored
     std::size_t memoryBudget = 100u << 20; // bytes for the distance buffers
-    std::uint64_t tag = 0;            // copied into TrappedCavity::object
-    int threads = 0;                  // 0: hardware concurrency
+    std::uint64_t tag = 0;                 // copied into TrappedCavity::object
+    int threads = 0;                       // 0: hardware concurrency
 };
 
 struct HollowLayerResult
@@ -90,9 +92,9 @@ struct HollowLayerResult
 };
 
 // Hollows one model's own layers in place (cavity cells and hole/channel pixels cleared) and finds closed
-// cavities. Below the first layer the plate is closed when the model's first lit layer is layer 0, open otherwise.
-// Returns nullopt when stopped.
-std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, const HollowLayerParams& params,
-                                              std::stop_token stop = {});
+// cavities. Below the first layer the plate is closed when the model's first lit layer is layer 0, open
+// otherwise. Returns nullopt when stopped.
+std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers,
+                                              const HollowLayerParams& params, std::stop_token stop = {});
 
 } // namespace resinforge::core

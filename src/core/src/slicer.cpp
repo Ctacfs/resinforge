@@ -226,7 +226,8 @@ namespace {
 
 // Rasterizes `objects` into `out` (layerCount layers, already sized). Returns false when stopped.
 bool rasterizeObjects(const SliceInput& in, const std::vector<const SliceObject*>& objects, int layerCount,
-                      std::vector<LayerImage>& out, SliceProgress* progress, std::stop_token stop, int threads)
+                      std::vector<LayerImage>& out, SliceProgress* progress, std::stop_token stop,
+                      int threads)
 {
     const int subRows = std::clamp(in.antiAliasing, 1, 16);
     std::size_t triCount = 0;

@@ -9,9 +9,10 @@ ApplicationWindow {
 
     property url initialFile
     property bool openPreferencesOnStart: false
-    // Active workspace mode: "transform", "supports" or "slice".
+    // Active workspace mode: "transform", "hollow", "supports" or "slice".
     property string mode: "transform"
     Binding { target: Supports; property: "active"; value: window.mode === "supports" }
+    Binding { target: Hollow; property: "active"; value: window.mode === "hollow" }
 
     width: 1400
     height: 900
@@ -71,8 +72,8 @@ ApplicationWindow {
             saveProjectDialog.open()
     }
 
-    // Workspace modes: Ctrl+1/2/3 (Cmd on macOS); shown in the mode buttons' tooltips.
-    readonly property var modeKeys: ["transform", "supports", "slice"]
+    // Workspace modes: Ctrl+1…4 (Cmd on macOS); shown in the mode buttons' tooltips.
+    readonly property var modeKeys: ["transform", "hollow", "supports", "slice"]
     Shortcut {
         sequence: "Ctrl+1"
         context: Qt.ApplicationShortcut
@@ -81,10 +82,15 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+2"
         context: Qt.ApplicationShortcut
-        onActivated: window.mode = "supports"
+        onActivated: window.mode = "hollow"
     }
     Shortcut {
         sequence: "Ctrl+3"
+        context: Qt.ApplicationShortcut
+        onActivated: window.mode = "supports"
+    }
+    Shortcut {
+        sequence: "Ctrl+4"
         context: Qt.ApplicationShortcut
         onActivated: window.mode = "slice"
     }
@@ -191,9 +197,12 @@ ApplicationWindow {
         id: deleteAction
         text: qsTr("&Delete")
         shortcut: StandardKey.Delete
-        // In the Supports mode Delete removes the selected supports, not the models.
-        enabled: window.mode === "supports" ? Supports.selectedCount > 0 : Scene.selectionCount > 0
-        onTriggered: window.mode === "supports" ? Supports.deleteSelected() : Scene.removeSelected()
+        // In the Supports / Hollow modes Delete removes the selected supports / drain holes, not the models.
+        enabled: window.mode === "supports" ? Supports.selectedCount > 0
+                 : window.mode === "hollow" ? Hollow.selectedCount > 0 || Hollow.channelSelected
+                 : Scene.selectionCount > 0
+        onTriggered: window.mode === "supports" ? Supports.deleteSelected()
+                     : window.mode === "hollow" ? Hollow.deleteSelected() : Scene.removeSelected()
     }
     Action {
         id: duplicateAction
@@ -275,6 +284,7 @@ ApplicationWindow {
             Repeater {
                 model: [
                     { key: "transform", label: qsTr("Transform"), available: true },
+                    { key: "hollow", label: qsTr("Hollow"), available: true },
                     { key: "supports", label: qsTr("Supports"), available: true },
                     { key: "slice", label: qsTr("Slice"), available: true }
                 ]
@@ -652,9 +662,10 @@ ApplicationWindow {
             Layout.minimumWidth: 340
             Layout.maximumWidth: 340
             Layout.fillHeight: true
-            currentIndex: ["transform", "supports", "slice"].indexOf(window.mode)
+            currentIndex: ["transform", "hollow", "supports", "slice"].indexOf(window.mode)
 
             TransformPanel {}
+            HollowPanel {}
             SupportPanel {}
             SlicePanel {}
         }

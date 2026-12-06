@@ -148,7 +148,7 @@ TEST(Hollow, HoleOpensTheCavity)
     in.objects.push_back(object(share(test::makeSphere(40000, 20.0f)), {0, 0, 25}, 2.0, {hole}));
     const auto r = core::slice(in);
     ASSERT_TRUE(r);
-    EXPECT_EQ(pixelAt(*r, 19.0, 0, 25), 0);   // the wall is cut at the hole
+    EXPECT_EQ(pixelAt(*r, 19.0, 0, 25), 0);     // the wall is cut at the hole
     EXPECT_EQ(pixelAt(*r, 19.0, 3.0, 25), 255); // next to it the wall stays
     EXPECT_TRUE(r->trapped.empty());
 }
@@ -164,15 +164,15 @@ TEST(Hollow, ThinPartStaysSolidAndSolidObjectsMerge)
     const auto r = core::slice(in);
     ASSERT_TRUE(r);
     EXPECT_EQ(pixelAt(*r, 0, 0, 6.5), 255);
-    EXPECT_EQ(pixelAt(*r, 30, 30, 30), 255);  // the solid box
-    EXPECT_EQ(pixelAt(*r, 35, 30, 30), 0);    // the sphere's cavity around it
+    EXPECT_EQ(pixelAt(*r, 30, 30, 30), 255);   // the solid box
+    EXPECT_EQ(pixelAt(*r, 35, 30, 30), 0);     // the sphere's cavity around it
     EXPECT_EQ(pixelAt(*r, 44.0, 30, 30), 255); // the sphere's wall
 }
 
 TEST(Hollow, ModelOnThePlateNeedsAChannel)
 {
-    // 20 mm cube standing on the plate, wall 2 mm. A hole in the bottom face goes up into the cavity, but the plate
-    // closes it; a channel from the hole axis to the side wall opens it.
+    // 20 mm cube standing on the plate, wall 2 mm. A hole in the bottom face goes up into the cavity, but the
+    // plate closes it; a channel from the hole axis to the side wall opens it.
     auto cube = share(test::makeBox({-10, -10, 0}, {10, 10, 20}));
     core::HollowState st;
     st.enabled = true;
@@ -195,6 +195,36 @@ TEST(Hollow, ModelOnThePlateNeedsAChannel)
     r = run(st);
     ASSERT_TRUE(r);
     EXPECT_EQ(pixelAt(*r, 9.0, 0, 1.0), 0); // the channel through the wall
+    EXPECT_TRUE(r->trapped.empty());
+}
+
+TEST(Hollow, SphereOnThePlateBottomHoleAndSideChannel)
+{
+    // 60 mm sphere on the plate: a bottom hole is closed by the plate, a channel to the side 3 mm up opens
+    // it.
+    auto sphere = share(test::makeSphere(50000, 30.0f));
+    core::HollowState st;
+    st.enabled = true;
+    st.wall = 2;
+    core::DrainHole h;
+    h.at = {{0, 0, -30}, {0, 0, -1}};
+    h.depth = 3;
+    st.holes.push_back(h);
+    const core::Vec3d t{0, 0, 30};
+    auto run = [&](const core::HollowState& s) {
+        SliceInput in = screen();
+        in.objects.push_back(object(sphere, t, s.wall, core::holeCylinders(s, Mat3d::identity(), t)));
+        return core::slice(in);
+    };
+    auto r = run(st);
+    ASSERT_TRUE(r);
+    EXPECT_EQ(r->trapped.size(), 1u);
+    const double x = -std::sqrt(30.0 * 30.0 - 27.0 * 27.0);
+    st.holes[0].channels.push_back({{x, 0, -27}, core::normalize(core::Vec3d{x, 0, -27})});
+    r = run(st);
+    ASSERT_TRUE(r);
+    EXPECT_EQ(pixelAt(*r, x + 1.0, 0, 3.0), 0);
+    EXPECT_EQ(pixelAt(*r, 0, 0, 1.0), 0);
     EXPECT_TRUE(r->trapped.empty());
 }
 
@@ -227,8 +257,8 @@ TEST(LayerImage, MaxOfIsTheUnion)
     EXPECT_EQ(m.maxY(), 1);
 }
 
-// Budget (reference machine): the 1 M triangle, 50 mm benchmark model hollowed (2 mm wall, 4 holes) slices in at
-// most twice the solid time with at most 150 MB of extra buffers; the coarse check (0.1 mm) within 1.5 s.
+// Budget (reference machine): the 1 M triangle, 50 mm benchmark model hollowed (2 mm wall, 4 holes) slices in
+// at most twice the solid time with at most 150 MB of extra buffers; the coarse check (0.1 mm) within 1.5 s.
 TEST(HollowPerf, BenchmarkModel)
 {
     auto mesh = share(test::makeSphere(1000000, 25.0f));
@@ -258,9 +288,10 @@ TEST(HollowPerf, BenchmarkModel)
     const auto rc = core::slice(coarse);
     ASSERT_TRUE(rc);
     EXPECT_EQ(rc->trapped.size(), 1u);
-    std::printf("[ perf ] hollow: solid %.2f s, hollowed %.2f s (hollow part %.2f s), buffers %.1f MB; coarse "
-                "check %.2f s, %u threads\n",
-                rs->seconds, rh->seconds, rh->hollowSeconds, double(rh->hollowBufferBytes) / 1e6, rc->seconds,
-                std::thread::hardware_concurrency());
+    std::printf(
+        "[ perf ] hollow: solid %.2f s, hollowed %.2f s (hollow part %.2f s), buffers %.1f MB; coarse "
+        "check %.2f s, %u threads\n",
+        rs->seconds, rh->seconds, rh->hollowSeconds, double(rh->hollowBufferBytes) / 1e6, rc->seconds,
+        std::thread::hardware_concurrency());
     EXPECT_LE(rh->hollowBufferBytes, std::size_t(150) << 20);
 }

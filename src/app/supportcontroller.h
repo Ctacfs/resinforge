@@ -174,6 +174,8 @@ public:
     // Valid supports and rafts of all models for slicing (builds missing BVHs synchronously).
     std::vector<std::shared_ptr<const resinforge::core::Mesh>> sliceMeshes();
     resinforge::core::BvhCache& bvhs() { return m_bvhs; }
+    // Placed objects with BVHs; nullopt (and a background build started) while some BVH is missing.
+    std::optional<std::vector<resinforge::core::PlacedObject>> placed(bool block = false);
     std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>> selection() const
     {
         return m_selection;
@@ -220,8 +222,6 @@ private:
         std::vector<resinforge::core::BuiltSupport> built; // all chunks (picking)
         std::size_t invalidCount = 0, steepCount = 0;
     };
-    // Placed objects with BVHs; nullopt (and a background build started) while some BVH is missing.
-    std::optional<std::vector<resinforge::core::PlacedObject>> placed(bool block = false);
     void prepare();
     const Cache* geometry(const resinforge::core::SceneObject& o,
                           const std::vector<resinforge::core::PlacedObject>& all, bool withSelection);

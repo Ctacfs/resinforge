@@ -43,7 +43,8 @@ struct SceneObject
     std::shared_ptr<const ModelSource> source; // shared like the mesh; may be null (generated meshes)
     std::shared_ptr<const SupportSet>
         supports; // null or empty: no supports; replaced (never mutated) on change
-    std::shared_ptr<const HollowState> hollow; // null: solid, no drain holes; replaced (never mutated) on change
+    std::shared_ptr<const HollowState>
+        hollow; // null: solid, no drain holes; replaced (never mutated) on change
 
     [[nodiscard]] bool hollowed() const { return hollow && hollow->enabled; }
     bool operator==(const SceneObject& o) const

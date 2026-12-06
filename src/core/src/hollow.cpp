@@ -75,7 +75,8 @@ std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& line
     return out;
 }
 
-std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& linear, const Vec3d& translation)
+std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& linear,
+                                        const Vec3d& translation)
 {
     std::vector<HoleCylinder> out;
     for (const DrainHole& h : state.holes) {
@@ -187,8 +188,8 @@ void decodeRegion(const LayerImage& img, int x0, int y0, int w, int h, std::uint
                     const int xa = std::max(int(p % width), x0);
                     const int xb = std::min(int(rowEnd - std::uint64_t(y) * width), x0 + w);
                     if (xb > xa) {
-                        std::memset(out + std::size_t(y - y0) * std::size_t(w) + std::size_t(xa - x0), r.value,
-                                    std::size_t(xb - xa));
+                        std::memset(out + std::size_t(y - y0) * std::size_t(w) + std::size_t(xa - x0),
+                                    r.value, std::size_t(xb - xa));
                     }
                 }
                 p = rowEnd;
@@ -254,8 +255,7 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
                                               std::stop_token stop)
 {
     HollowLayerResult result;
-    const int threads =
-        P.threads > 0 ? P.threads : int(std::max(1u, std::thread::hardware_concurrency()));
+    const int threads = P.threads > 0 ? P.threads : int(std::max(1u, std::thread::hardware_concurrency()));
     // Bounding box of the lit pixels over all layers.
     int lo = -1, hi = -1, minX = 1 << 30, minY = 1 << 30, maxX = -1, maxY = -1;
     for (int i = 0; i < int(layers.size()); ++i) {
@@ -362,9 +362,11 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
                         continue;
                     }
                     const std::size_t base = std::size_t(ycell[std::size_t(y - ry0)]) * std::size_t(gx);
-                    const int ca = xcell[std::size_t(std::max(xa, 0))], cb = xcell[std::size_t(std::min(xb, rw) - 1)];
+                    const int ca = xcell[std::size_t(std::max(xa, 0))],
+                              cb = xcell[std::size_t(std::min(xb, rw) - 1)];
                     for (int c = ca; c <= cb; ++c) {
-                        const int c0 = std::max(xa + rx0, px0 + c * kx), c1 = std::min(xb + rx0, px0 + (c + 1) * kx);
+                        const int c0 = std::max(xa + rx0, px0 + c * kx),
+                                  c1 = std::min(xb + rx0, px0 + (c + 1) * kx);
                         s.counts[base + std::size_t(c)] += std::uint16_t(c1 - c0);
                     }
                 }
@@ -405,7 +407,8 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
         // Row pass on a binary row: distance to the nearest outside cell in two sweeps (no envelope needed).
         const float fcx = float(cx);
         for (int y = 0; y < bh; ++y) {
-            const std::uint8_t* in = out.inside.data() + std::size_t(y + by0) * std::size_t(gx) + std::size_t(bx0);
+            const std::uint8_t* in =
+                out.inside.data() + std::size_t(y + by0) * std::size_t(gx) + std::size_t(bx0);
             int last = -(1 << 29);
             for (int x = 0; x < bw; ++x) {
                 if (!in[x]) {
@@ -468,8 +471,8 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
         if (stop.stop_requested()) {
             return std::nullopt;
         }
-        result.peakBufferBytes = std::max(result.peakBufferBytes, window.size() * bytesPerZ +
-                                                                      std::size_t(k1 - k0) * cells);
+        result.peakBufferBytes =
+            std::max(result.peakBufferBytes, window.size() * bytesPerZ + std::size_t(k1 - k0) * cells);
 
         // Z pass: exact 3D distances for [k0, k1); the out-of-range neighbours (-1 and gz) are outside.
         const int j0 = std::max(-1, k0 - W), j1 = std::min(gz, k1 - 1 + W); // inclusive
@@ -484,8 +487,8 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
             prepare(s);
             const std::size_t c0 = std::size_t(blk) * kBlock;
             const int nb = int(std::min<std::size_t>(kBlock, cells - c0));
-            // The 3D distance is at most the in-layer one: only cells farther than the wall within their layer
-            // can become cavity.
+            // The 3D distance is at most the in-layer one: only cells farther than the wall within their
+            // layer can become cavity.
             bool needAny = false;
             std::uint8_t need[kBlock] = {};
             for (int k = k0; k < k1; ++k) {
@@ -561,7 +564,8 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
             const std::vector<std::uint8_t>& cav = cavity[std::size_t((l - lo) / kz - k0)];
             for (int y = 0; cut && y < sh; ++y) {
                 std::uint8_t* row = s.region.data() + std::size_t(y) * std::size_t(rw);
-                const std::uint8_t* crow = cav.data() + std::size_t(ycell[std::size_t(y + sy0 - ry0)]) * std::size_t(gx);
+                const std::uint8_t* crow =
+                    cav.data() + std::size_t(ycell[std::size_t(y + sy0 - ry0)]) * std::size_t(gx);
                 const int ce = xcell[std::size_t(rw - 1)];
                 for (int c = xcell[0]; c <= ce; ++c) {
                     if (!crow[c]) {
@@ -584,9 +588,11 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
                     continue;
                 }
                 const int xa = std::max(rx0, int(std::floor((std::min(c.a.x, c.b.x) - r + P.originX) / pw)));
-                const int xb = std::min(rx0 + rw - 1, int(std::ceil((std::max(c.a.x, c.b.x) + r + P.originX) / pw)));
+                const int xb =
+                    std::min(rx0 + rw - 1, int(std::ceil((std::max(c.a.x, c.b.x) + r + P.originX) / pw)));
                 const int ya = std::max(sy0, int(std::floor((std::min(c.a.y, c.b.y) - r + P.originY) / pd)));
-                const int yb = std::min(sy0 + sh - 1, int(std::ceil((std::max(c.a.y, c.b.y) + r + P.originY) / pd)));
+                const int yb =
+                    std::min(sy0 + sh - 1, int(std::ceil((std::max(c.a.y, c.b.y) + r + P.originY) / pd)));
                 for (int y = ya; y <= yb; ++y) {
                     std::uint8_t* row = s.region.data() + std::size_t(y - sy0) * std::size_t(rw);
                     const double wy = (y + 0.5) * pd - P.originY;
@@ -602,7 +608,8 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
             const int sx0 = src.minX(), sx1 = src.maxX() + 1;
             out.appendDarkRows(sy0);
             for (int y = 0; y < sh; ++y) {
-                std::memcpy(s.row.data() + sx0, s.region.data() + std::size_t(y) * std::size_t(rw) + std::size_t(sx0 - rx0),
+                std::memcpy(s.row.data() + sx0,
+                            s.region.data() + std::size_t(y) * std::size_t(rw) + std::size_t(sx0 - rx0),
                             std::size_t(sx1 - sx0));
                 out.appendRow(s.row, sx0, sx1);
             }
@@ -611,8 +618,8 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
             layers[std::size_t(l)] = std::move(out);
         });
 
-        // Closed cavities: empty cells (outside, cavity or hole) linked across rows and z cells. Runs of empty
-        // cells are found in parallel, then labelled and linked in order.
+        // Closed cavities: empty cells (outside, cavity or hole) linked across rows and z cells. Runs of
+        // empty cells are found in parallel, then labelled and linked in order.
         std::vector<std::vector<std::vector<Run>>> zruns(std::size_t(k1 - k0));
         parallelFor(k1 - k0, threads, [&](int i, int t) {
             const int k = k0 + i;

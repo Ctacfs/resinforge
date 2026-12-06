@@ -91,6 +91,7 @@ public:
     // Overhang tint is drawn (Supports mode and the View setting).
     bool overhangsShown() const;
     bool islandMarkersShown() const;
+    bool trappedMarkersShown() const;
     qint64 triangleCount() const;
     bool clickSelectionAvailable() const { return m_idPickSupported; }
     double lastLoadMs() const { return m_lastLoadMs; }

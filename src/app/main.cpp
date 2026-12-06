@@ -1,3 +1,4 @@
+#include "hollowcontroller.h"
 #include "islandcontroller.h"
 #include "preferences.h"
 #include "printercontroller.h"
@@ -185,6 +186,12 @@ int main(int argc, char* argv[])
                        "exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(treeSupportsTestOption);
+    QCommandLineOption hollowTestOption(
+        QStringLiteral("self-test-hollow"),
+        QStringLiteral("Development: hollowing (holes, channels, trapped resin, slicing, project); screenshot, "
+                       "exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(hollowTestOption);
     parser.addPositionalArgument(QStringLiteral("file"),
                                  QStringLiteral("Model (STL) or project (.rfproj) to open."),
                                  QStringLiteral("[file]"));
@@ -226,6 +233,7 @@ int main(int argc, char* argv[])
                                &scene);
     SliceController slicing(&scene, &printers, &resins);
     IslandController islands(&slicing, &supports, &preferences);
+    HollowController hollow(&scene, &supports, &preferences);
     const QString recoveryDir =
         parser.isSet(recoveryDirOption)
             ? parser.value(recoveryDirOption)
@@ -436,6 +444,11 @@ int main(int argc, char* argv[])
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runTreeSupportsSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")),
                                     &scene, &supports, parser.value(treeSupportsTestOption));
+        }
+    }
+    if (parser.isSet(hollowTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runHollowSelfTest(window, &scene, &resins, &slicing, &project, parser.value(hollowTestOption));
         }
     }
     if (parser.isSet(recoveryTestOption) && !engine.rootObjects().isEmpty()) {
