@@ -9,6 +9,7 @@ add_library(resinforge_core STATIC
     src/gizmo.cpp
     src/bvh.cpp
     src/support.cpp
+    src/hollow.cpp
     src/printer.cpp
     src/resin.cpp
     src/layerimage.cpp

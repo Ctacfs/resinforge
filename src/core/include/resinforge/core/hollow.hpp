@@ -1,0 +1,98 @@
+#pragma once
+
+// Hollowing: per-model settings and drain holes (stored on scene objects in model coordinates), hole and channel
+// cylinders in world space, and the layer-stack pass used by the slicer: 3D cavity on a coarse grid, hole cutting
+// and closed-cavity ("trapped resin") detection. Qt-free. See openspec change "add-hollowing".
+
+#include "resinforge/core/layerimage.hpp"
+#include "resinforge/core/mathd.hpp"
+#include "resinforge/core/support.hpp" // SupportTip
+
+#include <cstdint>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <vector>
+
+namespace resinforge::core {
+
+using HoleId = std::uint32_t;
+
+struct DrainHole
+{
+    HoleId id = 0;
+    SupportTip at;                     // surface point and outward normal, mesh coordinates
+    double diameter = 3.0;             // mm
+    double depth = 3.0;                // mm into the model from the surface
+    std::vector<SupportTip> channels;  // channel ends on the surface (mesh coordinates)
+    bool operator==(const DrainHole&) const = default;
+};
+
+struct HollowState
+{
+    bool enabled = false;
+    double wall = 2.0; // mm
+    std::vector<DrainHole> holes;
+    HoleId nextId = 1;
+
+    static constexpr double kMinWall = 0.5, kMaxWall = 10.0;
+    static constexpr double kMinDiameter = 1.0, kMaxDiameter = 10.0;
+    static constexpr double kMinDepth = 0.5, kMaxDepth = 30.0;
+    static constexpr double kOutside = 0.5; // mm a hole or channel starts outside the surface
+
+    [[nodiscard]] const DrainHole* find(HoleId id) const;
+    [[nodiscard]] std::string validate() const; // empty when valid
+    bool operator==(const HollowState&) const = default;
+};
+
+// A straight cylinder with flat ends, world coordinates (mm).
+struct HoleCylinder
+{
+    Vec3d a, b; // a: outer end (outside the surface), b: inner end
+    double radius = 0;
+};
+
+// The hole's cylinder followed by one cylinder per channel. A channel runs from just outside its end point to the
+// point of the hole axis at the end point's height (clamped to the hole between the surface and its inner end).
+std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation);
+// All cylinders of a state's holes.
+std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& linear, const Vec3d& translation);
+// True when the world point is inside the cylinder.
+bool insideCylinder(const HoleCylinder& c, Vec3d p);
+
+// A closed cavity: empty space inside a hollowed model without a path to the outside.
+struct TrappedCavity
+{
+    std::uint64_t object = 0; // tag of the slice object
+    double volumeMm3 = 0;
+    Vec3d center; // world
+};
+
+struct HollowLayerParams
+{
+    // Image geometry: pixel (0, 0) is at world (-originX, -originY); see slicer.hpp.
+    int width = 0, height = 0;
+    double pixelWidthMm = 0, pixelDepthMm = 0, layerHeightMm = 0;
+    double originX = 0, originY = 0;
+    double wallMm = 2.0;
+    std::vector<HoleCylinder> holes;
+    double cavityCellMm = 0.1;        // target cavity grid cell (rounded to whole pixels / layers)
+    double minTrappedMm3 = 1.0;       // smaller closed cavities are ignored
+    std::size_t memoryBudget = 100u << 20; // bytes for the distance buffers
+    std::uint64_t tag = 0;            // copied into TrappedCavity::object
+    int threads = 0;                  // 0: hardware concurrency
+};
+
+struct HollowLayerResult
+{
+    std::vector<TrappedCavity> trapped;
+    std::size_t peakBufferBytes = 0; // distance + mask buffers (benchmarks)
+};
+
+// Hollows one model's own layers in place (cavity cells and hole/channel pixels cleared) and finds closed
+// cavities. Below the first layer the plate is closed when the model's first lit layer is layer 0, open otherwise.
+// Returns nullopt when stopped.
+std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, const HollowLayerParams& params,
+                                              std::stop_token stop = {});
+
+} // namespace resinforge::core

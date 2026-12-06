@@ -1,10 +1,10 @@
 ## 1. Core
 
-- [ ] 1.1 `HollowState`, `DrainHole`, channels, validation, `SceneObject::hollow`, `Scene::setHollow` with gestures, duplicate copies it; tests
-- [ ] 1.2 Cavity grid: 2D squared EDT per layer and chunked Z pass, cap and memory limit; tests (sphere shell volume, floor and ceiling, thin part stays solid)
-- [ ] 1.3 Hole and channel cylinders (world geometry from tips) and their rasterization in layers; tests
-- [ ] 1.4 Slicer: hollowed objects sliced on their own, hollowed, cut and merged; supports untouched; tests; benchmark (time, extra memory)
-- [ ] 1.5 Trapped resin detection on the grid (plate closed/open, holes, channels, 1 mm³ minimum); coarse check entry point; tests
+- [x] 1.1 `HollowState`, `DrainHole`, channels, validation, `SceneObject::hollow`, `Scene::setHollow` with gestures, duplicate copies it; tests
+- [x] 1.2 Cavity grid: 2D squared EDT per layer and chunked Z pass, cap and memory limit; tests (sphere shell volume, floor and ceiling, thin part stays solid)
+- [x] 1.3 Hole and channel cylinders (world geometry from tips) and their rasterization in layers; tests
+- [x] 1.4 Slicer: hollowed objects sliced on their own, hollowed, cut and merged; supports untouched; tests; benchmark (time, extra memory)
+- [x] 1.5 Trapped resin detection on the grid (plate closed/open, holes, channels, 1 mm³ minimum); coarse check entry point; tests
 
 ## 2. Project and settings
 

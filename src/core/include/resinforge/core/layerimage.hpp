@@ -44,16 +44,22 @@ public:
     void appendDarkRows(int count);
     void shrink() { m_runs.shrink_to_fit(); }
 
+    // Per-pixel maximum of two images of the same size (union of coverage); linear in their runs.
+    static LayerImage maxOf(const LayerImage& a, const LayerImage& b);
+
     // Writes the whole image into `out` (width × height bytes, row-major).
     void decode(std::span<std::uint8_t> out) const;
     [[nodiscard]] std::uint8_t pixel(int x, int y) const; // slow; for tests
 
 private:
     void push(std::uint8_t value, std::uint32_t length);
+    // Appends a run at the current position, keeping the lit statistics (any length, may span rows).
+    void appendRun(std::uint8_t value, std::uint64_t length);
 
     int m_width = 0;
     int m_height = 0;
     int m_rowsAppended = 0;
+    std::uint64_t m_appendPos = 0; // appendRun position
     std::vector<LayerRun> m_runs;
     std::uint64_t m_litSum = 0;
     int m_minX = 1 << 30, m_minY = 1 << 30, m_maxX = -1, m_maxY = -1;
