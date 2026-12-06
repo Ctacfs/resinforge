@@ -58,7 +58,7 @@ struct SupportField
     const char* key;
     const char* label;
     double min, max, step;
-    double SupportParams::*member;
+    double SupportParams::* member;
 };
 const std::vector<SupportField>& supportFields();
 

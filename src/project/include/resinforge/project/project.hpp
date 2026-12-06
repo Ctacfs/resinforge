@@ -4,9 +4,9 @@
 // models/. Layout notes: docs/formats/project.md. Qt Core only (no GUI).
 
 #include "resinforge/core/placement.hpp"
-#include "resinforge/core/support.hpp"
 #include "resinforge/core/printer.hpp"
 #include "resinforge/core/resin.hpp"
+#include "resinforge/core/support.hpp"
 #include "resinforge/project/zip.hpp"
 
 #include <QByteArray>
@@ -64,8 +64,8 @@ struct ProjectDoc
     ProfileRecord resin;         // the effective values (stored profile + unsaved edits)
     QString resinStoredChecksum; // checksum of the resin profile as stored, without the unsaved edits
     core::SupportPlate supportPlate;
-    QJsonObject camera;          // opaque to this library
-    QString originalPath;        // recovery copies: the project file the session belongs to
+    QJsonObject camera;   // opaque to this library
+    QString originalPath; // recovery copies: the project file the session belongs to
     QString appVersion;
     int checksumVersion = kChecksumVersion;
 };

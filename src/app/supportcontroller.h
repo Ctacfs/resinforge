@@ -30,8 +30,8 @@ class SupportController : public QObject
     QML_SINGLETON
 
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
-    Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged)       // "place" | "edit"
-    Q_PROPERTY(QString kind READ kind WRITE setKind NOTIFY toolChanged)       // "column" | "bridge"
+    Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged) // "place" | "edit"
+    Q_PROPERTY(QString kind READ kind WRITE setKind NOTIFY toolChanged) // "column" | "bridge"
     Q_PROPERTY(bool modelOnly READ modelOnly WRITE setModelOnly NOTIFY toolChanged)
     Q_PROPERTY(bool bridgePending READ bridgePending NOTIFY toolChanged)
     Q_PROPERTY(bool preparing READ preparing NOTIFY preparingChanged)
@@ -162,8 +162,8 @@ private:
     // Placed objects with BVHs; nullopt (and a background build started) while some BVH is missing.
     std::optional<std::vector<resinforge::core::PlacedObject>> placed(bool block = false);
     void prepare();
-    const Cache* geometry(const resinforge::core::SceneObject& o, const std::vector<resinforge::core::PlacedObject>& all,
-                          bool withSelection);
+    const Cache* geometry(const resinforge::core::SceneObject& o,
+                          const std::vector<resinforge::core::PlacedObject>& all, bool withSelection);
     std::size_t othersKey() const;
     std::optional<std::pair<resinforge::core::ObjectId, resinforge::core::SupportPick>>
     pickAny(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);

@@ -1,29 +1,27 @@
 #pragma once
 
-#include "resinforge/core/placement.hpp"
 #include "resinforge/core/camera.hpp"
 #include "resinforge/core/gizmo.hpp"
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/navigation.hpp"
+#include "resinforge/core/placement.hpp"
 #include "resinforge/core/result.hpp"
 #include "resinforge/core/scene.hpp"
 #include "resinforge/input/spacemouse.hpp"
 
 #include <QElapsedTimer>
-#include <QPointF>
-#include <QTimer>
 #include <QMatrix4x4>
+#include <QPointF>
 #include <QQuickRhiItem>
+#include <QTimer>
 #include <QUrl>
-
-#include <optional>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
-
 #include <array>
 #include <deque>
-#include <vector>
 #include <memory>
+#include <optional>
+#include <vector>
 
 class ViewportRenderer;
 
@@ -169,7 +167,8 @@ private:
     void updatePivotPos();
     // Gizmo.
     void updateGizmoState();
-    void startGizmoDrag(resinforge::core::GizmoHandle handle, QPointF pos, resinforge::core::Vec3 grabPoint = {});
+    void startGizmoDrag(resinforge::core::GizmoHandle handle, QPointF pos,
+                        resinforge::core::Vec3 grabPoint = {});
     void updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers);
     void finishGizmoDrag(bool cancel);
     void setGizmoLabel(const QString& text, QPointF pos);
@@ -229,9 +228,9 @@ private:
     {
         resinforge::core::GizmoHandle handle = resinforge::core::GizmoHandle::None;
         resinforge::core::Vec2f start;
-        resinforge::core::Vec3 center;    // gizmo center at drag start
-        resinforge::core::Vec3 grab;      // body drag: grabbed surface point
-        resinforge::core::Vec3 viewAxis;  // view ring: axis towards the eye at drag start
+        resinforge::core::Vec3 center;   // gizmo center at drag start
+        resinforge::core::Vec3 grab;     // body drag: grabbed surface point
+        resinforge::core::Vec3 viewAxis; // view ring: axis towards the eye at drag start
         resinforge::core::AngleUnwrapper angle;
         QPointF lastPos;
         Qt::KeyboardModifiers lastModifiers;

@@ -66,3 +66,15 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
                         ProjectController* project, const QString& screenshot);
 void runRecoverySelfTest(QQuickWindow* window, SceneController* scene, ProjectController* project,
                          const QString& screenshot);
+
+class SupportController;
+class SliceController;
+
+// --self-test-supports: needs one model (asymmetric sphere) and isolated --profiles-dir/--recovery-dir.
+// Supports mode: a real click is routed to the support tools (no model selection), columns by rays from below
+// (first lifts the model), click on a support selects it, "model only" places through it, a bridge,
+// Ctrl+click selection, Delete + undo, tilt marks the model, slicing shows the raft and stems, project round
+// trip, timings; exit 0/1.
+void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                        SupportController* supports, SliceController* slicing, ProjectController* project,
+                        const QString& screenshot);

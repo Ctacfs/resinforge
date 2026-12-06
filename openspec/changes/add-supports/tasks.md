@@ -14,14 +14,14 @@
 
 ## 3. Application
 
-- [ ] 3.1 `SupportController` (QML `Supports`): tools, kind, model only, pending bridge point, selection, profiles (edit on the fly, save, save as, delete, export, import), plate settings
-- [ ] 3.2 Viewport: Supports-mode click/hover via CPU rays (BVH in a worker), ghost tip, Ctrl+click selection, Delete, Esc, Tab; support/selected/invalid meshes rendered without re-uploading models
-- [ ] 3.3 `SupportPanel.qml` and the enabled Supports mode button; model list mark for "changed after supports"
-- [ ] 3.4 Slicing and export include supports and rafts; outdated on support changes
-- [ ] 3.5 Self-test `--self-test-supports` (`gui.supports`): place columns by clicks, model-only placement, bridge, Ctrl+click selection and Delete + undo, tilt marks the model, slice shows raft and stems, project round trip, timings
+- [x] 3.1 `SupportController` (QML `Supports`): tools, kind, model only, pending bridge point, selection, profiles (edit on the fly, save, save as, delete, export, import), plate settings
+- [x] 3.2 Viewport: Supports-mode click/hover via CPU rays (BVH in a worker), ghost tip, Ctrl+click selection, Delete, Esc, Tab; support/selected/invalid meshes rendered without re-uploading models
+- [x] 3.3 `SupportPanel.qml` and the enabled Supports mode button; model list mark for "changed after supports"
+- [x] 3.4 Slicing and export include supports and rafts; outdated on support changes
+- [x] 3.5 Self-test `--self-test-supports` (`gui.supports`): place columns by clicks, model-only placement, bridge, Ctrl+click selection and Delete + undo, tilt marks the model, slice shows raft and stems, project round trip, timings
 
 ## 4. Docs and verification
 
-- [ ] 4.1 README, CLAUDE.md, `docs/formats/project.md`, perf notes
-- [ ] 4.2 Full release and dev suites pass; benchmarks within budget
+- [x] 4.1 README, CLAUDE.md, `docs/formats/project.md`, perf notes
+- [x] 4.2 Full release and dev suites pass; benchmarks within budget
 - [ ] 4.3 Manual check by the user

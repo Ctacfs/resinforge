@@ -278,7 +278,8 @@ TEST(Project, SupportsRoundTrip)
         s.id = set->nextId++;
         s.kind = i % 10 == 0 ? core::SupportKind::Bridge : core::SupportKind::Column;
         s.a = {{i * 0.1, -i * 0.2, 1.5}, {0, 0.3, -1}};
-        s.b = s.kind == core::SupportKind::Bridge ? core::SupportTip{{1, 2, 3}, {0, 0, -1}} : core::SupportTip{};
+        s.b = s.kind == core::SupportKind::Bridge ? core::SupportTip{{1, 2, 3}, {0, 0, -1}}
+                                                  : core::SupportTip{};
         s.params = core::lightSupports().params;
         s.params.tipLength = 1.0 + i * 0.001;
         set->supports.push_back(s);

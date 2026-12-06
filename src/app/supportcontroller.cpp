@@ -19,15 +19,24 @@ using resinforge::settings::SupportProfileStore;
 namespace {
 SupportController* s_instance = nullptr;
 
-QString localPath(const QUrl& url) { return url.isLocalFile() ? url.toLocalFile() : url.toString(); }
+QString localPath(const QUrl& url)
+{
+    return url.isLocalFile() ? url.toLocalFile() : url.toString();
+}
 
 QVariantMap result(bool ok, const QString& error = {})
 {
     return {{QStringLiteral("ok"), ok}, {QStringLiteral("error"), error}};
 }
 
-void hashCombine(std::size_t& seed, std::size_t v) { seed ^= v + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2); }
-void hashDouble(std::size_t& seed, double d) { hashCombine(seed, std::hash<std::uint64_t>{}(std::bit_cast<std::uint64_t>(d))); }
+void hashCombine(std::size_t& seed, std::size_t v)
+{
+    seed ^= v + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2);
+}
+void hashDouble(std::size_t& seed, double d)
+{
+    hashCombine(seed, std::hash<std::uint64_t>{}(std::bit_cast<std::uint64_t>(d)));
+}
 } // namespace
 
 SupportController::SupportController(const QString& profileDirectory, SceneController* scene, QObject* parent)
@@ -48,7 +57,10 @@ SupportController::~SupportController()
     QThreadPool::globalInstance()->waitForDone();
 }
 
-SupportController* SupportController::instance() { return s_instance; }
+SupportController* SupportController::instance()
+{
+    return s_instance;
+}
 
 SupportController* SupportController::create(QQmlEngine*, QJSEngine*)
 {
@@ -86,7 +98,10 @@ void SupportController::setTool(const QString& tool)
     }
 }
 
-QString SupportController::kind() const { return m_bridge ? QStringLiteral("bridge") : QStringLiteral("column"); }
+QString SupportController::kind() const
+{
+    return m_bridge ? QStringLiteral("bridge") : QStringLiteral("column");
+}
 
 void SupportController::setKind(const QString& kind)
 {
@@ -153,7 +168,10 @@ void SupportController::cancel()
     clearSelection();
 }
 
-void SupportController::clearSelection() { setSelection({}); }
+void SupportController::clearSelection()
+{
+    setSelection({});
+}
 
 int SupportController::deleteSelected()
 {
@@ -282,11 +300,12 @@ const SupportController::Cache* SupportController::geometry(const core::SceneObj
     }
     const std::size_t key = othersKey();
     const core::SupportPlate& plate = m_scene->scene().plate();
-    if (c.valid && c.supports == o.supports && c.placement == o.placement && c.plate == plate && c.selected == sel &&
-        c.othersKey == key) {
+    if (c.valid && c.supports == o.supports && c.placement == o.placement && c.plate == plate &&
+        c.selected == sel && c.othersKey == key) {
         return &c;
     }
-    const auto self = std::find_if(all.begin(), all.end(), [&](const core::PlacedObject& p) { return p.object->id == o.id; });
+    const auto self = std::find_if(all.begin(), all.end(),
+                                   [&](const core::PlacedObject& p) { return p.object->id == o.id; });
     if (self == all.end()) {
         return nullptr;
     }
@@ -588,7 +607,10 @@ void SupportController::loadProfile(const QString& id)
     emit valuesChanged();
 }
 
-void SupportController::selectProfile(const QString& id) { loadProfile(id); }
+void SupportController::selectProfile(const QString& id)
+{
+    loadProfile(id);
+}
 
 bool SupportController::setField(const QString& key, double value)
 {
@@ -701,11 +723,26 @@ QVariantMap SupportController::importProfiles(const QList<QUrl>& files)
 
 // --- plate ------------------------------------------------------------------------------------------
 
-bool SupportController::raft() const { return m_scene->scene().plate().raft; }
-double SupportController::raftThickness() const { return m_scene->scene().plate().raftThickness; }
-double SupportController::raftMargin() const { return m_scene->scene().plate().raftMargin; }
-double SupportController::raftChamfer() const { return m_scene->scene().plate().raftChamfer; }
-double SupportController::lift() const { return m_scene->scene().plate().lift; }
+bool SupportController::raft() const
+{
+    return m_scene->scene().plate().raft;
+}
+double SupportController::raftThickness() const
+{
+    return m_scene->scene().plate().raftThickness;
+}
+double SupportController::raftMargin() const
+{
+    return m_scene->scene().plate().raftMargin;
+}
+double SupportController::raftChamfer() const
+{
+    return m_scene->scene().plate().raftChamfer;
+}
+double SupportController::lift() const
+{
+    return m_scene->scene().plate().lift;
+}
 
 void SupportController::setRaft(bool on)
 {

@@ -140,10 +140,17 @@ QVariant ModelListModel::data(const QModelIndex& index, int role) const
 
 QHash<int, QByteArray> ModelListModel::roleNames() const
 {
-    return {{NameRole, "name"},         {TrianglesRole, "triangles"}, {OutOfVolumeRole, "outOfVolume"},
-            {SelectedRole, "selected"}, {ObjectIdRole, "objectId"},   {MissingRole, "missing"},
-            {ChangedRole, "changed"},   {EmbeddedRole, "embedded"},   {LinkedRole, "linked"},
-            {SupportCountRole, "supportCount"}, {SupportsChangedRole, "supportsChanged"}};
+    return {{NameRole, "name"},
+            {TrianglesRole, "triangles"},
+            {OutOfVolumeRole, "outOfVolume"},
+            {SelectedRole, "selected"},
+            {ObjectIdRole, "objectId"},
+            {MissingRole, "missing"},
+            {ChangedRole, "changed"},
+            {EmbeddedRole, "embedded"},
+            {LinkedRole, "linked"},
+            {SupportCountRole, "supportCount"},
+            {SupportsChangedRole, "supportsChanged"}};
 }
 
 void ModelListModel::refresh(bool structureChanged)

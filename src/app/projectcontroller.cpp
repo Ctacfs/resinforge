@@ -468,9 +468,10 @@ void ProjectController::startSave(const QString& path, Kind kind)
         }
         // Missing linked models are written back unchanged, pointing at the same file from the new location.
         for (const MissingModel& m : snap->missing) {
-            const auto same = std::find_if(doc.sources.begin(), doc.sources.end(), [&](const project::SourceRecord& r) {
-                return !r.embedded && r.absolute == m.source.absolute && r.sha256 == m.source.sha256;
-            });
+            const auto same =
+                std::find_if(doc.sources.begin(), doc.sources.end(), [&](const project::SourceRecord& r) {
+                    return !r.embedded && r.absolute == m.source.absolute && r.sha256 == m.source.sha256;
+                });
             QString key;
             if (same != doc.sources.end()) {
                 key = same->key;
@@ -478,7 +479,8 @@ void ProjectController::startSave(const QString& path, Kind kind)
                 project::SourceRecord rec = m.source;
                 rec.key = QStringLiteral("x%1").arg(next++);
                 // After opening, `relative` holds the absolute path where the relative link pointed.
-                const bool resolved = !m.source.relative.isEmpty() && QFileInfo(m.source.relative).isAbsolute();
+                const bool resolved =
+                    !m.source.relative.isEmpty() && QFileInfo(m.source.relative).isAbsolute();
                 rec.relative = project::relativePath(dir, resolved ? m.source.relative : m.source.absolute);
                 key = rec.key;
                 doc.sources.push_back(rec);

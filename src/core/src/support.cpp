@@ -258,7 +258,8 @@ std::string SupportParams::validate() const
 const std::vector<SupportField>& supportFields()
 {
     static const std::vector<SupportField> fields{
-        {"contactDiameter", "Contact diameter", SupportParams::kMinDiameter, 5.0, 0.05, &SupportParams::contactDiameter},
+        {"contactDiameter", "Contact diameter", SupportParams::kMinDiameter, 5.0, 0.05,
+         &SupportParams::contactDiameter},
         {"penetration", "Penetration", 0.0, 5.0, 0.05, &SupportParams::penetration},
         {"tipLength", "Tip length", 0.1, SupportParams::kMaxLength, 0.1, &SupportParams::tipLength},
         {"stemDiameter", "Stem diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
@@ -301,9 +302,18 @@ SupportProfile makeProfile(const char* name, double contact, double stem, double
 }
 } // namespace
 
-SupportProfile lightSupports() { return makeProfile("Light", 0.25, 0.8, 2.4); }
-SupportProfile mediumSupports() { return makeProfile("Medium", 0.35, 1.0, 3.0); }
-SupportProfile heavySupports() { return makeProfile("Heavy", 0.5, 1.4, 4.0); }
+SupportProfile lightSupports()
+{
+    return makeProfile("Light", 0.25, 0.8, 2.4);
+}
+SupportProfile mediumSupports()
+{
+    return makeProfile("Medium", 0.35, 1.0, 3.0);
+}
+SupportProfile heavySupports()
+{
+    return makeProfile("Heavy", 0.5, 1.4, 4.0);
+}
 
 const Support* SupportSet::find(SupportId id) const
 {

@@ -184,10 +184,10 @@ void ViewportItem::onSceneChanged()
             RenderItem item;
             item.id = shown.owner; // clicking a support in the Transform mode selects its model
             item.mesh = std::move(shown.mesh);
-            item.style = shown.style == SupportController::DisplayItem::Selected  ? RenderItem::SupportSelected
+            item.style = shown.style == SupportController::DisplayItem::Selected ? RenderItem::SupportSelected
                          : shown.style == SupportController::DisplayItem::Invalid ? RenderItem::SupportInvalid
                          : shown.style == SupportController::DisplayItem::Ghost   ? RenderItem::SupportGhost
-                                                                              : RenderItem::Support;
+                                                                                  : RenderItem::Support;
             const auto& b = item.mesh->bounds();
             if (b.valid && item.style != RenderItem::SupportGhost) {
                 m_worldBounds.extend(b.min);
@@ -448,7 +448,8 @@ void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
         SupportController* supports = SupportController::instance();
         if (m_dragButton == Qt::LeftButton && !m_movedSincePress && supports && supports->active()) {
             const core::Ray r = rayAt(event->position());
-            supports->click({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z},
+            supports->click({r.origin.x, r.origin.y, r.origin.z},
+                            {r.direction.x, r.direction.y, r.direction.z},
                             event->modifiers().testFlag(Qt::ControlModifier));
         } else if (m_dragButton == Qt::LeftButton && !m_movedSincePress) {
             requestPick(event->position(), PickPurpose::Select, event->modifiers());

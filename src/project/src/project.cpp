@@ -113,7 +113,8 @@ QJsonObject tipToJson(const core::SupportTip& t)
 }
 bool tipFromJson(const QJsonObject& o, core::SupportTip& t)
 {
-    return readVec3(o.value(QStringLiteral("p")), t.point) && readVec3(o.value(QStringLiteral("n")), t.normal);
+    return readVec3(o.value(QStringLiteral("p")), t.point) &&
+           readVec3(o.value(QStringLiteral("n")), t.normal);
 }
 } // namespace
 
@@ -126,8 +127,9 @@ QJsonObject supportsToJson(const core::SupportSet& set)
             params.insert(QString::fromLatin1(f.key), s.params.*f.member);
         }
         QJsonObject o{{QStringLiteral("id"), static_cast<qint64>(s.id)},
-                      {QStringLiteral("kind"),
-                       s.kind == core::SupportKind::Bridge ? QStringLiteral("bridge") : QStringLiteral("column")},
+                      {QStringLiteral("kind"), s.kind == core::SupportKind::Bridge
+                                                   ? QStringLiteral("bridge")
+                                                   : QStringLiteral("column")},
                       {QStringLiteral("a"), tipToJson(s.a)},
                       {QStringLiteral("params"), params}};
         if (s.kind == core::SupportKind::Bridge) {
@@ -158,7 +160,8 @@ bool supportsFromJson(const QJsonObject& o, core::SupportSet& set)
         if (s.id == 0 || !tipFromJson(so.value(QStringLiteral("a")).toObject(), s.a)) {
             return false;
         }
-        if (s.kind == core::SupportKind::Bridge && !tipFromJson(so.value(QStringLiteral("b")).toObject(), s.b)) {
+        if (s.kind == core::SupportKind::Bridge &&
+            !tipFromJson(so.value(QStringLiteral("b")).toObject(), s.b)) {
             return false;
         }
         const QJsonObject params = so.value(QStringLiteral("params")).toObject();
@@ -174,8 +177,8 @@ bool supportsFromJson(const QJsonObject& o, core::SupportSet& set)
         maxId = std::max(maxId, s.id);
         set.supports.push_back(s);
     }
-    set.nextId = std::max<core::SupportId>(maxId + 1,
-                                           static_cast<core::SupportId>(o.value(QStringLiteral("nextId")).toInteger()));
+    set.nextId = std::max<core::SupportId>(
+        maxId + 1, static_cast<core::SupportId>(o.value(QStringLiteral("nextId")).toInteger()));
     return true;
 }
 
