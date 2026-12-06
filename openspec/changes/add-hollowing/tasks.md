@@ -8,8 +8,8 @@
 
 ## 2. Project and settings
 
-- [ ] 2.1 Project JSON for hollow settings, holes and channels; round trip and missing keys tests
-- [ ] 2.2 View settings: Drain holes category, Trapped resin switch; settings tests
+- [x] 2.1 Project JSON for hollow settings, holes and channels; round trip and missing keys tests
+- [x] 2.2 View settings: Drain holes category, Trapped resin switch; settings tests
 
 ## 3. Application
 

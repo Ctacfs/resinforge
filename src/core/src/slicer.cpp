@@ -189,6 +189,18 @@ bool cutTriangle(const float* v, float zp, float& ax, float& ay, float& bx, floa
 
 } // namespace
 
+std::shared_ptr<const SliceHollow> makeSliceHollow(const HollowState* state, const Mat3d& linear,
+                                                   const Vec3d& translation)
+{
+    if (!state || !state->enabled) {
+        return nullptr;
+    }
+    auto h = std::make_shared<SliceHollow>();
+    h->wallMm = state->wall;
+    h->holes = holeCylinders(*state, linear, translation);
+    return h;
+}
+
 SliceInput SliceInput::forPrinter(const PrinterProfile& printer, double layerHeightMm, int antiAliasing)
 {
     SliceInput in;

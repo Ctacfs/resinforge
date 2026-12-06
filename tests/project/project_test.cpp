@@ -45,8 +45,8 @@ ProjectDoc sampleDoc()
     p.position = {-12.5, 7.25};
     p.elevation = 3;
     p.keepOnPlate = false;
-    doc.models.push_back({QStringLiteral("m1"), QStringLiteral("a.stl"), p, {}});
-    doc.models.push_back({QStringLiteral("m2"), QStringLiteral("b.stl"), core::Placement{}, {}});
+    doc.models.push_back({QStringLiteral("m1"), QStringLiteral("a.stl"), p, {}, {}});
+    doc.models.push_back({QStringLiteral("m2"), QStringLiteral("b.stl"), core::Placement{}, {}, {}});
     const core::PrinterProfile printer = core::photonMono4K();
     doc.printer = {QStringLiteral("builtin:mono4k"), QString::fromStdString(printer.name),
                    printerChecksum(printer), printerValues(printer)};
@@ -311,10 +311,54 @@ TEST(Project, SupportsRoundTrip)
     // Old projects without supports: defaults.
     project::ProjectDoc plain;
     plain.sources = doc.sources;
-    plain.models.push_back({QStringLiteral("m1"), QStringLiteral("a.stl"), {}, {}});
+    plain.models.push_back({QStringLiteral("m1"), QStringLiteral("a.stl"), {}, {}, {}});
     QByteArray json = project::toJson(plain);
     json.replace("\"supportPlate\"", "\"ignoredPlate\"");
     ASSERT_TRUE(project::fromJson(json, back, &error));
     EXPECT_FALSE(back.models[0].supports);
     EXPECT_EQ(back.supportPlate, core::SupportPlate{});
+}
+
+TEST(Project, HollowRoundTrip)
+{
+    project::ProjectDoc doc;
+    project::SourceRecord src;
+    src.key = QStringLiteral("m1");
+    src.relative = QStringLiteral("a.stl");
+    src.absolute = QStringLiteral("/tmp/a.stl");
+    src.sha256 = QStringLiteral("00");
+    src.extension = QStringLiteral("stl");
+    doc.sources.push_back(src);
+    auto state = std::make_shared<core::HollowState>();
+    state->enabled = true;
+    state->wall = 2.4;
+    for (int i = 0; i < 3; ++i) {
+        core::DrainHole h;
+        h.id = state->nextId++;
+        h.at = {{i * 1.5, -2.0, 0.25}, {0.1, 0, -1}};
+        h.diameter = 2.0 + i;
+        h.depth = 3.5;
+        if (i == 1) {
+            h.channels.push_back({{10, 0, 1}, {1, 0, 0}});
+        }
+        state->holes.push_back(h);
+    }
+    project::ModelRecord m;
+    m.source = QStringLiteral("m1");
+    m.name = QStringLiteral("a.stl");
+    m.hollow = state;
+    doc.models.push_back(m);
+    project::ProjectDoc back;
+    QString error;
+    ASSERT_TRUE(project::fromJson(project::toJson(doc), back, &error)) << error.toStdString();
+    ASSERT_TRUE(back.models[0].hollow);
+    EXPECT_EQ(*back.models[0].hollow, *state);
+
+    // Invalid values are rejected; projects without the key open solid.
+    QByteArray json = project::toJson(doc);
+    json.replace("\"wall\": 2.4", "\"wall\": 40");
+    EXPECT_FALSE(project::fromJson(json, back, &error));
+    doc.models[0].hollow.reset();
+    ASSERT_TRUE(project::fromJson(project::toJson(doc), back, &error));
+    EXPECT_FALSE(back.models[0].hollow);
 }

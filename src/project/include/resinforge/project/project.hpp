@@ -6,6 +6,7 @@
 #include "resinforge/core/placement.hpp"
 #include "resinforge/core/printer.hpp"
 #include "resinforge/core/resin.hpp"
+#include "resinforge/core/hollow.hpp"
 #include "resinforge/core/support.hpp"
 #include "resinforge/project/zip.hpp"
 
@@ -45,6 +46,7 @@ struct ModelRecord
     QString name;
     core::Placement placement;
     std::shared_ptr<const core::SupportSet> supports; // null: none
+    std::shared_ptr<const core::HollowState> hollow;  // null: solid, no drain holes
 };
 
 struct ProfileRecord
@@ -76,6 +78,8 @@ bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error);
 QJsonObject placementToJson(const core::Placement& p);
 QJsonObject supportsToJson(const core::SupportSet& set);
 bool supportsFromJson(const QJsonObject& o, core::SupportSet& set);
+QJsonObject hollowToJson(const core::HollowState& state);
+bool hollowFromJson(const QJsonObject& o, core::HollowState& state);
 QJsonObject supportPlateToJson(const core::SupportPlate& p);
 core::SupportPlate supportPlateFromJson(const QJsonObject& o);
 bool placementFromJson(const QJsonObject& o, core::Placement& p);

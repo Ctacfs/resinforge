@@ -25,8 +25,19 @@ struct SliceHollow
     std::vector<HoleCylinder> holes;
 };
 
+// Slice description of a model's hollowing (null unless the state is enabled), holes in world space.
+std::shared_ptr<const SliceHollow> makeSliceHollow(const HollowState* state, const Mat3d& linear,
+                                                   const Vec3d& translation);
+
 struct SliceObject
 {
+    SliceObject() = default;
+    SliceObject(std::shared_ptr<const Mesh> m, const Mat3d& l, const Vec3d& t,
+                std::shared_ptr<const SliceHollow> h = {}, std::uint64_t objectTag = 0)
+        : mesh(std::move(m)), linear(l), translation(t), hollow(std::move(h)), tag(objectTag)
+    {
+    }
+
     std::shared_ptr<const Mesh> mesh;
     Mat3d linear; // world = linear * local + translation
     Vec3d translation;

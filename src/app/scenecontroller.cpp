@@ -402,10 +402,11 @@ void SceneController::resolveMissing(int row, LoadedModel model)
     m_missing.erase(m_missing.begin() + static_cast<std::ptrdiff_t>(i));
     // Duplicates of the same missing file are resolved together, sharing the mesh.
     auto mesh = std::make_shared<const core::Mesh>(std::move(model.mesh).value());
-    m_scene.addPlaced(mesh, m.name.toStdString(), m.placement, model.source, m.supports);
+    m_scene.addPlaced(mesh, m.name.toStdString(), m.placement, model.source, m.supports, m.hollow);
     for (auto it = m_missing.begin(); it != m_missing.end();) {
         if (it->source.key == m.source.key) {
-            m_scene.addPlaced(mesh, it->name.toStdString(), it->placement, model.source, it->supports);
+            m_scene.addPlaced(mesh, it->name.toStdString(), it->placement, model.source, it->supports,
+                              it->hollow);
             it = m_missing.erase(it);
         } else {
             ++it;

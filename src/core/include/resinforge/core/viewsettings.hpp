@@ -9,8 +9,8 @@
 
 namespace resinforge::core {
 
-enum class ViewCategory { Models, Plate, Raft, Stems, Tips };
-inline constexpr int kViewCategoryCount = 5;
+enum class ViewCategory { Models, Plate, Raft, Stems, Tips, Holes };
+inline constexpr int kViewCategoryCount = 6;
 
 enum class Visibility { Visible, Transparent, Hidden };
 
@@ -18,7 +18,7 @@ struct ViewSettings
 {
     std::array<Visibility, kViewCategoryCount> modes{Visibility::Visible, Visibility::Visible,
                                                      Visibility::Visible, Visibility::Visible,
-                                                     Visibility::Visible};
+                                                     Visibility::Visible, Visibility::Transparent};
     double opacity = 0.35; // of semi-transparent categories
     bool viewCollapsed = false;
     bool platesCollapsed = false;
@@ -26,6 +26,7 @@ struct ViewSettings
     double overhangAngle = 45.0; // degrees from vertical
     bool islands = true;         // automatic island check
     int islandMinPixels = 2;     // smaller regions are ignored
+    bool trapped = true;         // automatic closed-cavity check in the Hollow mode
 
     static constexpr double kMinOpacity = 0.1;
     static constexpr double kMaxOpacity = 0.9;

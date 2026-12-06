@@ -61,6 +61,7 @@ struct MissingModel
     resinforge::core::Placement placement;
     resinforge::project::SourceRecord source;
     std::shared_ptr<const resinforge::core::SupportSet> supports;
+    std::shared_ptr<const resinforge::core::HollowState> hollow;
 };
 
 // A loaded model file: the mesh (vertices centered once) and where it came from.

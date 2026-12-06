@@ -59,6 +59,7 @@ struct ProjectController::SaveSnapshot
         QString name;
         core::Placement placement;
         std::shared_ptr<const core::SupportSet> supports;
+        std::shared_ptr<const core::HollowState> hollow;
     };
     QString path;
     Kind kind = Kind::Save;
@@ -352,7 +353,8 @@ std::shared_ptr<ProjectController::SaveSnapshot> ProjectController::snapshot(con
     s->path = path;
     s->kind = kind;
     for (const core::SceneObject& o : m_scene->scene().objects()) {
-        s->objects.push_back({o.mesh, o.source, QString::fromStdString(o.name), o.placement, o.supports});
+        s->objects.push_back(
+            {o.mesh, o.source, QString::fromStdString(o.name), o.placement, o.supports, o.hollow});
     }
     s->missing = m_scene->missing();
     s->plate = m_scene->scene().plate();
@@ -464,7 +466,7 @@ void ProjectController::startSave(const QString& path, Kind kind)
                 found = keys.emplace(identity, rec.key).first;
                 doc.sources.push_back(rec);
             }
-            doc.models.push_back({found->second, o.name, o.placement, o.supports});
+            doc.models.push_back({found->second, o.name, o.placement, o.supports, o.hollow});
         }
         // Missing linked models are written back unchanged, pointing at the same file from the new location.
         for (const MissingModel& m : snap->missing) {
@@ -485,7 +487,7 @@ void ProjectController::startSave(const QString& path, Kind kind)
                 key = rec.key;
                 doc.sources.push_back(rec);
             }
-            doc.models.push_back({key, m.name, m.placement, m.supports});
+            doc.models.push_back({key, m.name, m.placement, m.supports, m.hollow});
         }
         doc.supportPlate = snap->plate;
 
@@ -745,7 +747,7 @@ void ProjectController::finishOpen(Job* job, const std::shared_ptr<OpenResult>& 
         }
         OpenResult::Source& src = it->second;
         if (src.status == OpenResult::Source::Missing || src.status == OpenResult::Source::Error) {
-            MissingModel mm{m.name, m.placement, src.record, m.supports};
+            MissingModel mm{m.name, m.placement, src.record, m.supports, m.hollow};
             if (!src.relativeCandidate.isEmpty()) {
                 mm.source.relative = src.relativeCandidate; // absolute until saved again
             }
@@ -767,6 +769,7 @@ void ProjectController::finishOpen(Job* job, const std::shared_ptr<OpenResult>& 
         o.placement = m.placement;
         o.source = src.loaded.source;
         o.supports = m.supports;
+        o.hollow = m.hollow;
         if (src.status == OpenResult::Source::Changed) {
             changed.insert(o.source.get());
             changedNames.push_back(m.name);
