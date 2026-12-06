@@ -50,6 +50,7 @@ class SupportController : public QObject
     Q_PROPERTY(QVariantMap fieldErrors READ fieldErrors NOTIFY valuesChanged)
     // Plate.
     Q_PROPERTY(bool raft READ raft NOTIFY plateChanged)
+    Q_PROPERTY(bool raftMerged READ raftMerged NOTIFY plateChanged)
     Q_PROPERTY(double raftThickness READ raftThickness NOTIFY plateChanged)
     Q_PROPERTY(double raftMargin READ raftMargin NOTIFY plateChanged)
     Q_PROPERTY(double raftChamfer READ raftChamfer NOTIFY plateChanged)
@@ -87,6 +88,7 @@ public:
     const resinforge::core::SupportParams& effective() const { return m_effective.params; }
 
     bool raft() const;
+    bool raftMerged() const;
     double raftThickness() const;
     double raftMargin() const;
     double raftChamfer() const;
@@ -107,6 +109,7 @@ public:
     Q_INVOKABLE QVariantMap exportProfile(const QUrl& file) const;
     Q_INVOKABLE QVariantMap importProfiles(const QList<QUrl>& files);
     Q_INVOKABLE void setRaft(bool on);
+    Q_INVOKABLE void setRaftMerged(bool merged);
     Q_INVOKABLE void setPlateValue(const QString& key, double value);
     Q_INVOKABLE void clearMessage() { setMessage({}); }
 

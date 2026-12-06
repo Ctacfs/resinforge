@@ -185,6 +185,7 @@ bool supportsFromJson(const QJsonObject& o, core::SupportSet& set)
 QJsonObject supportPlateToJson(const core::SupportPlate& p)
 {
     return {{QStringLiteral("raft"), p.raft},
+            {QStringLiteral("raftMerged"), p.raftMerged},
             {QStringLiteral("raftThickness"), p.raftThickness},
             {QStringLiteral("raftMargin"), p.raftMargin},
             {QStringLiteral("raftChamfer"), p.raftChamfer},
@@ -195,6 +196,7 @@ core::SupportPlate supportPlateFromJson(const QJsonObject& o)
 {
     core::SupportPlate p;
     p.raft = o.value(QStringLiteral("raft")).toBool(p.raft);
+    p.raftMerged = o.value(QStringLiteral("raftMerged")).toBool(p.raftMerged);
     p.raftThickness = o.value(QStringLiteral("raftThickness")).toDouble(p.raftThickness);
     p.raftMargin = o.value(QStringLiteral("raftMargin")).toDouble(p.raftMargin);
     p.raftChamfer = o.value(QStringLiteral("raftChamfer")).toDouble(p.raftChamfer);

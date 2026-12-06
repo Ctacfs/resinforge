@@ -453,6 +453,7 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
     valid.reserve(self.object->supports->supports.size() * 200 * 9);
     Builder bv(valid), bi(invalid), bs(selected);
     std::vector<Vec2d> footprintCenters;
+    std::vector<double> footprintRadii;
     double baseRadius = 0;
     for (const Support& s : self.object->supports->supports) {
         BuiltSupport b = resolveSupport(s, self, objects, plate);
@@ -473,12 +474,21 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
             emitSupport(isSelected ? bs : bv, b, s.params, plate, s.kind);
             if (s.kind == SupportKind::Column && !b.onModel) {
                 footprintCenters.push_back({b.foot.x, b.foot.y});
+                footprintRadii.push_back(s.params.baseDiameter * 0.5);
                 baseRadius = std::max(baseRadius, s.params.baseDiameter * 0.5);
             }
         }
         g.built.push_back(b);
     }
-    if (plate.raft && !footprintCenters.empty()) {
+    if (plate.raft && !plate.raftMerged) {
+        // A pad under each base; overlapping pads are joined by the slicer's nonzero winding.
+        for (std::size_t i = 0; i < footprintCenters.size(); ++i) {
+            const std::vector<Vec2d> point{footprintCenters[i]};
+            const double rTop = footprintRadii[i] + plate.raftMargin;
+            bv.prism(offsetHull(point, rTop + plate.raftChamfer), 0.0, offsetHull(point, rTop),
+                     plate.raftThickness);
+        }
+    } else if (plate.raft && !footprintCenters.empty()) {
         const auto hull = convexHull(footprintCenters);
         const double rTop = baseRadius + plate.raftMargin;
         bv.prism(offsetHull(hull, rTop + plate.raftChamfer), 0.0, offsetHull(hull, rTop),

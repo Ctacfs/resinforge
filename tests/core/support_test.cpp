@@ -193,6 +193,28 @@ TEST(Support, ColumnGeometryIsClosedAndStandsOnTheRaft)
     EXPECT_LT(g2.valid.bounds().max.x - g2.valid.bounds().min.x, 3.1); // no raft: just the base
 }
 
+TEST(Support, SeparateRaftPads)
+{
+    Fixture f;
+    const auto id = f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5);
+    f.scene.addSupport(id, f.supportAt({-6.0, 0.2, -50}, {0, 0, 1}));
+    f.scene.addSupport(id, f.supportAt({6.0, 0.2, -50}, {0, 0, 1}));
+    const auto objects = f.placed();
+    core::SupportPlate plate = f.scene.plate();
+    const auto merged = core::buildSupportGeometry(objects[0], objects, plate);
+    plate.raftMerged = false;
+    const auto pads = core::buildSupportGeometry(objects[0], objects, plate);
+    ASSERT_EQ(pads.invalidCount, 0u);
+    EXPECT_TRUE(closedAndOriented(pads.valid));
+    // Same outer extent, but the gap between the pads is empty: less volume than one raft around both.
+    EXPECT_NEAR(pads.valid.bounds().min.x, merged.valid.bounds().min.x, 0.05);
+    EXPECT_NEAR(pads.valid.bounds().max.x, merged.valid.bounds().max.x, 0.05);
+    EXPECT_LT(signedVolume(pads.valid), signedVolume(merged.valid) - 20.0);
+    // Each pad: radius base + margin at the top (1.5 + 2), + chamfer at the bottom.
+    const double y = pads.built[0].foot.y;
+    EXPECT_NEAR(pads.valid.bounds().max.y, y + 1.5 + 2.0 + 1.0, 0.05);
+}
+
 TEST(Support, BlockedPathEndsOnTheModelBelow)
 {
     Fixture f;

@@ -30,7 +30,7 @@ A ZIP archive (written with miniz, ZIP64 when needed) containing:
   ],
   "printer": { "id": "builtin:…", "name": "…", "checksum": "…", "values": { "…printer profile JSON…" } },
   "resin": { "id": "user:…", "name": "…", "checksum": "…", "storedChecksum": "…", "values": { "…effective resin JSON…" } },
-  "supportPlate": { "raft": true, "raftThickness": 1, "raftMargin": 2, "raftChamfer": 1, "lift": 5 },
+  "supportPlate": { "raft": true, "raftMerged": true, "raftThickness": 1, "raftMargin": 2, "raftChamfer": 1, "lift": 5 },
   "camera": { "target": [x,y,z], "distance": 300, "orientation": [w,x,y,z], "pivot": [x,y,z] },
   "originalPath": "recovery copies only: the project file the session belongs to"
 }

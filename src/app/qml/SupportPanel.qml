@@ -71,6 +71,13 @@ Pane {
         onActivated: Supports.toggleTool()
     }
     Shortcut {
+        // Blender-style delete (Delete works too, via the Edit menu). Text fields keep typed letters.
+        objectName: "deleteSupportsShortcut"
+        sequence: "X"
+        enabled: root.visible && Supports.selectedCount > 0
+        onActivated: Supports.deleteSelected()
+    }
+    Shortcut {
         sequence: "Esc"
         enabled: root.visible && (Supports.bridgePending || Supports.selectedCount > 0)
         onActivated: Supports.cancel()
@@ -149,8 +156,8 @@ Pane {
                 opacity: 0.7
                 font.pointSize: 8.5
                 text: Supports.tool === "place"
-                      ? qsTr("Click the model to add a support. Ctrl+click selects supports. Tab: Edit.")
-                      : qsTr("Click a support to select it, Ctrl+click to add to the selection. Delete removes. Tab: Place.")
+                      ? qsTr("Click the model to add a support. Ctrl+click selects supports, X or Delete removes. Tab: Edit.")
+                      : qsTr("Click a support to select it, Ctrl+click to add to the selection. X or Delete removes. Tab: Place.")
             }
             RowLayout {
                 visible: Supports.tool === "place"
@@ -295,6 +302,13 @@ Pane {
                 text: qsTr("Raft")
                 checked: Supports.raft
                 onToggled: Supports.setRaft(checked)
+            }
+            CheckBox {
+                objectName: "raftMerged"
+                text: qsTr("Merge into one raft (off: a pad under each support)")
+                enabled: Supports.raft
+                checked: Supports.raftMerged
+                onToggled: Supports.setRaftMerged(checked)
             }
             ValueRow { label: qsTr("Raft thickness"); value: Supports.raftThickness; enabled: Supports.raft
                        onCommitted: v => Supports.setPlateValue("raftThickness", v) }

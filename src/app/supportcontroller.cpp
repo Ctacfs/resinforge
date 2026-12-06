@@ -727,6 +727,10 @@ bool SupportController::raft() const
 {
     return m_scene->scene().plate().raft;
 }
+bool SupportController::raftMerged() const
+{
+    return m_scene->scene().plate().raftMerged;
+}
 double SupportController::raftThickness() const
 {
     return m_scene->scene().plate().raftThickness;
@@ -751,6 +755,17 @@ void SupportController::setRaft(bool on)
         return;
     }
     p.raft = on;
+    m_scene->scene().setSupportPlate(p);
+    m_scene->supportsEdited();
+}
+
+void SupportController::setRaftMerged(bool merged)
+{
+    core::SupportPlate p = m_scene->scene().plate();
+    if (p.raftMerged == merged) {
+        return;
+    }
+    p.raftMerged = merged;
     m_scene->scene().setSupportPlate(p);
     m_scene->supportsEdited();
 }

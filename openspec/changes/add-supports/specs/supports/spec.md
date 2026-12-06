@@ -20,7 +20,7 @@ A support whose geometry cannot be built (e.g. a tip below the raft top, or a br
 - **THEN** a support joining the two points is created, and the first point is shown as pending until the second click (Esc cancels)
 
 ### Requirement: Place and Edit tools
-The Supports mode SHALL have a Place tool and an Edit tool; Tab SHALL switch between them and the active tool SHALL be shown in the panel. In Place, a click on a model SHALL add a support of the current kind with the current profile at the clicked surface point, and a ghost tip SHALL preview it under the cursor. In Edit, a click on a support SHALL select it. In both tools Ctrl+click on a support SHALL toggle it in the selection, Delete SHALL remove the selected supports, Esc SHALL clear the selection. Clicks that are drags (orbit/pan) SHALL not place or select. Models are selected through the model list in this mode.
+The Supports mode SHALL have a Place tool and an Edit tool; Tab SHALL switch between them and the active tool SHALL be shown in the panel. In Place, a click on a model SHALL add a support of the current kind with the current profile at the clicked surface point, and a ghost tip SHALL preview it under the cursor. In Edit, a click on a support SHALL select it. In both tools Ctrl+click on a support SHALL toggle it in the selection, Delete or X (as in Blender) SHALL remove the selected supports, Esc SHALL clear the selection. Clicks that are drags (orbit/pan) SHALL not place or select. Models are selected through the model list in this mode.
 
 #### Scenario: Quick selection while placing
 - **WHEN** the Place tool is active and the user Ctrl+clicks a support
@@ -38,11 +38,19 @@ The Place tool SHALL have a "Model only" option. When enabled, clicks SHALL pass
 - **THEN** a new support is placed on the model surface behind it
 
 ### Requirement: Raft and lift
-A model with supports SHALL be lifted above the raft by the lift height (default 5 mm), and the supports of each model SHALL stand on a raft: the outline (convex hull) of the support bases expanded by a margin, with a thickness and a chamfered edge. Raft enabled, thickness (default 1 mm), margin (default 2 mm), chamfer and lift SHALL be plate-wide settings in the Supports panel. Adding the first support to a model SHALL lift it; removing its last support SHALL leave the model where it is.
+A model with supports SHALL be lifted above the raft by the lift height (default 5 mm), and the supports of each model SHALL stand on a raft with a thickness and a chamfered edge. The raft SHALL be either merged (default: the outline, convex hull, of the support bases expanded by a margin) or separate (a pad under each support base, its radius expanded by the margin). Raft enabled, merged/separate, thickness (default 1 mm), margin (default 2 mm), chamfer and lift SHALL be plate-wide settings in the Supports panel. Adding the first support to a model SHALL lift it; removing its last support SHALL leave the model where it is.
 
 #### Scenario: First support lifts the model
 - **WHEN** the user adds the first support to a model resting on the plate
 - **THEN** the model is lifted so its lowest point is the lift height above the raft top, and the support stands on the raft
+
+#### Scenario: Separate raft pads
+- **WHEN** the raft is set to separate and a model has two columns 12 mm apart
+- **THEN** each column stands on its own pad and the plate between them stays empty
+
+#### Scenario: Delete with X
+- **WHEN** two supports are selected and the user presses X
+- **THEN** both are removed in one undoable step
 
 #### Scenario: No raft
 - **WHEN** the raft is disabled

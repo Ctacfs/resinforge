@@ -161,8 +161,8 @@ SliceController::Fingerprint SliceController::fingerprint() const
         f.meshes.push_back(o.supports && !o.supports->supports.empty() ? o.supports.get() : nullptr);
     }
     const core::SupportPlate& plate = m_scene->scene().plate();
-    f.numbers.insert(f.numbers.end(), {double(plate.raft), plate.raftThickness, plate.raftMargin,
-                                       plate.raftChamfer, plate.lift});
+    f.numbers.insert(f.numbers.end(), {double(plate.raft), double(plate.raftMerged), plate.raftThickness,
+                                       plate.raftMargin, plate.raftChamfer, plate.lift});
     f.numbers.insert(f.numbers.end(), {double(in.resolutionX), double(in.resolutionY), in.screenWidthMm,
                                        in.screenDepthMm, in.layerHeightMm, double(in.antiAliasing)});
     for (const auto& o : in.objects) {

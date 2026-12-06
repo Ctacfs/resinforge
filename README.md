@@ -135,7 +135,7 @@ place for travel as `; resinforge.…` comment lines, so a round trip keeps ever
 
 Supports are placed by hand. Two tools, switched with **Tab** (like ChituBox): **Place** — click the model to add a
 support (a ghost tip previews it); **Edit** — click a support to select it. In both, **Ctrl+click** toggles a
-support in the selection and **Delete** removes the selected supports. Kinds:
+support in the selection and **Delete** or **X** removes the selected supports. Kinds:
 
 - **Column**: from the clicked point down to the raft; when the way down hits the model, it ends on the model
   (model-to-model) automatically.
@@ -143,7 +143,7 @@ support in the selection and **Delete** removes the selected supports. Kinds:
 
 *Model only* lets clicks pass through existing supports to the model behind them (adding supports among many).
 The first support lifts the model (*Model lift*, default 5 mm) and the supports stand on a raft (outline of the
-support bases + margin, thickness, chamfered edge for a scraper), all in the Supports panel. Support profiles
+support bases + margin, or a separate pad under each support; thickness, chamfered edge for a scraper), all in the Supports panel. Support profiles
 (Light / Medium / Heavy, tuned for miniatures) can be edited on the fly, saved as your own, and **exported /
 imported as JSON**; placed supports keep the values they were made with. Moving a model or turning it about Z
 keeps its supports; other rotations and scaling rebuild them from the same surface points and mark the model

@@ -98,8 +98,9 @@ struct SupportSet
 struct SupportPlate
 {
     bool raft = true;
+    bool raftMerged = true;     // one raft around all bases of a model; false: a separate pad under each base
     double raftThickness = 1.0; // mm
-    double raftMargin = 2.0;    // mm beyond the support bases
+    double raftMargin = 2.0;    // mm beyond the support bases (each base when the raft is not merged)
     double raftChamfer = 1.0;   // mm the raft bottom extends beyond its top (sloped edge for a scraper)
     double lift = 5.0;          // mm between the raft top and the lowest point of a supported model
 

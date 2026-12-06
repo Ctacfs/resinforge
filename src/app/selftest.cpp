@@ -1464,6 +1464,8 @@ void runRecoverySelfTest(QQuickWindow* window, SceneController* scene, ProjectCo
 
 #include "supportcontroller.h"
 
+#include <qpa/qwindowsysteminterface.h>
+
 void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                         SupportController* supports, SliceController* slicing, ProjectController* project,
                         const QString& screenshot)
@@ -1596,8 +1598,15 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         clickUp(6.0, 3.0, true);
         clickUp(-5.0, -4.0, true);
         c->expect(supports->selectedCount() == 2, QStringLiteral("Ctrl+click selected two supports"));
-        c->expect(supports->deleteSelected() == 2 && supports->supportCount() == 3,
-                  QStringLiteral("Delete removed two"));
+        // X (Blender-style) through the real shortcut path (shortcuts need the active window).
+        window->requestActivate();
+        QCoreApplication::processEvents();
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, QStringLiteral("x"));
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyRelease, Qt::Key_X, Qt::NoModifier, QStringLiteral("x"));
+        c->expect(supports->supportCount() == 3 && supports->selectedCount() == 0,
+                  QStringLiteral("X removed the two selected (%1 left)").arg(supports->supportCount()));
         scene->undo();
         c->expect(supports->supportCount() == 5, QStringLiteral("undo brought them back"));
         // Edit tool: a click on the model does not place.
@@ -1643,6 +1652,15 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         c->expect(!slicing->outdated(), QStringLiteral("undo back: result current"));
         supports->setPlateValue(QStringLiteral("lift"), 7);
         c->expect(slicing->outdated(), QStringLiteral("lift change outdates the slice"));
+        const auto meshTris = [=] {
+            const auto m = supports->sliceMeshes();
+            return m.empty() ? std::size_t{0} : m[0]->triangleCount();
+        };
+        const std::size_t mergedTris = meshTris();
+        supports->setRaftMerged(false);
+        const std::size_t padTris = meshTris();
+        c->expect(!supports->raftMerged() && padTris != mergedTris,
+                  QStringLiteral("separate raft pads (%1 vs %2 triangles)").arg(padTris).arg(mergedTris));
         c->expect(
             std::abs(scene->scene().objects()[0].placement.elevation - 8.0) < 1e-9,
             QStringLiteral("lift re-applied (%1)").arg(scene->scene().objects()[0].placement.elevation));

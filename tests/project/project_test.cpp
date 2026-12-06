@@ -290,6 +290,7 @@ TEST(Project, SupportsRoundTrip)
     m.name = QStringLiteral("a.stl");
     m.supports = set;
     doc.models.push_back(m);
+    doc.supportPlate.raftMerged = false;
     doc.supportPlate.lift = 7.5;
     doc.supportPlate.raft = false;
 
