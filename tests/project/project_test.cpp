@@ -45,8 +45,8 @@ ProjectDoc sampleDoc()
     p.position = {-12.5, 7.25};
     p.elevation = 3;
     p.keepOnPlate = false;
-    doc.models.push_back({QStringLiteral("m1"), QStringLiteral("a.stl"), p});
-    doc.models.push_back({QStringLiteral("m2"), QStringLiteral("b.stl"), core::Placement{}});
+    doc.models.push_back({QStringLiteral("m1"), QStringLiteral("a.stl"), p, {}});
+    doc.models.push_back({QStringLiteral("m2"), QStringLiteral("b.stl"), core::Placement{}, {}});
     const core::PrinterProfile printer = core::photonMono4K();
     doc.printer = {QStringLiteral("builtin:mono4k"), QString::fromStdString(printer.name),
                    printerChecksum(printer), printerValues(printer)};
@@ -260,4 +260,52 @@ TEST(Project, LinkedResolutionPrefersRelativePath)
     EXPECT_EQ(resolveLinked(s, dir + QStringLiteral("/proj")), abs);
     QFile::remove(abs);
     EXPECT_TRUE(resolveLinked(s, dir + QStringLiteral("/proj")).isEmpty());
+}
+
+TEST(Project, SupportsRoundTrip)
+{
+    project::ProjectDoc doc;
+    project::SourceRecord src;
+    src.key = QStringLiteral("m1");
+    src.relative = QStringLiteral("a.stl");
+    src.absolute = QStringLiteral("/tmp/a.stl");
+    src.sha256 = QStringLiteral("00");
+    src.extension = QStringLiteral("stl");
+    doc.sources.push_back(src);
+    auto set = std::make_shared<core::SupportSet>();
+    for (int i = 0; i < 300; ++i) {
+        core::Support s;
+        s.id = set->nextId++;
+        s.kind = i % 10 == 0 ? core::SupportKind::Bridge : core::SupportKind::Column;
+        s.a = {{i * 0.1, -i * 0.2, 1.5}, {0, 0.3, -1}};
+        s.b = s.kind == core::SupportKind::Bridge ? core::SupportTip{{1, 2, 3}, {0, 0, -1}} : core::SupportTip{};
+        s.params = core::lightSupports().params;
+        s.params.tipLength = 1.0 + i * 0.001;
+        set->supports.push_back(s);
+    }
+    set->changedAfterSupports = true;
+    project::ModelRecord m;
+    m.source = QStringLiteral("m1");
+    m.name = QStringLiteral("a.stl");
+    m.supports = set;
+    doc.models.push_back(m);
+    doc.supportPlate.lift = 7.5;
+    doc.supportPlate.raft = false;
+
+    project::ProjectDoc back;
+    QString error;
+    ASSERT_TRUE(project::fromJson(project::toJson(doc), back, &error)) << error.toStdString();
+    ASSERT_TRUE(back.models[0].supports);
+    EXPECT_EQ(*back.models[0].supports, *set);
+    EXPECT_EQ(back.supportPlate, doc.supportPlate);
+
+    // Old projects without supports: defaults.
+    project::ProjectDoc plain;
+    plain.sources = doc.sources;
+    plain.models.push_back({QStringLiteral("m1"), QStringLiteral("a.stl"), {}, {}});
+    QByteArray json = project::toJson(plain);
+    json.replace("\"supportPlate\"", "\"ignoredPlate\"");
+    ASSERT_TRUE(project::fromJson(json, back, &error));
+    EXPECT_FALSE(back.models[0].supports);
+    EXPECT_EQ(back.supportPlate, core::SupportPlate{});
 }

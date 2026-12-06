@@ -4,6 +4,7 @@
 // models/. Layout notes: docs/formats/project.md. Qt Core only (no GUI).
 
 #include "resinforge/core/placement.hpp"
+#include "resinforge/core/support.hpp"
 #include "resinforge/core/printer.hpp"
 #include "resinforge/core/resin.hpp"
 #include "resinforge/project/zip.hpp"
@@ -43,6 +44,7 @@ struct ModelRecord
     QString source;
     QString name;
     core::Placement placement;
+    std::shared_ptr<const core::SupportSet> supports; // null: none
 };
 
 struct ProfileRecord
@@ -61,6 +63,7 @@ struct ProjectDoc
     ProfileRecord printer;
     ProfileRecord resin;         // the effective values (stored profile + unsaved edits)
     QString resinStoredChecksum; // checksum of the resin profile as stored, without the unsaved edits
+    core::SupportPlate supportPlate;
     QJsonObject camera;          // opaque to this library
     QString originalPath;        // recovery copies: the project file the session belongs to
     QString appVersion;
@@ -71,6 +74,10 @@ QByteArray toJson(const ProjectDoc& doc);
 bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error);
 
 QJsonObject placementToJson(const core::Placement& p);
+QJsonObject supportsToJson(const core::SupportSet& set);
+bool supportsFromJson(const QJsonObject& o, core::SupportSet& set);
+QJsonObject supportPlateToJson(const core::SupportPlate& p);
+core::SupportPlate supportPlateFromJson(const QJsonObject& o);
 bool placementFromJson(const QJsonObject& o, core::Placement& p);
 
 struct EmbeddedFile

@@ -106,6 +106,100 @@ QJsonObject placementToJson(const core::Placement& p)
             {QStringLiteral("keepOnPlate"), p.keepOnPlate}};
 }
 
+namespace {
+QJsonObject tipToJson(const core::SupportTip& t)
+{
+    return {{QStringLiteral("p"), vec3(t.point)}, {QStringLiteral("n"), vec3(t.normal)}};
+}
+bool tipFromJson(const QJsonObject& o, core::SupportTip& t)
+{
+    return readVec3(o.value(QStringLiteral("p")), t.point) && readVec3(o.value(QStringLiteral("n")), t.normal);
+}
+} // namespace
+
+QJsonObject supportsToJson(const core::SupportSet& set)
+{
+    QJsonArray items;
+    for (const core::Support& s : set.supports) {
+        QJsonObject params;
+        for (const auto& f : core::supportFields()) {
+            params.insert(QString::fromLatin1(f.key), s.params.*f.member);
+        }
+        QJsonObject o{{QStringLiteral("id"), static_cast<qint64>(s.id)},
+                      {QStringLiteral("kind"),
+                       s.kind == core::SupportKind::Bridge ? QStringLiteral("bridge") : QStringLiteral("column")},
+                      {QStringLiteral("a"), tipToJson(s.a)},
+                      {QStringLiteral("params"), params}};
+        if (s.kind == core::SupportKind::Bridge) {
+            o.insert(QStringLiteral("b"), tipToJson(s.b));
+        }
+        items.push_back(o);
+    }
+    return {{QStringLiteral("items"), items},
+            {QStringLiteral("nextId"), static_cast<qint64>(set.nextId)},
+            {QStringLiteral("changedAfterSupports"), set.changedAfterSupports}};
+}
+
+bool supportsFromJson(const QJsonObject& o, core::SupportSet& set)
+{
+    set = {};
+    set.changedAfterSupports = o.value(QStringLiteral("changedAfterSupports")).toBool();
+    core::SupportId maxId = 0;
+    for (const QJsonValue& v : o.value(QStringLiteral("items")).toArray()) {
+        const QJsonObject so = v.toObject();
+        core::Support s;
+        s.id = static_cast<core::SupportId>(so.value(QStringLiteral("id")).toInteger());
+        const QString kind = so.value(QStringLiteral("kind")).toString();
+        if (kind == QLatin1String("bridge")) {
+            s.kind = core::SupportKind::Bridge;
+        } else if (kind != QLatin1String("column")) {
+            return false;
+        }
+        if (s.id == 0 || !tipFromJson(so.value(QStringLiteral("a")).toObject(), s.a)) {
+            return false;
+        }
+        if (s.kind == core::SupportKind::Bridge && !tipFromJson(so.value(QStringLiteral("b")).toObject(), s.b)) {
+            return false;
+        }
+        const QJsonObject params = so.value(QStringLiteral("params")).toObject();
+        for (const auto& f : core::supportFields()) {
+            const QJsonValue pv = params.value(QLatin1String(f.key));
+            if (pv.isDouble()) {
+                s.params.*f.member = pv.toDouble();
+            }
+        }
+        if (!s.params.validate().empty()) {
+            return false;
+        }
+        maxId = std::max(maxId, s.id);
+        set.supports.push_back(s);
+    }
+    set.nextId = std::max<core::SupportId>(maxId + 1,
+                                           static_cast<core::SupportId>(o.value(QStringLiteral("nextId")).toInteger()));
+    return true;
+}
+
+QJsonObject supportPlateToJson(const core::SupportPlate& p)
+{
+    return {{QStringLiteral("raft"), p.raft},
+            {QStringLiteral("raftThickness"), p.raftThickness},
+            {QStringLiteral("raftMargin"), p.raftMargin},
+            {QStringLiteral("raftChamfer"), p.raftChamfer},
+            {QStringLiteral("lift"), p.lift}};
+}
+
+core::SupportPlate supportPlateFromJson(const QJsonObject& o)
+{
+    core::SupportPlate p;
+    p.raft = o.value(QStringLiteral("raft")).toBool(p.raft);
+    p.raftThickness = o.value(QStringLiteral("raftThickness")).toDouble(p.raftThickness);
+    p.raftMargin = o.value(QStringLiteral("raftMargin")).toDouble(p.raftMargin);
+    p.raftChamfer = o.value(QStringLiteral("raftChamfer")).toDouble(p.raftChamfer);
+    p.lift = o.value(QStringLiteral("lift")).toDouble(p.lift);
+    p.clamp();
+    return p;
+}
+
 bool placementFromJson(const QJsonObject& o, core::Placement& p)
 {
     p = core::Placement{};
@@ -154,6 +248,9 @@ QByteArray toJson(const ProjectDoc& doc)
         QJsonObject o = placementToJson(m.placement);
         o.insert(QStringLiteral("source"), m.source);
         o.insert(QStringLiteral("name"), m.name);
+        if (m.supports && !m.supports->supports.empty()) {
+            o.insert(QStringLiteral("supports"), supportsToJson(*m.supports));
+        }
         models.push_back(o);
     }
     QJsonObject root{{QStringLiteral("format"), kFormatName},
@@ -170,6 +267,7 @@ QByteArray toJson(const ProjectDoc& doc)
         r.insert(QStringLiteral("storedChecksum"), doc.resinStoredChecksum);
         root.insert(QStringLiteral("resin"), r);
     }
+    root.insert(QStringLiteral("supportPlate"), supportPlateToJson(doc.supportPlate));
     if (!doc.camera.isEmpty()) {
         root.insert(QStringLiteral("camera"), doc.camera);
     }
@@ -239,12 +337,20 @@ bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error)
         if (!sources.contains(m.source)) {
             return fail(QStringLiteral("model %1 refers to an unknown source").arg(m.name));
         }
+        if (o.contains(QStringLiteral("supports"))) {
+            auto set = std::make_shared<core::SupportSet>();
+            if (!supportsFromJson(o.value(QStringLiteral("supports")).toObject(), *set)) {
+                return fail(QStringLiteral("model %1 has invalid supports").arg(m.name));
+            }
+            m.supports = std::move(set);
+        }
         doc.models.push_back(std::move(m));
     }
     doc.printer = profileFromJson(root.value(QStringLiteral("printer")).toObject());
     const QJsonObject resin = root.value(QStringLiteral("resin")).toObject();
     doc.resin = profileFromJson(resin);
     doc.resinStoredChecksum = resin.value(QStringLiteral("storedChecksum")).toString();
+    doc.supportPlate = supportPlateFromJson(root.value(QStringLiteral("supportPlate")).toObject());
     doc.camera = root.value(QStringLiteral("camera")).toObject();
     doc.originalPath = root.value(QStringLiteral("originalPath")).toString();
     return true;

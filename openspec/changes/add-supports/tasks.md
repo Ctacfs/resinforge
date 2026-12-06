@@ -9,8 +9,8 @@
 
 ## 2. Settings and project
 
-- [ ] 2.1 `SupportProfileStore` with built-in Light/Medium/Heavy, JSON export/import; tests
-- [ ] 2.2 Project format: supports, plate settings, mark; round-trip test
+- [x] 2.1 `SupportProfileStore` with built-in Light/Medium/Heavy, JSON export/import; tests
+- [x] 2.2 Project format: supports, plate settings, mark; round-trip test
 
 ## 3. Application
 

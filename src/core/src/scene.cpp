@@ -80,7 +80,7 @@ std::optional<Vec2d> Scene::freeSpotFor(const SceneObject& object, const std::ve
 }
 
 ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
-                          std::shared_ptr<const ModelSource> source)
+                          std::shared_ptr<const ModelSource> source, std::shared_ptr<const SupportSet> supports)
 {
     SceneObject obj;
     obj.id = m_nextId++;
@@ -88,6 +88,7 @@ ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, co
     obj.name = std::move(name);
     obj.placement = placement;
     obj.source = std::move(source);
+    obj.supports = std::move(supports);
     const ObjectId id = obj.id;
     SceneState next = m_history.current();
     next.objects.push_back(std::move(obj));

@@ -102,7 +102,8 @@ public:
                  std::shared_ptr<const ModelSource> source = {});
     // Adds with an exact placement (no free-spot search), e.g. a located missing model of a project.
     ObjectId addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
-                       std::shared_ptr<const ModelSource> source = {});
+                       std::shared_ptr<const ModelSource> source = {},
+                       std::shared_ptr<const SupportSet> supports = {});
     // Replaces the whole scene (a project was opened): new ids, empty history and selection.
     void replaceAll(std::vector<SceneObject> objects, SupportPlate plate = {});
     // Points every object using `from` to `to` (embed / link); one history step.

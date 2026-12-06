@@ -255,6 +255,56 @@ std::string SupportParams::validate() const
     return {};
 }
 
+const std::vector<SupportField>& supportFields()
+{
+    static const std::vector<SupportField> fields{
+        {"contactDiameter", "Contact diameter", SupportParams::kMinDiameter, 5.0, 0.05, &SupportParams::contactDiameter},
+        {"penetration", "Penetration", 0.0, 5.0, 0.05, &SupportParams::penetration},
+        {"tipLength", "Tip length", 0.1, SupportParams::kMaxLength, 0.1, &SupportParams::tipLength},
+        {"stemDiameter", "Stem diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
+         &SupportParams::stemDiameter},
+        {"baseDiameter", "Base diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
+         &SupportParams::baseDiameter},
+        {"baseHeight", "Base height", 0.0, SupportParams::kMaxLength, 0.1, &SupportParams::baseHeight},
+    };
+    return fields;
+}
+
+std::vector<FieldError> SupportProfile::validate() const
+{
+    std::vector<FieldError> errors;
+    if (name.empty()) {
+        errors.push_back({"name", "name must not be empty"});
+    }
+    for (const SupportField& f : supportFields()) {
+        const double v = params.*f.member;
+        if (!std::isfinite(v) || v < f.min || v > f.max) {
+            errors.push_back({f.key, "must be between " + std::to_string(f.min).substr(0, 4) + " and " +
+                                         std::to_string(f.max).substr(0, 4)});
+        }
+    }
+    if (params.baseDiameter < params.stemDiameter) {
+        errors.push_back({"baseDiameter", "must be at least the stem diameter"});
+    }
+    return errors;
+}
+
+namespace {
+SupportProfile makeProfile(const char* name, double contact, double stem, double base)
+{
+    SupportProfile p;
+    p.name = name;
+    p.params.contactDiameter = contact;
+    p.params.stemDiameter = stem;
+    p.params.baseDiameter = base;
+    return p;
+}
+} // namespace
+
+SupportProfile lightSupports() { return makeProfile("Light", 0.25, 0.8, 2.4); }
+SupportProfile mediumSupports() { return makeProfile("Medium", 0.35, 1.0, 3.0); }
+SupportProfile heavySupports() { return makeProfile("Heavy", 0.5, 1.4, 4.0); }
+
 const Support* SupportSet::find(SupportId id) const
 {
     for (const Support& s : supports) {

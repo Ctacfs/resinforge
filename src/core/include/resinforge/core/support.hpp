@@ -7,9 +7,11 @@
 #include "resinforge/core/math.hpp"
 #include "resinforge/core/mathd.hpp"
 #include "resinforge/core/mesh.hpp"
+#include "resinforge/core/printer.hpp" // FieldError
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -36,6 +38,29 @@ struct SupportParams
     [[nodiscard]] std::string validate() const; // empty when valid
     bool operator==(const SupportParams&) const = default;
 };
+
+// Support profile (user-visible preset). Built-ins tuned for miniatures.
+struct SupportProfile
+{
+    std::string name;
+    SupportParams params;
+    std::map<std::string, std::string> extra; // unknown JSON keys, kept on save
+
+    [[nodiscard]] std::vector<FieldError> validate() const;
+};
+SupportProfile lightSupports();
+SupportProfile mediumSupports();
+SupportProfile heavySupports();
+
+// Numeric fields of SupportParams (JSON keys, UI and validation).
+struct SupportField
+{
+    const char* key;
+    const char* label;
+    double min, max, step;
+    double SupportParams::*member;
+};
+const std::vector<SupportField>& supportFields();
 
 struct SupportTip
 {
