@@ -16,7 +16,7 @@ printer, the Anycubic Photon Mono 4K, reads `.pwma` files. The built-in profile 
 - **Reader for the same format**, used by round-trip tests (and later to open files).
 - **Export in the Slice panel**: *Export…* after slicing (disabled while outdated), a save dialog proposing
   `<model name>.pwma`, writing in a worker with progress; the printer's mirroring and orientation are applied
-  at export. A preview image (top-down render of the plate) is embedded.
+  at export. A preview image (top-down projection of the sliced layers) is embedded.
 - **Built-in Mono 4K profile → `pwma`**; `pwma` becomes the known output format. Profiles with a format
   ResinForge cannot write yet (e.g. a user copy still saying `pwmb`) keep loading, but export explains that
   the format is not supported and how to fix the profile. User files are not rewritten.
