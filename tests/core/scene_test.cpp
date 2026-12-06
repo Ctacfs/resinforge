@@ -268,3 +268,51 @@ TEST(Scene, SelectionHelpers)
     s.setSelection({b, 999});
     EXPECT_EQ(s.selection(), std::vector<ObjectId>{b});
 }
+
+TEST(Scene, SourcesAreSharedAndReplacedInOneStep)
+{
+    Scene s(kPlate);
+    auto linked = std::make_shared<const ModelSource>(ModelSource{"/a.stl", "aa", 10, "stl", nullptr});
+    const ObjectId a = s.add(box(10, 10, 10), "a", ModelUnit::Millimeter, 5, linked);
+    const auto copies = s.duplicate({a}, 5);
+    ASSERT_EQ(copies.size(), 1u);
+    EXPECT_EQ(s.find(copies[0])->source, linked);
+
+    auto embedded = std::make_shared<const ModelSource>(
+        ModelSource{"/a.stl", "aa", 10, "stl", std::make_shared<const std::vector<char>>(10, 'x')});
+    EXPECT_TRUE(s.replaceSource(linked.get(), embedded));
+    EXPECT_EQ(s.find(a)->source, embedded);
+    EXPECT_EQ(s.find(copies[0])->source, embedded);
+    EXPECT_TRUE(s.find(a)->source->embedded());
+    ASSERT_TRUE(s.undo());
+    EXPECT_EQ(s.find(a)->source, linked);
+    EXPECT_EQ(s.find(copies[0])->source, linked);
+    EXPECT_FALSE(s.replaceSource(nullptr, embedded));
+}
+
+TEST(Scene, ReplaceAllResetsHistoryAndAddPlacedKeepsPlacement)
+{
+    Scene s(kPlate);
+    (void)s.add(box(10, 10, 10), "old", ModelUnit::Millimeter, 5);
+    Placement p;
+    p.position = {40, -20};
+    p.rotationDeg = {0, 0, 45};
+    std::vector<SceneObject> objects(2);
+    objects[0].mesh = box(10, 10, 10);
+    objects[0].name = "x";
+    objects[0].placement = p;
+    objects[1].mesh = objects[0].mesh;
+    objects[1].name = "y";
+    s.replaceAll(objects);
+    ASSERT_EQ(s.objects().size(), 2u);
+    EXPECT_NE(s.objects()[0].id, s.objects()[1].id);
+    EXPECT_EQ(s.objects()[0].placement, p);
+    EXPECT_FALSE(s.canUndo());
+    EXPECT_TRUE(s.selection().empty());
+
+    Placement q;
+    q.position = {-50, 30};
+    const ObjectId z = s.addPlaced(box(5, 5, 5), "z", q);
+    EXPECT_EQ(s.find(z)->placement, q);
+    EXPECT_TRUE(s.canUndo());
+}

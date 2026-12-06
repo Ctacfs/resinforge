@@ -2,11 +2,11 @@
 
 ## 1. Core
 
-- [ ] 1.1 SHA-256 (Qt-free) with standard test vectors; incremental API usable while reading a file
-- [ ] 1.2 miniz via FetchContent and `core/zip.hpp` (write entries from memory, read entry by name, list); tests incl. a corrupt archive
-- [ ] 1.3 `ModelSource` on scene objects (shared by duplicates), placeholders without a mesh; Scene, layout and bounds code handle placeholders; tests
-- [ ] 1.4 `core/project.hpp`: project model, JSON write/read (format/version check, unknown keys ignored), canonical profile checksums (print-relevant fields only); round-trip and newer-version tests
-- [ ] 1.5 Project writer/reader over the ZIP: linked and embedded sources, dedup of embedded files, linked resolution (relative, then absolute), checksum mismatch and missing-file reporting; tests
+- [x] 1.1 SHA-256 via QCryptographicHash (project library is Qt Core); known-vector test
+- [x] 1.2 miniz via FetchContent (pinned by hash) and `project/zip.hpp` (write entries from memory, read entry by name, list); tests incl. a corrupt archive
+- [x] 1.3 `ModelSource` on scene objects (shared by duplicates), `addPlaced`, `replaceAll`, `replaceSource`; camera state; tests (missing models are kept outside the scene, see design D3)
+- [x] 1.4 `project/project.hpp` (Qt Core library `resinforge_project`): project model, JSON write/read (format/version check, unknown keys ignored), canonical profile checksums (print-relevant fields only); round-trip and newer-version tests
+- [x] 1.5 Project writer/reader over the ZIP: linked and embedded sources, dedup of embedded files, linked resolution (relative, then absolute), checksum mismatch and missing-file reporting; tests
 
 ## 2. Application
 

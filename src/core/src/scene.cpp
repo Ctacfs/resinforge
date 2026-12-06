@@ -79,12 +79,59 @@ std::optional<Vec2d> Scene::freeSpotFor(const SceneObject& object, const std::ve
     return findFreeSpot({lb.size().x, lb.size().y}, occupied, m_volume, spacing);
 }
 
-ObjectId Scene::add(std::shared_ptr<const Mesh> mesh, std::string name, ModelUnit unit, double spacing)
+ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
+                          std::shared_ptr<const ModelSource> source)
 {
     SceneObject obj;
     obj.id = m_nextId++;
     obj.mesh = std::move(mesh);
     obj.name = std::move(name);
+    obj.placement = placement;
+    obj.source = std::move(source);
+    const ObjectId id = obj.id;
+    SceneState next = m_history.current();
+    next.objects.push_back(std::move(obj));
+    commit(std::move(next));
+    m_selection = {id};
+    return id;
+}
+
+void Scene::replaceAll(std::vector<SceneObject> objects)
+{
+    SceneState next;
+    for (SceneObject& o : objects) {
+        o.id = m_nextId++;
+        next.objects.push_back(std::move(o));
+    }
+    m_history.reset(std::move(next));
+    m_selection.clear();
+    afterHistoryMove();
+}
+
+bool Scene::replaceSource(const ModelSource* from, std::shared_ptr<const ModelSource> to)
+{
+    SceneState next = m_history.current();
+    bool changed = false;
+    for (SceneObject& o : next.objects) {
+        if (o.source.get() == from && from != nullptr) {
+            o.source = to;
+            changed = true;
+        }
+    }
+    if (changed) {
+        commit(std::move(next));
+    }
+    return changed;
+}
+
+ObjectId Scene::add(std::shared_ptr<const Mesh> mesh, std::string name, ModelUnit unit, double spacing,
+                    std::shared_ptr<const ModelSource> source)
+{
+    SceneObject obj;
+    obj.id = m_nextId++;
+    obj.mesh = std::move(mesh);
+    obj.name = std::move(name);
+    obj.source = std::move(source);
     obj.placement.unit = unit;
     SceneState next = m_history.current();
     if (const auto spot = freeSpotFor(obj, next.objects, spacing)) {

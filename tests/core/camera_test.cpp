@@ -290,3 +290,19 @@ TEST(OrbitCamera, FitAndResetClearThePivot)
     cam.setViewDirection({0, -1, 1});
     EXPECT_FALSE(cam.pivot().has_value());
 }
+
+TEST(OrbitCamera, StateRoundTrip)
+{
+    OrbitCamera a;
+    a.setTarget({1, 2, 3});
+    a.setDistance(150);
+    a.setViewDirection({1, -1, 0.5f});
+    a.setPivot({4, 5, 6});
+    OrbitCamera b;
+    b.setState(a.state());
+    EXPECT_FLOAT_EQ(b.distance(), a.distance());
+    EXPECT_FLOAT_EQ(b.eye().x, a.eye().x);
+    EXPECT_FLOAT_EQ(b.eye().z, a.eye().z);
+    ASSERT_TRUE(b.pivot().has_value());
+    EXPECT_FLOAT_EQ(b.pivot()->y, 5);
+}

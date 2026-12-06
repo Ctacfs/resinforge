@@ -21,6 +21,23 @@ std::optional<Vec3> intersectPlaneZ(const Ray& ray, float planeZ = 0.0f);
 class OrbitCamera
 {
 public:
+    // Everything needed to restore a view (project files).
+    struct State
+    {
+        Vec3 target;
+        float distance = 0;
+        Quat orientation;
+        std::optional<Vec3> pivot;
+    };
+    [[nodiscard]] State state() const { return {m_target, m_distance, m_orientation, m_pivot}; }
+    void setState(const State& s)
+    {
+        m_target = s.target;
+        m_distance = s.distance;
+        m_orientation = s.orientation;
+        m_pivot = s.pivot;
+    }
+
     OrbitCamera();
 
     [[nodiscard]] Vec3 target() const { return m_target; }
