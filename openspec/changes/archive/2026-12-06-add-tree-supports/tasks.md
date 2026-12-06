@@ -24,4 +24,4 @@
 
 - [x] 4.1 GUI self-test `--self-test-tree-supports`: active color by pixel, tip drag keeps the trunk, trunk drag keeps the tips, E adds branches (angle, too far, bridge), Free edit node drag with clamp and undo, branch removal, G moves a tree, steep warning, slice includes branches, project round trip
 - [x] 4.2 README, CLAUDE.md (self-test option, layout)
-- [ ] 4.3 Manual check by the user
+- [x] 4.3 Manual check by the user
