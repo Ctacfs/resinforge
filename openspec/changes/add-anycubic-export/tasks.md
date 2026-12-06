@@ -8,12 +8,12 @@
 
 ## 2. App
 
-- [ ] 2.1 Preview image from the sliced layers (224 × 168, RGB565)
-- [ ] 2.2 `SliceController::exportFile`: worker, progress, cancel, `.part` + rename, result message; unsupported-format refusal
-- [ ] 2.3 Slice panel: *Export…* button with save dialog (`<model>.pwma`), progress, messages
+- [x] 2.1 Preview image from the sliced layers (224 × 168, RGB565)
+- [x] 2.2 `SliceController::exportFile`: worker, progress, cancel, `.part` + rename, result message; unsupported-format refusal
+- [x] 2.3 Slice panel: *Export…* button with save dialog (`<model>.pwma`), progress, messages
 
 ## 3. Verification
 
-- [ ] 3.1 GUI self-test `gui.slice` extended: export, read back, compare layer count and a layer
-- [ ] 3.2 Docs: README, CLAUDE.md
+- [x] 3.1 GUI self-test `gui.slice` extended: export, read back, compare layer count and a layer
+- [x] 3.2 Docs: README, CLAUDE.md
 - [ ] 3.3 Manual check: file opens in UVtools with matching values (user), ideally a test print
