@@ -82,9 +82,9 @@ While a scene has unsaved changes, the system SHALL save a recovery copy to the 
 - **WHEN** the user quits normally (saving or discarding changes)
 - **THEN** no restore is offered at the next start
 
-### Requirement: Project performance
-Saving a linked project SHALL take under 100 ms for 20 models. Opening a project SHALL load models in parallel, and a project with 20 linked models of 1 M triangles each SHALL open within 1.5× the time of adding the same files through Open. Saving a bundle SHALL be limited by compression and disk throughput (at least 100 MB/s of model data on the reference machine). None of these SHALL block the UI thread.
+### Requirement: Non-blocking project I/O
+Saving, opening, bundling and recovery copies SHALL never block the UI thread: they run in the background with a progress indicator (for operations that take noticeable time), and the models of a project SHALL be loaded in parallel. Computing model checksums SHALL not push model loading over the model-import load budget. Absolute save and open times are bounded by the disk and are not specified.
 
 #### Scenario: Large bundle
 - **WHEN** the user saves a bundle with 500 MB of model files
-- **THEN** a progress indicator is shown, the viewport stays responsive, and the save completes in under 5 s on the reference machine
+- **THEN** a progress indicator is shown and the viewport stays responsive until the save completes

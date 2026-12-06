@@ -15,7 +15,7 @@
 - [ ] 2.3 File menu, Ctrl+S / Ctrl+Shift+S, close/new/open prompts; Open and drag and drop route `.rfproj` to the project; model list ⚠ for missing/changed models with "Locate…", "Embed in project" / "Link to file"
 - [ ] 2.4 Printer/resin snapshots: restore on open, warning dialog with differing fields, "Use project values" / "Keep my profile", printer import from the project
 - [ ] 2.5 Crash recovery: background autosave, lock file, restore offer at start, `--recovery-dir`; Preferences "Project" section (interval, off switch)
-- [ ] 2.6 Self-test `--self-test-project` (GUI test `gui.project`): save/reopen round trip with placements, profiles and resin edits; bundle opened after deleting the STL; missing and changed linked file; profile checksum warning; modified marker and undo; recovery restore after a simulated unclean exit; timings
+- [ ] 2.6 Self-test `--self-test-project` (GUI test `gui.project`): save/reopen round trip with placements, profiles and resin edits; bundle opened after deleting the STL; missing and changed linked file; profile checksum warning; modified marker and undo; recovery restore after a simulated unclean exit; UI stays responsive during save/open
 
 ## 3. Docs and verification
 
