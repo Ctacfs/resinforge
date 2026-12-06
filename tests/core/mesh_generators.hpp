@@ -59,6 +59,30 @@ inline core::Mesh makeSphereWithHandle(std::size_t minTriangles, float radius = 
     return core::Mesh{std::move(pos)};
 }
 
+// Axis-aligned box [min, max], outward-facing triangles (counter-clockwise seen from outside).
+inline core::Mesh makeBox(core::Vec3 lo, core::Vec3 hi, bool inward = false)
+{
+    const core::Vec3 v[8] = {{lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}, {hi.x, hi.y, lo.z}, {lo.x, hi.y, lo.z},
+                             {lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}};
+    const int quads[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {2, 3, 7, 6}, {1, 2, 6, 5}, {3, 0, 4, 7}};
+    std::vector<float> pos;
+    for (const auto& q : quads) {
+        const int tri[6] = {q[0], q[1], q[2], q[0], q[2], q[3]};
+        for (int k = 0; k < 6; ++k) {
+            const int i = inward ? tri[(k / 3) * 3 + (2 - k % 3)] : tri[k];
+            pos.insert(pos.end(), {v[i].x, v[i].y, v[i].z});
+        }
+    }
+    return core::Mesh{std::move(pos)};
+}
+
+inline core::Mesh merge(const core::Mesh& a, const core::Mesh& b)
+{
+    std::vector<float> pos = a.positions();
+    pos.insert(pos.end(), b.positions().begin(), b.positions().end());
+    return core::Mesh{std::move(pos)};
+}
+
 inline core::Mesh makeTetrahedron()
 {
     const core::Vec3 a{0, 0, 0}, b{10, 0, 0}, c{0, 10, 0}, d{0, 0, 10};

@@ -89,6 +89,17 @@ gizmo on the selected model. Drag the arrows or plane squares (or the model itse
 to rotate (the outer ring turns around the view direction), the cubes or the center to scale. Hold Ctrl
 to snap (1 mm, the rotation step, 5 %); Esc or the right button cancels a drag; each drag is one undo step.
 
+## Slice mode: slicing and layer preview
+
+*Slice* (top of the Slice panel) cuts all models on the plate into layers with the current printer and
+resin, in the background with a progress bar and *Cancel*. Each layer is rasterized at the printer's
+resolution with the resin's anti-aliasing (nonzero winding, so overlapping models and nested shells fill
+correctly). The panel then shows the estimated print time, layer count and height, resin volume and the
+largest layer. Moving models or changing the printer, layer height or anti-aliasing marks the result as
+outdated; exposure and motion changes only update the statistics. *Layers* switches the view to a 2D
+preview of one layer: slider (or ↑/↓, PgUp/PgDn, mouse wheel on the slider), wheel zoom towards the cursor,
+drag to pan, double-click to fit. Export to a printer file comes next.
+
 ## Slice mode: resins
 
 The *Slice* mode's right panel holds the resin profile: layer height, anti-aliasing, transition layers,

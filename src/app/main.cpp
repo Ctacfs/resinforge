@@ -1,6 +1,7 @@
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
+#include "slicecontroller.h"
 #include "scenecontroller.h"
 #include "selftest.h"
 #include "transformcontroller.h"
@@ -107,6 +108,11 @@ int main(int argc, char* argv[])
                                                        "--profiles-dir), screenshot, exit 0/1."),
                                         QStringLiteral("png"));
     parser.addOption(resinsTestOption);
+    QCommandLineOption sliceTestOption(QStringLiteral("self-test-slice"),
+                                       QStringLiteral("Development: slice the loaded model, check layers, preview, "
+                                                      "outdated state and cancel, screenshot, exit 0/1."),
+                                       QStringLiteral("png"));
+    parser.addOption(sliceTestOption);
     QCommandLineOption copiesOption(QStringLiteral("copies"),
                                     QStringLiteral("Development: duplicate the first loaded model to n copies "
                                                    "and arrange them."),
@@ -152,6 +158,7 @@ int main(int argc, char* argv[])
     QObject::connect(&printers, &PrinterController::printerChanged, &scene,
                      [&] { scene.setBuildVolume(printers.current().buildVolume()); });
     TransformController transform(&scene);
+    SliceController slicing(&scene, &printers, &resins);
 
     QQmlApplicationEngine engine;
     QUrl initialFile;
@@ -317,6 +324,11 @@ int main(int argc, char* argv[])
     if (parser.isSet(resinsTestOption) && !engine.rootObjects().isEmpty()) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runResinSelfTest(window, &printers, &resins, parser.value(resinsTestOption));
+        }
+    }
+    if (parser.isSet(sliceTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runSliceSelfTest(window, &scene, &transform, &resins, &slicing, parser.value(sliceTestOption));
         }
     }
     if (parser.isSet(copiesOption)) {

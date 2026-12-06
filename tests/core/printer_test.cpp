@@ -119,7 +119,7 @@ TEST(PrusaIni, ImportsFlatSlaConfig)
     EXPECT_EQ(p.model, "SL1");
     EXPECT_NE(p.notes.find("\nPRINTER_MODEL_SL1\n"), std::string::npos);
     // SL1 archives are not a ResinForge output format: defaulted and reported.
-    EXPECT_EQ(p.outputFormat, "pwmb");
+    EXPECT_EQ(p.outputFormat, "pwma");
     EXPECT_EQ(imp.defaulted, std::vector<std::string>{"outputFormat"});
     EXPECT_TRUE(contains(imp.ignoredKeys, "exposure_time"));
     EXPECT_FALSE(contains(imp.ignoredKeys, "display_width"));

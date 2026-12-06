@@ -1,0 +1,398 @@
+#include "resinforge/core/slicer.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <thread>
+
+namespace resinforge::core {
+namespace {
+
+// Oriented segment of a layer's cross-section in pixel space, y0 < y1; dir = winding contribution.
+struct Edge
+{
+    float x0, y0, x1, y1;
+    int dir;
+};
+
+// Edge prepared for the sub-row sweep: sub-rows [kStart, kEnd), x at kStart, dx per sub-row.
+struct PendingEdge
+{
+    int kStart, kEnd;
+    float x, dx;
+    int dir;
+};
+
+struct ActiveEdge
+{
+    int kEnd;
+    float x, dx;
+    int dir;
+};
+
+struct Crossing
+{
+    float x;
+    int dir;
+};
+
+// Scanline rasterizer for one layer: nonzero winding, S sub-rows per pixel row, exact horizontal coverage.
+class LayerRasterizer
+{
+public:
+    LayerRasterizer(int width, int height, int subRows) : m_w(width), m_h(height), m_s(subRows)
+    {
+        m_cov.assign(std::size_t(width), 0.0f);
+        m_row.assign(std::size_t(width), 0);
+    }
+
+    LayerImage rasterize(const std::vector<Edge>& edges)
+    {
+        LayerImage img(m_w, m_h);
+        const float s = float(m_s);
+        m_pending.clear();
+        for (const Edge& e : edges) {
+            const int kStart = std::max(0, int(std::ceil(e.y0 * s - 0.5f)));
+            const int kEnd = std::min(m_h * m_s, int(std::ceil(e.y1 * s - 0.5f)));
+            if (kStart >= kEnd) {
+                continue;
+            }
+            const float slope = (e.x1 - e.x0) / (e.y1 - e.y0); // dx per pixel of y
+            const float yStart = (float(kStart) + 0.5f) / s;
+            m_pending.push_back({kStart, kEnd, e.x0 + (yStart - e.y0) * slope, slope / s, e.dir});
+        }
+        if (m_pending.empty()) {
+            img.appendDarkRows(m_h);
+            return img;
+        }
+        std::sort(m_pending.begin(), m_pending.end(),
+                  [](const PendingEdge& a, const PendingEdge& b) { return a.kStart < b.kStart; });
+        const int rowFirst = m_pending.front().kStart / m_s;
+        int rowLast = 0;
+        for (const PendingEdge& p : m_pending) {
+            rowLast = std::max(rowLast, (p.kEnd - 1) / m_s);
+        }
+        img.appendDarkRows(rowFirst);
+        m_active.clear();
+        std::size_t next = 0;
+        const float weight = 1.0f / s;
+        for (int row = rowFirst; row <= rowLast; ++row) {
+            int xMin = m_w, xMax = 0;
+            for (int sub = 0; sub < m_s; ++sub) {
+                const int k = row * m_s + sub;
+                m_active.erase(std::remove_if(m_active.begin(), m_active.end(),
+                                              [k](const ActiveEdge& a) { return a.kEnd <= k; }),
+                               m_active.end());
+                while (next < m_pending.size() && m_pending[next].kStart <= k) {
+                    const PendingEdge& p = m_pending[next++];
+                    m_active.push_back({p.kEnd, p.x + p.dx * float(k - p.kStart), p.dx, p.dir});
+                }
+                if (m_active.size() < 2) {
+                    for (ActiveEdge& a : m_active) {
+                        a.x += a.dx;
+                    }
+                    continue;
+                }
+                m_cross.clear();
+                for (ActiveEdge& a : m_active) {
+                    m_cross.push_back({a.x, a.dir});
+                    a.x += a.dx;
+                }
+                std::sort(m_cross.begin(), m_cross.end(),
+                          [](const Crossing& a, const Crossing& b) { return a.x < b.x; });
+                int winding = 0;
+                for (std::size_t i = 0; i + 1 < m_cross.size(); ++i) {
+                    winding += m_cross[i].dir;
+                    if (winding != 0) {
+                        addSpan(m_cross[i].x, m_cross[i + 1].x, weight, xMin, xMax);
+                    }
+                }
+            }
+            if (xMin >= xMax) {
+                img.appendDarkRows(1);
+                continue;
+            }
+            for (int x = xMin; x < xMax; ++x) {
+                const float c = m_cov[std::size_t(x)];
+                m_cov[std::size_t(x)] = 0.0f;
+                m_row[std::size_t(x)] = m_s == 1
+                                            ? (c >= 0.5f ? 255 : 0)
+                                            : std::uint8_t(std::clamp(std::lround(c * 255.0f), 0L, 255L));
+            }
+            img.appendRow(m_row, xMin, xMax);
+        }
+        img.appendDarkRows(m_h - rowLast - 1);
+        img.shrink();
+        return img;
+    }
+
+private:
+    void addSpan(float xa, float xb, float w, int& xMin, int& xMax)
+    {
+        xa = std::max(xa, 0.0f);
+        xb = std::min(xb, float(m_w));
+        if (xb <= xa) {
+            return;
+        }
+        const int ia = int(xa);
+        const int ib = std::min(int(xb), m_w - 1);
+        xMin = std::min(xMin, ia);
+        xMax = std::max(xMax, ib + 1);
+        if (ia == ib) {
+            m_cov[std::size_t(ia)] += (xb - xa) * w;
+            return;
+        }
+        m_cov[std::size_t(ia)] += (float(ia + 1) - xa) * w;
+        for (int x = ia + 1; x < ib; ++x) {
+            m_cov[std::size_t(x)] += w;
+        }
+        m_cov[std::size_t(ib)] += (xb - float(ib)) * w;
+    }
+
+    int m_w, m_h, m_s;
+    std::vector<float> m_cov;
+    std::vector<std::uint8_t> m_row;
+    std::vector<PendingEdge> m_pending;
+    std::vector<ActiveEdge> m_active;
+    std::vector<Crossing> m_cross;
+};
+
+// Intersection of the triangle with the plane z = zp. Vertices with z >= zp count as above, so edges shared
+// by neighbouring triangles always agree and the cross-section is watertight.
+bool cutTriangle(const float* v, float zp, float& ax, float& ay, float& bx, float& by)
+{
+    const bool up[3] = {v[2] >= zp, v[5] >= zp, v[8] >= zp};
+    if (up[0] == up[1] && up[1] == up[2]) {
+        return false;
+    }
+    float pts[4];
+    int n = 0;
+    for (int i = 0; i < 3; ++i) {
+        const int j = (i + 1) % 3;
+        if (up[i] != up[j]) {
+            const float* p = v + 3 * i;
+            const float* q = v + 3 * j;
+            const float t = (zp - p[2]) / (q[2] - p[2]);
+            pts[n++] = p[0] + (q[0] - p[0]) * t;
+            pts[n++] = p[1] + (q[1] - p[1]) * t;
+        }
+    }
+    ax = pts[0];
+    ay = pts[1];
+    bx = pts[2];
+    by = pts[3];
+    return true;
+}
+
+} // namespace
+
+SliceInput SliceInput::forPrinter(const PrinterProfile& printer, double layerHeightMm, int antiAliasing)
+{
+    SliceInput in;
+    in.resolutionX = printer.resolutionX;
+    in.resolutionY = printer.resolutionY;
+    in.screenWidthMm = printer.screenWidthMm;
+    in.screenDepthMm = printer.screenDepthMm;
+    in.layerHeightMm = layerHeightMm;
+    in.antiAliasing = antiAliasing;
+    return in;
+}
+
+std::size_t SliceResult::memoryBytes() const
+{
+    std::size_t total = layers.capacity() * sizeof(LayerImage);
+    for (const LayerImage& l : layers) {
+        total += l.runs().capacity() * sizeof(LayerRun);
+    }
+    return total;
+}
+
+std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, std::stop_token stop,
+                                 int threads)
+{
+    const auto t0 = std::chrono::steady_clock::now();
+    if (in.resolutionX <= 0 || in.resolutionY <= 0 || in.screenWidthMm <= 0 || in.screenDepthMm <= 0 ||
+        in.layerHeightMm <= 0) {
+        return std::nullopt;
+    }
+    if (threads <= 0) {
+        threads = int(std::max(1u, std::thread::hardware_concurrency()));
+    }
+    const int subRows = std::clamp(in.antiAliasing, 1, 16);
+
+    // 1. World-space triangles (in pixel units for X/Y, mm for Z).
+    std::size_t triCount = 0;
+    for (const auto& o : in.objects) {
+        triCount += o.mesh ? o.mesh->triangleCount() : 0;
+    }
+    if (triCount == 0) {
+        return std::nullopt;
+    }
+    const double sx = in.resolutionX / in.screenWidthMm, sy = in.resolutionY / in.screenDepthMm;
+    const double ox = in.screenWidthMm / 2, oy = in.screenDepthMm / 2;
+    std::vector<float> tris(triCount * 9);
+    {
+        std::size_t base = 0;
+        std::vector<std::jthread> pool;
+        for (const auto& o : in.objects) {
+            if (!o.mesh) {
+                continue;
+            }
+            const auto& pos = o.mesh->positions();
+            const std::size_t n = pos.size() / 3; // vertices
+            const std::size_t chunk = std::max<std::size_t>(1, (n + threads - 1) / std::size_t(threads));
+            for (std::size_t start = 0; start < n; start += chunk) {
+                const std::size_t end = std::min(n, start + chunk);
+                pool.emplace_back([&, start, end, base, m = o.linear, t = o.translation] {
+                    for (std::size_t i = start; i < end; ++i) {
+                        const Vec3d p{pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]};
+                        const Vec3d w = m * p + t;
+                        float* out = &tris[base * 3 + 3 * i];
+                        out[0] = float((w.x + ox) * sx);
+                        out[1] = float((w.y + oy) * sy);
+                        out[2] = float(w.z);
+                    }
+                });
+            }
+            base += n;
+        }
+    }
+    if (stop.stop_requested()) {
+        return std::nullopt;
+    }
+
+    // 2. Layers and per-triangle layer ranges (a triangle crosses layer i when zmin < z_i <= zmax).
+    float zMax = 0;
+    for (std::size_t t = 0; t < triCount; ++t) {
+        const float* v = &tris[9 * t];
+        zMax = std::max({zMax, v[2], v[5], v[8]});
+    }
+    const double lh = in.layerHeightMm;
+    const int layerCount = std::max(0, int(std::ceil(double(zMax) / lh - 1e-9)));
+    if (layerCount == 0) {
+        return std::nullopt;
+    }
+    std::vector<int> firstLayer(triCount), lastLayer(triCount);
+    std::vector<int> bucketStart(std::size_t(layerCount) + 1, 0);
+    for (std::size_t t = 0; t < triCount; ++t) {
+        const float* v = &tris[9 * t];
+        const double lo = std::min({v[2], v[5], v[8]}), hi = std::max({v[2], v[5], v[8]});
+        int a = int(std::floor(lo / lh - 0.5)) + 1;
+        int b = int(std::floor(hi / lh - 0.5));
+        a = std::max(a, 0);
+        b = std::min(b, layerCount - 1);
+        firstLayer[t] = a;
+        lastLayer[t] = b;
+        if (a <= b) {
+            ++bucketStart[std::size_t(a) + 1];
+        }
+    }
+    for (int i = 0; i < layerCount; ++i) {
+        bucketStart[std::size_t(i) + 1] += bucketStart[std::size_t(i)];
+    }
+    std::vector<std::uint32_t> byFirst(std::size_t(bucketStart.back()));
+    {
+        std::vector<int> fill(bucketStart.begin(), bucketStart.end() - 1);
+        for (std::size_t t = 0; t < triCount; ++t) {
+            if (firstLayer[t] <= lastLayer[t]) {
+                byFirst[std::size_t(fill[std::size_t(firstLayer[t])]++)] = std::uint32_t(t);
+            }
+        }
+    }
+
+    // 3. Rasterize: contiguous layer chunks handed out dynamically; each worker keeps an incremental active
+    //    triangle list within its chunk.
+    SliceResult result;
+    result.layers.resize(std::size_t(layerCount));
+    result.width = in.resolutionX;
+    result.height = in.resolutionY;
+    result.layerHeightMm = lh;
+    result.pixelWidthMm = in.screenWidthMm / in.resolutionX;
+    result.pixelDepthMm = in.screenDepthMm / in.resolutionY;
+    if (progress) {
+        progress->layersTotal = layerCount;
+        progress->layersDone = 0;
+    }
+    const int chunkLayers = std::max(1, std::min(64, layerCount / (threads * 4) + 1));
+    std::atomic<int> nextChunk{0};
+    std::atomic<bool> stopped{false};
+    auto worker = [&] {
+        LayerRasterizer raster(in.resolutionX, in.resolutionY, subRows);
+        std::vector<std::uint32_t> active;
+        std::vector<Edge> edges;
+        for (;;) {
+            const int c0 = nextChunk.fetch_add(chunkLayers);
+            if (c0 >= layerCount || stopped) {
+                return;
+            }
+            const int c1 = std::min(layerCount, c0 + chunkLayers);
+            // Triangles already active at c0: first <= c0 <= last.
+            active.clear();
+            for (int b = 0; b <= c0; ++b) {
+                for (int i = bucketStart[std::size_t(b)]; i < bucketStart[std::size_t(b) + 1]; ++i) {
+                    const std::uint32_t t = byFirst[std::size_t(i)];
+                    if (lastLayer[t] >= c0 && b < c0) {
+                        active.push_back(t);
+                    }
+                }
+            }
+            for (int layer = c0; layer < c1; ++layer) {
+                if (stop.stop_requested()) {
+                    stopped = true;
+                    return;
+                }
+                for (int i = bucketStart[std::size_t(layer)]; i < bucketStart[std::size_t(layer) + 1]; ++i) {
+                    active.push_back(byFirst[std::size_t(i)]);
+                }
+                active.erase(std::remove_if(active.begin(), active.end(),
+                                            [&](std::uint32_t t) { return lastLayer[t] < layer; }),
+                             active.end());
+                const float zp = float((layer + 0.5) * lh);
+                edges.clear();
+                for (const std::uint32_t t : active) {
+                    const float* v = &tris[9 * std::size_t(t)];
+                    float ax, ay, bx, by;
+                    if (!cutTriangle(v, zp, ax, ay, bx, by)) {
+                        continue;
+                    }
+                    // Outward normal's XY decides the direction: contour runs counter-clockwise around solid.
+                    const float ux = v[3] - v[0], uy = v[4] - v[1], uz = v[5] - v[2];
+                    const float wx = v[6] - v[0], wy = v[7] - v[1], wz = v[8] - v[2];
+                    const float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz;
+                    // Direction along (-ny, nx); flip the segment if it points the other way.
+                    if ((bx - ax) * -ny + (by - ay) * nx < 0) {
+                        std::swap(ax, bx);
+                        std::swap(ay, by);
+                    }
+                    if (ay == by) {
+                        continue; // horizontal in pixel space: no sub-row crossing
+                    }
+                    // Winding: +1 for upward (in y) segments, -1 for downward; store with y0 < y1.
+                    if (ay < by) {
+                        edges.push_back({ax, ay, bx, by, +1});
+                    } else {
+                        edges.push_back({bx, by, ax, ay, -1});
+                    }
+                }
+                result.layers[std::size_t(layer)] = raster.rasterize(edges);
+                if (progress) {
+                    progress->layersDone.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        }
+    };
+    {
+        std::vector<std::jthread> pool;
+        for (int i = 0; i < threads; ++i) {
+            pool.emplace_back(worker);
+        }
+    }
+    if (stopped || stop.stop_requested()) {
+        return std::nullopt;
+    }
+    result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    return result;
+}
+
+} // namespace resinforge::core
