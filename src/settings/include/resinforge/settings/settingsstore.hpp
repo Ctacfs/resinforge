@@ -2,6 +2,7 @@
 
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/placement.hpp"
+#include "resinforge/core/viewsettings.hpp"
 
 #include <QString>
 #include <memory>
@@ -31,11 +32,13 @@ public:
     [[nodiscard]] core::NavigationSettings loadNavigation() const;
     [[nodiscard]] core::ModelSettings loadModels() const;
     [[nodiscard]] core::ProjectSettings loadProject() const;
+    [[nodiscard]] core::ViewSettings loadView() const;
     void save(const core::SpaceMouseSettings& s);
     void save(const core::MouseSettings& s);
     void save(const core::NavigationSettings& s);
     void save(const core::ModelSettings& s);
     void save(const core::ProjectSettings& s);
+    void save(const core::ViewSettings& s);
     // Id of the current printer profile (empty if never chosen).
     [[nodiscard]] QString loadCurrentPrinter() const;
     void saveCurrentPrinter(const QString& id);

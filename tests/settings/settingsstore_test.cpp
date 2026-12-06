@@ -3,7 +3,6 @@
 #include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
-
 #include <gtest/gtest.h>
 
 using namespace resinforge;
@@ -161,4 +160,30 @@ TEST_F(SettingsStoreTest, Navigation)
     const auto c = SettingsStore(path()).loadNavigation();
     EXPECT_FLOAT_EQ(c.closeRangeMm, 100.0f);
     EXPECT_TRUE(c.showPivot);
+}
+
+TEST_F(SettingsStoreTest, View)
+{
+    {
+        SettingsStore store(path());
+        EXPECT_EQ(store.loadView(), core::ViewSettings{});
+        core::ViewSettings v;
+        v.setMode(core::ViewCategory::Raft, core::Visibility::Hidden);
+        v.setMode(core::ViewCategory::Models, core::Visibility::Transparent);
+        v.opacity = 0.5;
+        v.viewCollapsed = true;
+        store.save(v);
+    }
+    const auto v = SettingsStore(path()).loadView();
+    EXPECT_EQ(v.mode(core::ViewCategory::Raft), core::Visibility::Hidden);
+    EXPECT_EQ(v.mode(core::ViewCategory::Models), core::Visibility::Transparent);
+    EXPECT_EQ(v.mode(core::ViewCategory::Tips), core::Visibility::Visible);
+    EXPECT_FLOAT_EQ(v.alpha(core::ViewCategory::Models), 0.5f);
+    EXPECT_FLOAT_EQ(v.alpha(core::ViewCategory::Raft), 0.0f);
+    EXPECT_TRUE(v.viewCollapsed);
+    EXPECT_FALSE(v.platesCollapsed);
+    writeRaw(QStringLiteral("[view]\nopacity=7\nstems=sideways\n"));
+    const auto c = SettingsStore(path()).loadView();
+    EXPECT_DOUBLE_EQ(c.opacity, 0.9);
+    EXPECT_EQ(c.mode(core::ViewCategory::Stems), core::Visibility::Visible);
 }

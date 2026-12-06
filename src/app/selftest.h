@@ -78,3 +78,10 @@ class SliceController;
 void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                         SupportController* supports, ResinController* resins, SliceController* slicing,
                         ProjectController* project, const QString& screenshot);
+
+// --self-test-view: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
+// View block: hide / fade each category (pixel checks), buttons in the panel, persistence, clicks through
+// hidden supports, hidden models not clickable, slicing unaffected, no vertex upload on toggles; exit 0/1.
+void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                     SupportController* supports, ResinController* resins, SliceController* slicing,
+                     const QString& screenshot);

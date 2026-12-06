@@ -123,6 +123,7 @@ public:
         resinforge::core::ObjectId owner = 0;
         std::shared_ptr<const resinforge::core::Mesh> mesh;
         enum Style { Normal, Selected, Invalid, Ghost } style = Normal;
+        enum Part { Tips, Stems, Raft } part = Tips; // view category (the ghost ignores view settings)
     };
     // Support meshes to draw (empty while BVHs are being prepared).
     std::vector<DisplayItem> displayItems();
@@ -158,7 +159,8 @@ private:
         resinforge::core::SupportPlate plate;
         std::vector<resinforge::core::SupportId> selected;
         std::size_t othersKey = 0;
-        std::shared_ptr<const resinforge::core::Mesh> valid, invalid, selectedMesh;
+        bool valid = false;
+        std::shared_ptr<const resinforge::core::Mesh> tips, stems, raft, selectedTips, selectedStems, invalid;
         std::vector<resinforge::core::BuiltSupport> built;
         std::size_t invalidCount = 0;
     };

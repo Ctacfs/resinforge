@@ -1,9 +1,11 @@
 #pragma once
 
 #include "resinforge/core/navigation.hpp"
+#include "resinforge/core/viewsettings.hpp"
 #include "resinforge/settings/settingsstore.hpp"
 
 #include <QObject>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
 
@@ -57,6 +59,12 @@ class Preferences : public QObject
     Q_PROPERTY(double maxFactor READ maxFactor CONSTANT)
     Q_PROPERTY(double maxDeadZone READ maxDeadZone CONSTANT)
     Q_PROPERTY(QString fileName READ fileName CONSTANT)
+    // View block (display only; applied and saved immediately, not part of OK/Cancel). Modes per category
+    // (models, plate, raft, stems, tips): 0 visible, 1 semi-transparent, 2 hidden.
+    Q_PROPERTY(QVariantList viewModes READ viewModes NOTIFY viewChanged)
+    Q_PROPERTY(double viewOpacity READ viewOpacity WRITE setViewOpacity NOTIFY viewChanged)
+    Q_PROPERTY(bool viewCollapsed READ viewCollapsed WRITE setViewCollapsed NOTIFY viewChanged)
+    Q_PROPERTY(bool platesCollapsed READ platesCollapsed WRITE setPlatesCollapsed NOTIFY viewChanged)
     // True when the current values differ from the last applied (saved) ones.
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
 
@@ -85,6 +93,15 @@ public:
     void setNavDoubleClickPivot(bool v);
     void setNavShowPivot(bool v);
     void setNavCloseRange(double v);
+    const resinforge::core::ViewSettings& view() const { return m_view; }
+    QVariantList viewModes() const;
+    double viewOpacity() const { return m_view.opacity; }
+    bool viewCollapsed() const { return m_view.viewCollapsed; }
+    bool platesCollapsed() const { return m_view.platesCollapsed; }
+    Q_INVOKABLE void setViewMode(int category, int mode);
+    void setViewOpacity(double v);
+    void setViewCollapsed(bool v);
+    void setPlatesCollapsed(bool v);
     const resinforge::core::ModelSettings& models() const { return m_models; }
     const resinforge::core::ProjectSettings& project() const { return m_project; }
     bool projectAutosave() const { return m_project.autosave; }
@@ -158,6 +175,7 @@ signals:
     void navigationChanged();
     void modelsChanged();
     void projectChanged();
+    void viewChanged();
     void dirtyChanged();
 
 private:
@@ -167,6 +185,7 @@ private:
     void updateNavigation(resinforge::core::NavigationSettings next);
     void updateModels(resinforge::core::ModelSettings next);
     void updateProject(resinforge::core::ProjectSettings next);
+    void updateView(resinforge::core::ViewSettings next);
 
     std::unique_ptr<resinforge::settings::SettingsStore> m_store;
     resinforge::core::SpaceMouseSettings m_sm;
@@ -179,4 +198,5 @@ private:
     resinforge::core::NavigationSettings m_appliedNav;
     resinforge::core::ProjectSettings m_project;
     resinforge::core::ProjectSettings m_appliedProject;
+    resinforge::core::ViewSettings m_view;
 };

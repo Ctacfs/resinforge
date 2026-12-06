@@ -202,15 +202,15 @@ Vec3 toF(Vec3d v)
     return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
 }
 
-void emitSupport(Builder& b, const BuiltSupport& s, const SupportParams& p, const SupportPlate& plate,
-                 SupportKind kind)
+void emitSupport(Builder& tips, Builder& b, const BuiltSupport& s, const SupportParams& p,
+                 const SupportPlate& plate, SupportKind kind)
 {
     const double rs = s.stemRadius;
     const double rc = s.contactRadius;
     auto tip = [&](Vec3d contact, Vec3d end) {
         const Vec3d d = normalize(end - contact);
-        b.frustum(contact - d * p.penetration, rc, end, rs);
-        b.sphere(end, rs);
+        tips.frustum(contact - d * p.penetration, rc, end, rs);
+        tips.sphere(end, rs);
     };
     tip(s.contactA, s.tipA);
     if (kind == SupportKind::Bridge) {
@@ -449,9 +449,10 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
     if (!self.object || !self.object->supports || self.object->supports->supports.empty()) {
         return g;
     }
-    std::vector<float> valid, invalid, selected;
-    valid.reserve(self.object->supports->supports.size() * 200 * 9);
-    Builder bv(valid), bi(invalid), bs(selected);
+    std::vector<float> tips, stems, raft, invalid, selTips, selStems;
+    tips.reserve(self.object->supports->supports.size() * 100 * 9);  // 96 triangles per column tip end
+    stems.reserve(self.object->supports->supports.size() * 100 * 9); // 96 per stem with base
+    Builder bt(tips), bv(stems), br(raft), bi(invalid), bst(selTips), bss(selStems);
     std::vector<Vec2d> footprintCenters;
     std::vector<double> footprintRadii;
     double baseRadius = 0;
@@ -471,7 +472,7 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
         } else {
             const bool isSelected =
                 std::find(selectedIds.begin(), selectedIds.end(), s.id) != selectedIds.end();
-            emitSupport(isSelected ? bs : bv, b, s.params, plate, s.kind);
+            emitSupport(isSelected ? bst : bt, isSelected ? bss : bv, b, s.params, plate, s.kind);
             if (s.kind == SupportKind::Column && !b.onModel) {
                 footprintCenters.push_back({b.foot.x, b.foot.y});
                 footprintRadii.push_back(s.params.baseDiameter * 0.5);
@@ -485,19 +486,31 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
         for (std::size_t i = 0; i < footprintCenters.size(); ++i) {
             const std::vector<Vec2d> point{footprintCenters[i]};
             const double rTop = footprintRadii[i] + plate.raftMargin;
-            bv.prism(offsetHull(point, rTop + plate.raftChamfer), 0.0, offsetHull(point, rTop),
+            br.prism(offsetHull(point, rTop + plate.raftChamfer), 0.0, offsetHull(point, rTop),
                      plate.raftThickness);
         }
     } else if (plate.raft && !footprintCenters.empty()) {
         const auto hull = convexHull(footprintCenters);
         const double rTop = baseRadius + plate.raftMargin;
-        bv.prism(offsetHull(hull, rTop + plate.raftChamfer), 0.0, offsetHull(hull, rTop),
+        br.prism(offsetHull(hull, rTop + plate.raftChamfer), 0.0, offsetHull(hull, rTop),
                  plate.raftThickness);
     }
-    g.valid = Mesh(std::move(valid));
+    g.tips = Mesh(std::move(tips));
+    g.stems = Mesh(std::move(stems));
+    g.raft = Mesh(std::move(raft));
+    g.selectedTips = Mesh(std::move(selTips));
+    g.selectedStems = Mesh(std::move(selStems));
     g.invalid = Mesh(std::move(invalid));
-    g.selected = Mesh(std::move(selected));
     return g;
+}
+
+Mesh SupportGeometry::validMesh() const
+{
+    std::vector<float> all;
+    for (const Mesh* m : {&tips, &stems, &raft, &selectedTips, &selectedStems}) {
+        all.insert(all.end(), m->positions().begin(), m->positions().end());
+    }
+    return Mesh(std::move(all));
 }
 
 Mesh buildTipPreview(Vec3d contact, Vec3d normal, const SupportParams& params)

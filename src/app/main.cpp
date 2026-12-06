@@ -166,6 +166,12 @@ int main(int argc, char* argv[])
                        "slicing and project round trip; screenshot, exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(supportsTestOption);
+    QCommandLineOption viewTestOption(
+        QStringLiteral("self-test-view"),
+        QStringLiteral("Development: View block (hide/fade categories, persistence, "
+                       "clicks through hidden objects); screenshot, exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(viewTestOption);
     parser.addPositionalArgument(QStringLiteral("file"),
                                  QStringLiteral("Model (STL) or project (.rfproj) to open."),
                                  QStringLiteral("[file]"));
@@ -392,6 +398,12 @@ int main(int argc, char* argv[])
     if (parser.isSet(projectTestOption) && !engine.rootObjects().isEmpty()) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runProjectSelfTest(window, &scene, &resins, &project, parser.value(projectTestOption));
+        }
+    }
+    if (parser.isSet(viewTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runViewSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
+                            &supports, &resins, &slicing, parser.value(viewTestOption));
         }
     }
     if (parser.isSet(supportsTestOption) && !engine.rootObjects().isEmpty()) {

@@ -1,0 +1,64 @@
+# view-panel Specification
+
+## Purpose
+Left panel View block: per-category visibility and transparency of models, plate, raft and support parts, view commands and SpaceMouse status; display only.
+
+## Requirements
+### Requirement: View block
+The left panel SHALL contain a View block with a row per display category — Models, Plate (grid and build volume
+outline), Raft, Support stems (stems, joints, bases and model-to-model ends) and Support tips — each with a
+three-state switch: visible, semi-transparent or hidden. The block SHALL provide one transparency slider (opacity
+of semi-transparent categories, 10–90 %, default 35 %), the Fit and Reset view commands and the SpaceMouse status.
+The settings SHALL apply immediately and persist between runs; they SHALL NOT be stored in project files.
+
+#### Scenario: Hide the raft
+- **WHEN** the user sets Raft to hidden
+- **THEN** rafts are not drawn, stems and tips stay visible, and the next run starts with the raft hidden
+
+#### Scenario: Semi-transparent model
+- **WHEN** the user sets Models to semi-transparent
+- **THEN** the models are drawn with the chosen opacity and the supports behind and inside them are visible through them
+
+#### Scenario: Transparency slider
+- **WHEN** the user moves the transparency slider
+- **THEN** every semi-transparent category changes its opacity at once and the visible/hidden ones do not change
+
+### Requirement: Display only
+Visibility and transparency SHALL affect only the viewport. Slicing, export, the build volume check, project files
+and the slice result SHALL NOT change when a category is hidden or semi-transparent.
+
+#### Scenario: Slicing with hidden supports
+- **WHEN** support stems and tips are hidden and the user slices
+- **THEN** the layers contain the supports as usual and the slice result is not outdated by the view change
+
+### Requirement: Clicks and hidden objects
+Hidden categories SHALL NOT be clickable: clicks, hover previews, double-click orbit centers and zoom-to-cursor SHALL
+pass through them to what is behind. In the Place tool, supports SHALL NOT catch clicks while support stems or tips
+are semi-transparent or hidden: the click places a support on the model behind them, as with "Model only".
+Semi-transparent supports SHALL stay selectable with the Edit tool and Ctrl+click; semi-transparent models SHALL stay
+clickable. The ghost tip of the Place tool and the orbit center marker SHALL always be drawn.
+
+#### Scenario: Placing behind hidden supports
+- **WHEN** stems and tips are hidden and the user clicks where a support would cover the model
+- **THEN** the click reaches the model and places a support (in Place, without "Model only")
+
+#### Scenario: Placing through semi-transparent supports
+- **WHEN** only the support tips are semi-transparent and the user clicks (Place, no Ctrl) on an existing support in front of the model
+- **THEN** a new support is placed on the model and no support is selected
+
+#### Scenario: Selecting a semi-transparent support
+- **WHEN** support stems are semi-transparent and the user Ctrl+clicks a support
+- **THEN** the support is selected
+
+#### Scenario: Hidden models
+- **WHEN** models are hidden
+- **THEN** clicks in the viewport do not select models or place supports, and the supports and raft stay visible
+
+### Requirement: View performance
+Changing a category's state or the transparency SHALL take effect in the next frame without re-uploading model vertex
+buffers or rebuilding support geometry. With semi-transparent models and supports the viewport SHALL keep the
+rendering performance budget of the viewport spec.
+
+#### Scenario: Toggle cost
+- **WHEN** the user switches Models between visible and semi-transparent on a 2-million-triangle model
+- **THEN** the change shows in the next frame and no vertex buffer is uploaded

@@ -1,5 +1,6 @@
 #include "supportcontroller.h"
 
+#include "preferences.h"
 #include "scenecontroller.h"
 
 #include <QCoreApplication>
@@ -315,9 +316,13 @@ const SupportController::Cache* SupportController::geometry(const core::SceneObj
     c.plate = plate;
     c.selected = std::move(sel);
     c.othersKey = key;
-    c.valid = std::make_shared<const core::Mesh>(std::move(g.valid));
+    c.valid = true;
+    c.tips = std::make_shared<const core::Mesh>(std::move(g.tips));
+    c.stems = std::make_shared<const core::Mesh>(std::move(g.stems));
+    c.raft = std::make_shared<const core::Mesh>(std::move(g.raft));
+    c.selectedTips = std::make_shared<const core::Mesh>(std::move(g.selectedTips));
+    c.selectedStems = std::make_shared<const core::Mesh>(std::move(g.selectedStems));
     c.invalid = std::make_shared<const core::Mesh>(std::move(g.invalid));
-    c.selectedMesh = std::make_shared<const core::Mesh>(std::move(g.selected));
     c.built = std::move(g.built);
     c.invalidCount = g.invalidCount;
     return &c;
@@ -344,20 +349,23 @@ std::vector<SupportController::DisplayItem> SupportController::displayItems()
                     continue;
                 }
                 invalid += c->invalidCount;
-                if (!c->valid->empty()) {
-                    items.push_back({o.id, c->valid, DisplayItem::Normal});
-                }
-                if (!c->selectedMesh->empty()) {
-                    items.push_back({o.id, c->selectedMesh, DisplayItem::Selected});
-                }
-                if (!c->invalid->empty()) {
-                    items.push_back({o.id, c->invalid, DisplayItem::Invalid});
-                }
+                const auto add = [&](const std::shared_ptr<const core::Mesh>& m, DisplayItem::Style style,
+                                     DisplayItem::Part part) {
+                    if (!m->empty()) {
+                        items.push_back({o.id, m, style, part});
+                    }
+                };
+                add(c->tips, DisplayItem::Normal, DisplayItem::Tips);
+                add(c->stems, DisplayItem::Normal, DisplayItem::Stems);
+                add(c->raft, DisplayItem::Normal, DisplayItem::Raft);
+                add(c->selectedTips, DisplayItem::Selected, DisplayItem::Tips);
+                add(c->selectedStems, DisplayItem::Selected, DisplayItem::Stems);
+                add(c->invalid, DisplayItem::Invalid, DisplayItem::Tips);
             }
         }
     }
     if (m_active && m_ghost) {
-        items.push_back({0, m_ghost, DisplayItem::Ghost});
+        items.push_back({0, m_ghost, DisplayItem::Ghost, DisplayItem::Tips});
     }
     if (invalid != m_invalidCount) {
         m_invalidCount = invalid;
@@ -379,17 +387,52 @@ std::vector<std::shared_ptr<const core::Mesh>> SupportController::sliceMeshes()
         if (!o.supports || o.supports->supports.empty()) {
             continue;
         }
-        if (const Cache* c = geometry(o, *all, false); c && !c->valid->empty()) {
-            out.push_back(c->valid);
+        if (const Cache* c = geometry(o, *all, false)) {
+            for (const auto& m : {c->tips, c->stems, c->raft, c->selectedTips, c->selectedStems}) {
+                if (!m->empty()) {
+                    out.push_back(m);
+                }
+            }
         }
     }
     return out;
 }
 
+namespace {
+// View block: hidden categories do not take clicks (they pass through to what is behind).
+bool viewHidden(core::ViewCategory c)
+{
+    const Preferences* prefs = Preferences::instance();
+    return prefs && prefs->view().hidden(c);
+}
+
+// Place tool: supports that are not fully visible (stems or tips semi-transparent or hidden) let clicks
+// through to the model, as with "Model only". Selection (Edit, Ctrl+click) still reaches semi-transparent
+// supports.
+bool supportsFaded()
+{
+    const Preferences* prefs = Preferences::instance();
+    return prefs && (prefs->view().mode(core::ViewCategory::Stems) != core::Visibility::Visible ||
+                     prefs->view().mode(core::ViewCategory::Tips) != core::Visibility::Visible);
+}
+
+std::optional<core::SurfaceHit> castVisible(const std::vector<core::PlacedObject>& objects,
+                                            core::Vec3d origin, core::Vec3d dir)
+{
+    if (viewHidden(core::ViewCategory::Models)) {
+        return std::nullopt;
+    }
+    return core::castRay(objects, origin, dir);
+}
+} // namespace
+
 std::optional<std::pair<core::ObjectId, core::SupportPick>> SupportController::pickAny(core::Vec3d origin,
                                                                                        core::Vec3d dir)
 {
     std::optional<std::pair<core::ObjectId, core::SupportPick>> best;
+    if (viewHidden(core::ViewCategory::Stems) && viewHidden(core::ViewCategory::Tips)) {
+        return best;
+    }
     for (const auto& [id, c] : m_display) {
         if (const auto p = core::pickSupport(c.built, origin, dir); p && (!best || p->t < best->second.t)) {
             best = std::pair{id, *p};
@@ -411,7 +454,7 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
     }
     displayItems(); // make sure the pick data matches the scene
     const auto support = pickAny(origin, dir);
-    const auto surface = core::castRay(*all, origin, dir);
+    const auto surface = castVisible(*all, origin, dir);
     const bool supportFirst = support && (!surface || support->second.t <= surface->t + 1e-6);
     if (ctrl) {
         if (support) {
@@ -434,7 +477,7 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
         }
         return;
     }
-    if (!m_modelOnly && supportFirst) {
+    if (!m_modelOnly && !supportsFaded() && supportFirst) {
         setSelection({{support->first, support->second.id}});
         return;
     }
@@ -512,8 +555,9 @@ void SupportController::hover(core::Vec3d origin, core::Vec3d dir)
     }
     std::shared_ptr<const core::Mesh> ghost;
     if (const auto all = placed()) {
-        const auto surface = core::castRay(*all, origin, core::normalize(dir));
-        const auto support = m_modelOnly ? std::nullopt : pickAny(origin, core::normalize(dir));
+        const auto surface = castVisible(*all, origin, core::normalize(dir));
+        const auto support =
+            m_modelOnly || supportsFaded() ? std::nullopt : pickAny(origin, core::normalize(dir));
         if (surface && !(support && support->second.t <= surface->t)) {
             ghost = std::make_shared<const core::Mesh>(
                 core::buildTipPreview(surface->world, surface->worldNormal, m_effective.params));

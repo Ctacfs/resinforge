@@ -151,13 +151,22 @@ struct BuiltSupport
 BuiltSupport resolveSupport(const Support& s, const PlacedObject& self,
                             const std::vector<PlacedObject>& objects, const SupportPlate& plate);
 
+// Geometry in parts so the viewport can show, fade or hide them separately. Sliced: tips + stems + raft +
+// selectedTips + selectedStems (selection only changes the color). Tips: contact cone and joint sphere at
+// each end; stems: stem, base, model-to-model span and bridge span.
 struct SupportGeometry
 {
-    Mesh valid;    // valid supports + raft (sliced)
-    Mesh invalid;  // invalid supports (shown red, not sliced)
-    Mesh selected; // valid supports listed in `selectedIds` (drawn highlighted instead of in `valid`)
+    Mesh tips;          // valid, not selected
+    Mesh stems;         // valid, not selected
+    Mesh raft;          // the model's raft (merged hull or pads)
+    Mesh selectedTips;  // valid supports listed in `selectedIds`
+    Mesh selectedStems; //
+    Mesh invalid;       // invalid supports (their tips; shown red, not sliced)
     std::vector<BuiltSupport> built;
     std::size_t invalidCount = 0;
+
+    // Everything that is sliced, as one mesh (tests, tools).
+    [[nodiscard]] Mesh validMesh() const;
 };
 
 // Builds the geometry of one object's supports (and its raft) in world space.

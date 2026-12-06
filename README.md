@@ -131,6 +131,15 @@ SLA printers (for example PrusaSlicer's own `AnycubicSLA.ini`) and tells you whi
 *Export PrusaSlicer…* writes a profile PrusaSlicer can load as an SLA printer. Fields PrusaSlicer has no
 place for travel as `; resinforge.…` comment lines, so a round trip keeps everything.
 
+## Left panel: View and Plates
+
+The **View** block sets each kind of object — models, plate, raft, support stems, support tips — to visible (●),
+semi-transparent (◐) or hidden (○); one slider sets the opacity of semi-transparent objects. Hidden objects are not
+clickable. While support stems or tips are semi-transparent or hidden, the Place tool clicks through supports onto the model (Edit and Ctrl+click still select semi-transparent supports). It is
+display only: slicing and export do not change. Fit, Reset view and the SpaceMouse status are here too. The
+**Plates** block lists the models of the plate and has "Clear plate". Both blocks collapse; everything is remembered
+between runs.
+
 ## Supports mode
 
 Supports are placed by hand. Two tools, switched with **Tab** (like ChituBox): **Place** — click the model to add a

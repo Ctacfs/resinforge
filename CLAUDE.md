@@ -62,6 +62,9 @@ Development options of the app (also usable for automated checks):
 - `--self-test-supports <png>`: Supports mode on an asymmetric sphere: a real click goes to the support tool, columns
   by rays from below (first lifts the model), click selects a support, model-only placement, bridge, Ctrl+click,
   Delete + undo, tilt mark, slicing shows raft and stems, lift re-applied, project round trip; exit 0/1.
+- `--self-test-view <png>`: View block on an asymmetric sphere with supports: panel buttons, three model states by
+  pixel, hidden models not clickable, clicks through hidden supports, slice not outdated by view changes,
+  persistence, no vertex upload; exit 0/1.
 - `--profiles-dir <dir>`: profiles root with `printers/`, `resins/` and `supports/` (GUI tests always pass an isolated one).
 - `--recovery-dir <dir>`: crash-recovery copies and the session lock (GUI tests always pass an isolated one).
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
@@ -118,6 +121,10 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   App: `SupportController` (QML `Supports`: Place/Edit tools, selection, profiles, geometry cache, CPU picking via
   `ViewportItem::rayAt`), `qml/SupportPanel.qml`; support meshes are extra `RenderItem`s with a style (not counted
   as model uploads) and extra slice objects.
+- `src/core/viewsettings.hpp` — View block state (per-category visible/semi-transparent/hidden, opacity); stored
+  by `SettingsStore` (`view/*`), exposed by `Preferences` (applied and saved immediately). `RenderItem` has a
+  category; the renderer draws opaque items, then the semi-transparent ones back to front with a blended pipeline,
+  and skips hidden ones in drawing and picking. App: `qml/ViewBlock.qml`, Plates block in `qml/ScenePanel.qml`.
 - `src/core/gizmo.hpp` — transform gizmo geometry, screen-space hit test and drag math (Qt-free).
 - `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
   build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.

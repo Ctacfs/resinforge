@@ -52,7 +52,7 @@ constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};
 
 // Uniform block layouts (std140): mesh = mvp + modelView + color + info; flat = mvp.
 constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16;
-constexpr quint32 kFlatUboSize = 64;
+constexpr quint32 kFlatUboSize = 64 + 16; // mvp + params (x: alpha)
 
 std::vector<ColorVertex> buildPlateVertices(const core::BuildVolume& volume, int& fillCount, int& lineCount)
 {
@@ -118,6 +118,11 @@ void ViewportRenderer::releaseResources()
     m_pickDepth.reset();
     m_pickTex.reset();
     m_meshPipeline.reset();
+    m_meshBlendPipeline.reset();
+    m_fillBlendPipeline.reset();
+    m_lineBlendPipeline.reset();
+    m_plateUbuf.reset();
+    m_plateSrb.reset();
     m_meshSrb.reset();
     m_meshUbuf.reset();
     m_gpuMeshes.clear();
@@ -206,6 +211,12 @@ void ViewportRenderer::createMainPipelines()
         m_flatSrb->setBindings({QRhiShaderResourceBinding::uniformBuffer(
             0, QRhiShaderResourceBinding::VertexStage, m_flatUbuf.get())});
         m_flatSrb->create();
+        m_plateUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kFlatUboSize));
+        m_plateUbuf->create();
+        m_plateSrb.reset(m_rhi->newShaderResourceBindings());
+        m_plateSrb->setBindings({QRhiShaderResourceBinding::uniformBuffer(
+            0, QRhiShaderResourceBinding::VertexStage, m_plateUbuf.get())});
+        m_plateSrb->create();
 
         m_slotStride = static_cast<quint32>(m_rhi->ubufAligned(kMeshUboSize));
         m_meshSrb.reset(m_rhi->newShaderResourceBindings());
@@ -224,11 +235,20 @@ void ViewportRenderer::createMainPipelines()
     flatLayout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float3, 0},
                               {0, 1, QRhiVertexInputAttribute::Float3, 3 * sizeof(float)}});
 
-    auto makeFlat = [&](QRhiGraphicsPipeline::Topology topology, bool depth = true) {
+    QRhiGraphicsPipeline::TargetBlend blend;
+    blend.enable = true;
+    blend.srcColor = QRhiGraphicsPipeline::SrcAlpha;
+    blend.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+    blend.srcAlpha = QRhiGraphicsPipeline::One;
+    blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+    auto makeFlat = [&](QRhiGraphicsPipeline::Topology topology, bool depth = true, bool blended = false) {
         std::unique_ptr<QRhiGraphicsPipeline> p(m_rhi->newGraphicsPipeline());
         p->setTopology(topology);
         p->setDepthTest(depth);
-        p->setDepthWrite(depth);
+        p->setDepthWrite(depth && !blended);
+        if (blended) {
+            p->setTargetBlends({blend});
+        }
         p->setSampleCount(samples);
         p->setShaderStages({{QRhiShaderStage::Vertex, flatVs}, {QRhiShaderStage::Fragment, flatFs}});
         p->setVertexInputLayout(flatLayout);
@@ -240,6 +260,8 @@ void ViewportRenderer::createMainPipelines()
     m_fillPipeline = makeFlat(QRhiGraphicsPipeline::Triangles);
     m_linePipeline = makeFlat(QRhiGraphicsPipeline::Lines);
     m_gizmoPipeline = makeFlat(QRhiGraphicsPipeline::Triangles, false);
+    m_fillBlendPipeline = makeFlat(QRhiGraphicsPipeline::Triangles, true, true);
+    m_lineBlendPipeline = makeFlat(QRhiGraphicsPipeline::Lines, true, true);
 
     QRhiVertexInputLayout meshLayout;
     meshLayout.setBindings({{3 * sizeof(float)}});
@@ -255,6 +277,20 @@ void ViewportRenderer::createMainPipelines()
     m_meshPipeline->setShaderResourceBindings(m_meshSrb.get());
     m_meshPipeline->setRenderPassDescriptor(rp);
     m_meshPipeline->create();
+
+    m_meshBlendPipeline.reset(m_rhi->newGraphicsPipeline());
+    m_meshBlendPipeline->setDepthTest(true);
+    m_meshBlendPipeline->setDepthWrite(false);
+    m_meshBlendPipeline->setTargetBlends({blend});
+    m_meshBlendPipeline->setCullMode(QRhiGraphicsPipeline::None);
+    m_meshBlendPipeline->setSampleCount(samples);
+    m_meshBlendPipeline->setShaderStages(
+        {{QRhiShaderStage::Vertex, loadShader(QStringLiteral("mesh.vert"))},
+         {QRhiShaderStage::Fragment, loadShader(QStringLiteral("mesh.frag"))}});
+    m_meshBlendPipeline->setVertexInputLayout(meshLayout);
+    m_meshBlendPipeline->setShaderResourceBindings(m_meshSrb.get());
+    m_meshBlendPipeline->setRenderPassDescriptor(rp);
+    m_meshBlendPipeline->create();
 }
 
 void ViewportRenderer::createPickResources()
@@ -340,6 +376,7 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         syncMeshes();
         item->m_itemsTakenGeneration = m_itemsGeneration;
     }
+    m_viewSettings = item->m_viewSettings;
     item->m_vertexUploads = m_vertexUploads;
     item->m_idPickSupported = m_pickIdSupported;
 
@@ -421,6 +458,38 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     const QMatrix4x4 corr = m_rhi->clipSpaceCorrMatrix();
     const QMatrix4x4 vp = corr * m_proj * m_view;
     rub->updateDynamicBuffer(m_flatUbuf.get(), 0, 64, vp.constData());
+    const float flatParams[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+    rub->updateDynamicBuffer(m_flatUbuf.get(), 64, 16, flatParams);
+    const float plateAlpha = m_viewSettings.alpha(resinforge::core::ViewCategory::Plate);
+    rub->updateDynamicBuffer(m_plateUbuf.get(), 0, 64, vp.constData());
+    const float plateParams[4] = {plateAlpha, 0.0f, 0.0f, 0.0f};
+    rub->updateDynamicBuffer(m_plateUbuf.get(), 64, 16, plateParams);
+    // Per item: alpha from the view settings (overlays always opaque); hidden items are neither drawn nor
+    // picked.
+    std::vector<float> alphas(m_items.size(), 1.0f);
+    std::vector<std::size_t> opaque, blended;
+    std::vector<std::pair<float, std::size_t>> blendedByDistance;
+    const QMatrix4x4 viewInv = m_view.inverted();
+    const QVector3D eye = viewInv.map(QVector3D(0, 0, 0));
+    for (std::size_t i = 0; i < m_items.size(); ++i) {
+        const RenderItem& it = m_items[i];
+        alphas[i] = it.overlay ? 1.0f : m_viewSettings.alpha(it.category);
+        if (alphas[i] >= 1.0f) {
+            opaque.push_back(i);
+        } else if (alphas[i] > 0.0f) {
+            const auto& b = it.mesh->bounds();
+            const QVector3D c = it.model.map(QVector3D((b.min.x + b.max.x) * 0.5f, (b.min.y + b.max.y) * 0.5f,
+                                                       (b.min.z + b.max.z) * 0.5f));
+            blendedByDistance.push_back({(c - eye).lengthSquared(), i});
+        }
+    }
+    std::sort(blendedByDistance.begin(), blendedByDistance.end(),
+              [](const auto& a, const auto& b) { return a.first > b.first; }); // back to front
+    for (const auto& [d, i] : blendedByDistance) {
+        blended.push_back(i);
+    }
+    std::vector<std::size_t> pickable = opaque;
+    pickable.insert(pickable.end(), blended.begin(), blended.end());
     // Per-model uniforms; models whose buffer is missing are skipped when drawing.
     for (std::size_t i = 0; i < m_items.size(); ++i) {
         const RenderItem& it = m_items[i];
@@ -446,13 +515,15 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
             break;
         }
         const float info[4] = {static_cast<float>(it.id), 0.0f, 0.0f, 0.0f};
+        const float rgba[4] = {color[0], color[1], color[2], alphas[i]};
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset, 64, mvp.constData());
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 64, 64, modelView.constData());
-        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 128, 16, color);
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 128, 16, rgba);
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 144, 16, info);
     }
-    auto drawModels = [&](QRhiCommandBuffer* cmd, QRhiShaderResourceBindings* srb) {
-        for (std::size_t i = 0; i < m_items.size(); ++i) {
+    auto drawModels = [&](QRhiCommandBuffer* cmd, QRhiShaderResourceBindings* srb,
+                          const std::vector<std::size_t>& order) {
+        for (const std::size_t i : order) {
             const auto g = m_gpuMeshes.find(m_items[i].mesh.get());
             if (g == m_gpuMeshes.end() || !g->second.vbuf) {
                 continue;
@@ -466,6 +537,7 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     };
 
     const bool doPick = m_pickSupported && !m_items.empty() && m_pickRequestedId != m_pickRenderedId;
+    // (Hidden items are skipped by the pick pass: clicks go through them.)
     if (doPick) {
         // Pick matrix: maps the one-pixel region around the cursor onto the whole 1x1 target.
         const QSize px = renderTarget()->pixelSize();
@@ -492,7 +564,7 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         rub = nullptr;
         cb->setGraphicsPipeline(m_pickPipeline.get());
         cb->setViewport({0, 0, 1, 1});
-        drawModels(cb, m_pickSrb.get());
+        drawModels(cb, m_pickSrb.get(), pickable);
         QRhiResourceUpdateBatch* readback = m_rhi->nextResourceUpdateBatch();
         readback->readBackTexture({m_pickTex.get()}, &m_pickReadback);
         cb->endPass(readback);
@@ -522,20 +594,31 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     const QSize px = renderTarget()->pixelSize();
     cb->setViewport({0, 0, float(px.width()), float(px.height())});
 
-    cb->setGraphicsPipeline(m_fillPipeline.get());
-    cb->setShaderResources();
     const QRhiCommandBuffer::VertexInput plateIn(m_plateVbuf.get(), 0);
-    cb->setVertexInput(0, 1, &plateIn);
-    cb->draw(static_cast<quint32>(m_plateFillVertices));
-
-    cb->setGraphicsPipeline(m_linePipeline.get());
-    cb->setShaderResources();
-    cb->setVertexInput(0, 1, &plateIn);
-    cb->draw(static_cast<quint32>(m_plateLineVertices), 1, static_cast<quint32>(m_plateFillVertices));
-
-    if (!m_items.empty()) {
+    auto drawPlate = [&](bool isBlended) {
+        cb->setGraphicsPipeline(isBlended ? m_fillBlendPipeline.get() : m_fillPipeline.get());
+        cb->setShaderResources(m_plateSrb.get());
+        cb->setVertexInput(0, 1, &plateIn);
+        cb->draw(static_cast<quint32>(m_plateFillVertices));
+        cb->setGraphicsPipeline(isBlended ? m_lineBlendPipeline.get() : m_linePipeline.get());
+        cb->setShaderResources(m_plateSrb.get());
+        cb->setVertexInput(0, 1, &plateIn);
+        cb->draw(static_cast<quint32>(m_plateLineVertices), 1, static_cast<quint32>(m_plateFillVertices));
+    };
+    if (plateAlpha >= 1.0f) {
+        drawPlate(false);
+    }
+    if (!opaque.empty()) {
         cb->setGraphicsPipeline(m_meshPipeline.get());
-        drawModels(cb, m_meshSrb.get());
+        drawModels(cb, m_meshSrb.get(), opaque);
+    }
+    // Semi-transparent: the plate (farthest, under everything), then items back to front.
+    if (plateAlpha > 0.0f && plateAlpha < 1.0f) {
+        drawPlate(true);
+    }
+    if (!blended.empty()) {
+        cb->setGraphicsPipeline(m_meshBlendPipeline.get());
+        drawModels(cb, m_meshSrb.get(), blended);
     }
     if (gizmoCount > 0 && m_gizmoVbuf) {
         cb->setGraphicsPipeline(m_gizmoPipeline.get());
