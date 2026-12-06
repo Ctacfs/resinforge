@@ -1,0 +1,41 @@
+## ADDED Requirements
+
+### Requirement: Island detection
+The application SHALL find islands: connected lit regions of a layer (pixels at least half lit) that do not overlap
+any lit pixel of the previous layer, on a slice of all models with their valid supports and rafts at the current
+printer and resin layer height. Regions of the first layer (on the plate) SHALL NOT count as islands. For each island
+the layer, height, area and center SHALL be known.
+
+#### Scenario: Unsupported sphere bottom
+- **WHEN** a model lifted above the plate (supports with "Model lift") has no support under its lowest point
+- **THEN** an island is reported at the lowest point of the model
+
+#### Scenario: Supported
+- **WHEN** a support is placed at that lowest point
+- **THEN** that island is no longer reported
+
+### Requirement: Automatic check
+While Islands is on in the View block, the check SHALL run in the background about one second after the last change
+of models, supports, raft/lift, printer or layer height, cancel and restart on further changes, and never block the
+UI. While a check runs the panel SHALL show it; turning Islands off SHALL cancel it and hide the results.
+
+#### Scenario: Re-check after a change
+- **WHEN** the user places a support while Islands is on
+- **THEN** about a second later the island list is updated without any action
+
+### Requirement: Island markers and list
+Found islands SHALL be shown as markers at their centers in the viewport (Supports mode, always drawn on top) and as
+a list in the Supports panel (count, then layer, height and area per island, sorted from the bottom). Clicking a row
+SHALL move the orbit center to the island and bring the camera close to it.
+
+#### Scenario: Jump to an island
+- **WHEN** the user clicks an island in the list
+- **THEN** the view centers on the island marker at close range
+
+### Requirement: Island check performance
+The check for a 2-million-triangle model with 1,000 supports at 0.05 mm layers (about 1,000 layers) SHALL finish
+within 3 s on the reference machine; island detection alone SHALL take under 0.5 s of it.
+
+#### Scenario: Budget
+- **WHEN** the island benchmark runs
+- **THEN** it reports the slice and detection times within the budget
