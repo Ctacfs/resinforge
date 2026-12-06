@@ -1,11 +1,20 @@
 #include "selftest.h"
 
+#include "preferences.h"
+#include "printercontroller.h"
+#include "resincontroller.h"
+#include "resinforge/settings/settingsstore.hpp"
 #include "scenecontroller.h"
+#include "slicecontroller.h"
 #include "transformcontroller.h"
 #include "viewportitem.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQuickItem>
@@ -17,16 +26,6 @@
 #include <functional>
 #include <memory>
 #include <vector>
-
-#include "printercontroller.h"
-#include "preferences.h"
-#include <QDir>
-#include <QFileInfo>
-#include <QImage>
-
-#include "resincontroller.h"
-#include "resinforge/settings/settingsstore.hpp"
-#include <QFile>
 
 namespace {
 
@@ -693,7 +692,8 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         c->expect(printers->profiles().size() == 1, QStringLiteral("only the built-in profile at start"));
         c->expect(!outOfVolume(), QStringLiteral("model fits the Mono 4K"));
         const QVariantMap dup = printers->duplicate(printers->currentId());
-        c->expect(dup.value("ok").toBool(), QStringLiteral("duplicate: %1").arg(dup.value("error").toString()));
+        c->expect(dup.value("ok").toBool(),
+                  QStringLiteral("duplicate: %1").arg(dup.value("error").toString()));
         *tinyId = dup.value("id").toString();
         QVariantMap fields = printers->profile(*tinyId);
         fields["name"] = QStringLiteral("Tiny");
@@ -701,7 +701,8 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         fields["screenDepthMm"] = QStringLiteral("40,5"); // decimal comma
         fields["buildHeightMm"] = 50;
         const QVariantMap saved = printers->save(*tinyId, fields);
-        c->expect(saved.value("ok").toBool(), QStringLiteral("save Tiny: %1").arg(saved.value("error").toString()));
+        c->expect(saved.value("ok").toBool(),
+                  QStringLiteral("save Tiny: %1").arg(saved.value("error").toString()));
         c->expect(QFileInfo::exists(printers->directory() + QStringLiteral("/tiny.json")) ||
                       QDir(printers->directory()).entryList({QStringLiteral("*.json")}).size() == 1,
                   QStringLiteral("profile file written"));
@@ -740,7 +741,8 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
             finish();
             return;
         }
-        c->expect(m->property("selectedId").toString() == *tinyId, QStringLiteral("manager shows the current printer"));
+        c->expect(m->property("selectedId").toString() == *tinyId,
+                  QStringLiteral("manager shows the current printer"));
         QMetaObject::invokeMethod(m, "setField", Q_ARG(QVariant, QStringLiteral("resolutionX")),
                                   Q_ARG(QVariant, QStringLiteral("0")));
         c->expect(m->property("dirty").toBool(), QStringLiteral("edit makes the profile dirty"));
@@ -768,10 +770,12 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         const QStringList ids = im.value("ids").toStringList();
         if (!ids.isEmpty()) {
             const QVariantMap a = printers->profile(*tinyId), b = printers->profile(ids.front());
-            c->expect(b.value("name").toString() == QStringLiteral("Tiny (2)"), QStringLiteral("imported name made unique"));
-            for (const char* k : {"resolutionX", "resolutionY", "screenWidthMm", "screenDepthMm", "buildHeightMm",
-                                  "outputFormat", "vendor", "mirrorX", "portrait"}) {
-                c->expect(a.value(k) == b.value(k), QStringLiteral("round trip keeps %1").arg(QLatin1String(k)));
+            c->expect(b.value("name").toString() == QStringLiteral("Tiny (2)"),
+                      QStringLiteral("imported name made unique"));
+            for (const char* k : {"resolutionX", "resolutionY", "screenWidthMm", "screenDepthMm",
+                                  "buildHeightMm", "outputFormat", "vendor", "mirrorX", "portrait"}) {
+                c->expect(a.value(k) == b.value(k),
+                          QStringLiteral("round trip keeps %1").arg(QLatin1String(k)));
             }
         }
         c->expect(printers->profiles().size() == 3, QStringLiteral("three profiles listed"));
@@ -816,7 +820,9 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
     auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
     auto greyId = std::make_shared<QString>();
     auto exposure = [=] { return resins->values().value(QStringLiteral("normalExposureS")).toDouble(); };
-    auto firstProfileId = [=] { return resins->profiles().value(0).toMap().value(QStringLiteral("id")).toString(); };
+    auto firstProfileId = [=] {
+        return resins->profiles().value(0).toMap().value(QStringLiteral("id")).toString();
+    };
     const QString builtin = resinforge::settings::ResinProfileStore::defaultId();
 
     // 1. Slice mode is available without models; edit the built-in resin without saving.
@@ -826,7 +832,8 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
     });
     steps->push_back([=] {
         auto* panel = window->findChild<QQuickItem*>(QStringLiteral("slicePanel"));
-        c->expect(panel && panel->isVisible() && panel->isEnabled(), QStringLiteral("Slice panel shown and enabled"));
+        c->expect(panel && panel->isVisible() && panel->isEnabled(),
+                  QStringLiteral("Slice panel shown and enabled"));
         c->expect(resins->currentId() == builtin, QStringLiteral("built-in resin is current"));
         c->expect(resins->tunedForPrinter(), QStringLiteral("built-in resin is tuned for the Mono 4K"));
         c->expect(resins->setField(QStringLiteral("normalExposureS"), 2.2), QStringLiteral("edit accepted"));
@@ -836,7 +843,8 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
                   QStringLiteral("field marked, profile modified"));
         // 2. Invalid edit refused; the previous value stays.
         c->expect(!resins->setField(QStringLiteral("normalExposureS"), 0), QStringLiteral("0 s refused"));
-        c->expect(resins->fieldErrors().contains(QStringLiteral("normalExposureS")), QStringLiteral("field error shown"));
+        c->expect(resins->fieldErrors().contains(QStringLiteral("normalExposureS")),
+                  QStringLiteral("field error shown"));
         c->near(exposure(), 2.2, QStringLiteral("previous value kept"));
         c->expect(resins->setField(QStringLiteral("normalExposureS"), 2.2), QStringLiteral("error cleared"));
         later(300);
@@ -846,7 +854,8 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
         const QVariantMap r = resins->saveAs(QStringLiteral("My grey"));
         c->expect(r.value("ok").toBool(), QStringLiteral("save as: %1").arg(r.value("error").toString()));
         *greyId = resins->currentId();
-        c->expect(*greyId != builtin && resins->currentName() == QStringLiteral("My grey"), QStringLiteral("new resin current"));
+        c->expect(*greyId != builtin && resins->currentName() == QStringLiteral("My grey"),
+                  QStringLiteral("new resin current"));
         c->expect(!resins->modified(), QStringLiteral("nothing pending after save as"));
         c->near(exposure(), 2.2, QStringLiteral("saved exposure"));
         c->expect(QFileInfo::exists(resins->fileOf(*greyId)), QStringLiteral("profile file written"));
@@ -882,15 +891,18 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
         c->expect(resins->modifiedFields() == QStringList{QStringLiteral("bottomLayers")},
                   QStringLiteral("pending edit restored when selected again"));
         resinforge::settings::SettingsStore file(Preferences::instance()->fileName());
-        c->expect(file.loadState(QStringLiteral("resin/current")) == *greyId, QStringLiteral("current resin persisted"));
-        c->expect(file.loadState(QStringLiteral("resin/pending/") + *greyId).contains(QStringLiteral("bottomLayers")),
+        c->expect(file.loadState(QStringLiteral("resin/current")) == *greyId,
+                  QStringLiteral("current resin persisted"));
+        c->expect(file.loadState(QStringLiteral("resin/pending/") + *greyId)
+                      .contains(QStringLiteral("bottomLayers")),
                   QStringLiteral("pending edit persisted"));
         later(400);
     });
     steps->push_back([=] {
         *shot = window->grabWindow();
         // 7. PrusaSlicer import (materials with motion values in the notes).
-        const QString ini = QFileInfo(resins->fileOf(*greyId)).absolutePath() + QStringLiteral("/../anycubic.ini");
+        const QString ini =
+            QFileInfo(resins->fileOf(*greyId)).absolutePath() + QStringLiteral("/../anycubic.ini");
         QFile f(ini);
         if (f.open(QIODevice::WriteOnly)) {
             f.write("[sla_material:*common*]\nexposure_time = 7\ninitial_layer_height = 0.05\n"
@@ -905,9 +917,161 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
         // 8. Deleting the current resin falls back to the built-in one.
         const QVariantMap rm = resins->remove(*greyId);
         c->expect(rm.value("ok").toBool(), QStringLiteral("delete: %1").arg(rm.value("error").toString()));
-        c->expect(resins->currentId() == builtin, QStringLiteral("built-in resin after deleting the current one"));
+        c->expect(resins->currentId() == builtin,
+                  QStringLiteral("built-in resin after deleting the current one"));
         c->expect(resins->profiles().size() == 2, QStringLiteral("built-in + imported resin listed"));
         later(100);
     });
     QTimer::singleShot(500, window, [next] { (*next)(); });
+}
+
+void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformController* transform,
+                      ResinController* resins, SliceController* slicing, const QString& screenshot)
+{
+    auto c = std::make_shared<Checker>();
+    auto steps = std::make_shared<std::vector<std::function<void()>>>();
+    auto next = std::make_shared<std::function<void()>>();
+    auto shot = std::make_shared<QImage>();
+    auto finish = [=] {
+        const bool saved = !shot->isNull() && shot->save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-slice: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-slice:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    // Waits (polling) until slicing is idle, then continues; fails after `timeoutMs`.
+    auto whenIdle = [=](int timeoutMs) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (!slicing->busy()) {
+                (*next)();
+                return;
+            }
+            if (timer->elapsed() > timeoutMs) {
+                c->expect(false, QStringLiteral("slicing finished within %1 ms").arg(timeoutMs));
+                finish();
+                return;
+            }
+            QTimer::singleShot(20, window, [poll] { (*poll)(); });
+        };
+        (*poll)();
+    };
+    auto printSeconds = std::make_shared<double>(0);
+
+    steps->push_back([=] {
+        window->setProperty("mode", QStringLiteral("slice"));
+        c->expect(scene->count() == 1, QStringLiteral("one model loaded"));
+        slicing->slice();
+        c->expect(slicing->busy(), QStringLiteral("slicing runs in the background"));
+        whenIdle(30000);
+    });
+    // Layer count and the middle layer's area (sphere of radius r on the plate: z in [0, 2r]).
+    steps->push_back([=] {
+        c->expect(slicing->hasResult() && !slicing->outdated(),
+                  QStringLiteral("result available, up to date"));
+        const auto r = slicing->result();
+        const auto& bounds = scene->worldTransform(scene->scene().objects().front()).bounds;
+        const double height = bounds.max.z - bounds.min.z;
+        const double radius = height / 2;
+        const int expectedLayers = int(std::ceil(height / resins->effective().layerHeightMm - 1e-6));
+        c->expect(
+            slicing->layerCount() == expectedLayers,
+            QStringLiteral("layer count %1 (expected %2)").arg(slicing->layerCount()).arg(expectedLayers));
+        const int mid = slicing->layerCount() / 2;
+        const double z = (mid + 0.5) * r->layerHeightMm - radius;
+        const double expected = M_PI * (radius * radius - z * z);
+        const double area = slicing->layerInfo(mid).value(QStringLiteral("areaMm2")).toDouble();
+        c->expect(std::abs(area - expected) < expected * 0.02,
+                  QStringLiteral("middle layer area %1 mm² (analytic %2)").arg(area).arg(expected));
+        *printSeconds = slicing->stats().value(QStringLiteral("printSeconds")).toDouble();
+        c->expect(*printSeconds > 0, QStringLiteral("print time estimated"));
+        qInfo("self-test-slice: %d layers in %.2f s, middle area %.1f mm² (analytic %.1f)",
+              slicing->layerCount(), r->seconds, area, expected);
+        // Layer preview.
+        slicing->setPreviewActive(true);
+        slicing->setCurrentLayer(mid);
+        later(400);
+    });
+    steps->push_back([=] {
+        auto* preview = window->findChild<QQuickItem*>(QStringLiteral("layerPreview"));
+        c->expect(preview && preview->isVisible(), QStringLiteral("layer preview visible"));
+        if (preview) {
+            int center = -1;
+            double ms = 0;
+            QMetaObject::invokeMethod(preview, "pixelAt", Q_RETURN_ARG(int, center),
+                                      Q_ARG(int, slicing->result()->width / 2),
+                                      Q_ARG(int, slicing->result()->height / 2));
+            QMetaObject::invokeMethod(preview, "lastDecodeMs", Q_RETURN_ARG(double, ms));
+            c->expect(center == 255, QStringLiteral("preview shows the lit middle (%1)").arg(center));
+            c->expect(ms < 50, QStringLiteral("layer decode %1 ms").arg(ms));
+            qInfo("self-test-slice: preview decode %.2f ms", ms);
+        }
+        *shot = window->grabWindow();
+        // Exposure change: result stays valid, statistics update.
+        resins->setField(QStringLiteral("normalExposureS"), resins->effective().normalExposureS + 1.0);
+        c->expect(!slicing->outdated(), QStringLiteral("exposure change keeps the result"));
+        const double after = slicing->stats().value(QStringLiteral("printSeconds")).toDouble();
+        c->expect(after > *printSeconds + slicing->layerCount() * 0.5, QStringLiteral("print time updated"));
+        resins->reset();
+        // Layer height change: outdated.
+        resins->setField(QStringLiteral("layerHeightMm"), 0.1);
+        c->expect(slicing->outdated(), QStringLiteral("layer height change makes the result outdated"));
+        resins->reset();
+        c->expect(!slicing->outdated(), QStringLiteral("back to the sliced settings: up to date again"));
+        // Moving the model: outdated.
+        scene->selectAll();
+        later(100);
+    });
+    steps->push_back([=] {
+        transform->setPosition(0, 5.0);
+        c->expect(slicing->outdated(), QStringLiteral("moving the model makes the result outdated"));
+        // Cancel: a slow slice (fine layers) stops quickly; the previous result stays.
+        resins->setField(QStringLiteral("layerHeightMm"), 0.01);
+        resins->setField(QStringLiteral("antiAliasing"), 8);
+        const int before = slicing->layerCount();
+        slicing->slice();
+        QTimer::singleShot(30, window, [=] {
+            QElapsedTimer t;
+            t.start();
+            slicing->cancel();
+            c->expect(!slicing->busy(), QStringLiteral("cancel returns immediately"));
+            c->expect(slicing->layerCount() == before, QStringLiteral("no partial result after cancel"));
+            qInfo("self-test-slice: cancel took %lld ms", t.elapsed());
+            resins->reset();
+            later(300);
+        });
+    });
+    // Empty plate refused.
+    steps->push_back([=] {
+        scene->clear();
+        slicing->slice();
+        c->expect(!slicing->busy() && !slicing->message().isEmpty(),
+                  QStringLiteral("empty plate refused with a message"));
+        scene->undo();
+        later(100);
+    });
+    auto start = std::make_shared<std::function<void()>>();
+    *start = [=] {
+        if (scene->count() == 0) {
+            QTimer::singleShot(100, window, [start] { (*start)(); });
+            return;
+        }
+        later(300);
+    };
+    QTimer::singleShot(200, window, [start] { (*start)(); });
 }

@@ -1,4 +1,4 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
@@ -91,6 +91,15 @@ elseif(MODE STREQUAL "printers")
         message(FATAL_ERROR "printers self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/printers.png")
+elseif(MODE STREQUAL "slice")
+    file(REMOVE_RECURSE "${WORKDIR}/profiles")
+    file(REMOVE "${WORKDIR}/settings.conf")
+    make_sphere("${WORKDIR}/sphere.stl")
+    run_app(--self-test-slice "${WORKDIR}/slice.png" "${WORKDIR}/sphere.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "slice self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/slice.png")
 elseif(MODE STREQUAL "resins")
     file(REMOVE_RECURSE "${WORKDIR}/profiles")
     file(REMOVE "${WORKDIR}/settings.conf")

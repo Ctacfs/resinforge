@@ -44,3 +44,13 @@ class ResinController;
 // screenshot of the Slice panel; exit 0/1.
 void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinController* resins,
                       const QString& screenshot);
+
+class SliceController;
+class SceneController;
+class TransformController;
+
+// --self-test-slice: slices the loaded model (a sphere from genmesh), checks layer count and a layer's lit
+// area against the analytic value, the layer preview, statistics on resin edits, outdated after a move and
+// cancellation; screenshot of the layer preview; exit 0/1.
+void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformController* transform,
+                      ResinController* resins, SliceController* slicing, const QString& screenshot);

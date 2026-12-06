@@ -48,6 +48,8 @@ qt_add_qml_module(resinforge
         transformcontroller.h transformcontroller.cpp
         printercontroller.h printercontroller.cpp
         resincontroller.h resincontroller.cpp
+        slicecontroller.h slicecontroller.cpp
+        layerpreviewitem.h layerpreviewitem.cpp
         selftest.h selftest.cpp
 )
 
