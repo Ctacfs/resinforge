@@ -165,7 +165,8 @@ keeps its supports; other rotations and scaling rebuild them from the same surfa
 sliced and exported with the models and saved in projects.
 
 **Islands** — parts of a layer that start printing in the air — are found automatically about a second after each
-change (a background slice of the models with their supports): red markers on the model and a list in the Supports
+change (a background slice of the models with their supports): red markers at the islands (hidden behind the model
+like any object) and a list in the Supports
 panel; click a row to fly to the island. Turn it off or change the minimum size in the View block.
 
 ## Projects

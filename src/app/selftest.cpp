@@ -2008,14 +2008,54 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
         return false;
     };
     auto checkStart = std::make_shared<QElapsedTimer>();
-    auto key = [=](Qt::Key k, const QString& text) {
+    // Activate first (activation can deliver a hover event from the real pointer), then send keys
+    // synchronously.
+    auto activate = [=] {
         window->requestActivate();
         QCoreApplication::processEvents();
+        QCoreApplication::processEvents();
+    };
+    auto key = [=](Qt::Key k, const QString& text) {
         QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
             window, QEvent::KeyPress, k, Qt::NoModifier, text);
         QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
             window, QEvent::KeyRelease, k, Qt::NoModifier, text);
     };
+
+    // Red samples in the viewport (island markers, overhang tint).
+    auto countRed = [=] {
+        const QImage img = window->grabWindow();
+        const QRectF r = viewport->mapRectToScene(QRectF(0, 0, viewport->width(), viewport->height()));
+        int n = 0;
+        for (int y = int(r.top()); y < int(r.bottom()); y += 2) {
+            for (int x = int(r.left()); x < int(r.right()); x += 2) {
+                const QColor px = img.pixelColor(x, y);
+                n += px.red() > 120 && px.red() > px.green() * 1.6 && px.red() > px.blue() * 1.6;
+            }
+        }
+        return n;
+    };
+    // Fit, then tilt the camera about its own X axis so it looks at the model from below (plate and raft
+    // hidden).
+    auto viewFromBelow = [=] {
+        viewport->fitView();
+        QVariantMap st = viewport->cameraState();
+        const QVariantList q = st.value(QStringLiteral("orientation")).toList();
+        const double a = 0.5 * (130.0 * M_PI / 180.0);
+        const double qw = q[0].toDouble(), qx = q[1].toDouble(), qy = q[2].toDouble(), qz = q[3].toDouble();
+        const double rw = std::cos(a), rx = std::sin(a);
+        st.insert(QStringLiteral("orientation"),
+                  QVariantList{qw * rw - qx * rx, qw * rx + qx * rw, qy * rw + qz * rx, qz * rw - qy * rx});
+        viewport->setCameraState(st);
+        prefs->setViewMode(int(core::ViewCategory::Plate), int(core::Visibility::Hidden));
+        prefs->setViewMode(int(core::ViewCategory::Raft), int(core::Visibility::Hidden));
+    };
+    auto viewNormal = [=] {
+        viewport->resetView();
+        prefs->setViewMode(int(core::ViewCategory::Plate), int(core::Visibility::Visible));
+        prefs->setViewMode(int(core::ViewCategory::Raft), int(core::Visibility::Visible));
+    };
+    auto counts = std::make_shared<std::array<int, 4>>();
 
     steps->push_back([=] {
         waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
@@ -2078,6 +2118,43 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
         const auto i0 = islands->islands()[0].center;
         c->expect(std::hypot(t.x - i0.x, t.y - i0.y) < 0.01 && std::abs(t.z - i0.z) < 0.01,
                   QStringLiteral("focus moved the view to the island"));
+        // Markers by pixels (overhang tint off): visible from below, hidden by the model from above.
+        prefs->setViewOverhangs(false);
+        viewFromBelow();
+        later(400);
+    });
+    steps->push_back([=] {
+        (*counts)[0] = countRed();
+        QString f = screenshot;
+        window->grabWindow().save(f.replace(QStringLiteral(".png"), QStringLiteral("-islands.png")));
+        viewNormal();
+        later(400);
+    });
+    steps->push_back([=] {
+        (*counts)[1] = countRed();
+        prefs->setViewIslands(false);
+        later(400);
+    });
+    steps->push_back([=] {
+        (*counts)[2] = countRed();
+        viewFromBelow();
+        later(400);
+    });
+    steps->push_back([=] {
+        (*counts)[3] = countRed();
+        const auto& n = *counts;
+        c->expect(n[0] > n[3] + 10,
+                  QStringLiteral("island marker visible from below (%1 vs %2)").arg(n[0]).arg(n[3]));
+        c->expect(
+            std::abs(n[1] - n[2]) <= 10,
+            QStringLiteral("island marker hidden by the model from above (%1 vs %2)").arg(n[1]).arg(n[2]));
+        viewNormal();
+        prefs->setViewOverhangs(true);
+        prefs->setViewIslands(true);
+        waitFor([=] { return islands->checked() && !islands->checking(); }, 60000,
+                QStringLiteral("check after Islands back on"));
+    });
+    steps->push_back([=] {
         // Support it: the island goes away.
         clickUp(0.3, 0.2);
         waitFor([=] { return islands->checked() && !islands->checking(); }, 60000,
@@ -2174,6 +2251,7 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
         const auto before = supportList();
         const core::Vec3d a0 = worldTip(before[0].a), b0 = worldTip(before[1].a);
         auto [o0, d0] = rayUp(1.0, 1.0);
+        activate();
         supports->hover(o0, d0);
         key(Qt::Key_G, QStringLiteral("g"));
         c->expect(supports->moving(), QStringLiteral("G starts moving"));
@@ -2188,6 +2266,7 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
                   QStringLiteral("both tips moved +2 mm in X (%1, %2)").arg(a1.x - a0.x).arg(b1.x - b0.x));
         scene->undo();
         c->expect(supportList() == before, QStringLiteral("one undo step for the move"));
+        activate();
         supports->hover(o0, d0);
         key(Qt::Key_G, QStringLiteral("g"));
         supports->hover(o1, d1);
@@ -2211,33 +2290,9 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
     });
     // Overhang tint by pixels: view the model from below, compare reddish pixels with the tint on and off.
     auto reddish = std::make_shared<std::array<int, 2>>();
-    auto countRed = [=] {
-        const QImage img = window->grabWindow();
-        const QRectF r = viewport->mapRectToScene(QRectF(0, 0, viewport->width(), viewport->height()));
-        int n = 0;
-        for (int y = int(r.top()); y < int(r.bottom()); y += 3) {
-            for (int x = int(r.left()); x < int(r.right()); x += 3) {
-                const QColor px = img.pixelColor(x, y);
-                n += px.red() > 120 && px.red() > px.green() * 1.6 && px.red() > px.blue() * 1.6;
-            }
-        }
-        return n;
-    };
     steps->push_back([=] {
         supports->clearSelection();
-        viewport->fitView();
-        QVariantMap st = viewport->cameraState();
-        const QVariantList q = st.value(QStringLiteral("orientation")).toList();
-        // Tilt the camera about its own X axis so it looks up at the model from below.
-        const double a = 0.5 * (130.0 * M_PI / 180.0);
-        const double qw = q[0].toDouble(), qx = q[1].toDouble(), qy = q[2].toDouble(), qz = q[3].toDouble();
-        const double rw = std::cos(a), rx = std::sin(a);
-        st.insert(QStringLiteral("orientation"),
-                  QVariantList{qw * rw - qx * rx, qw * rx + qx * rw, qy * rw + qz * rx, qz * rw - qy * rx});
-        viewport->setCameraState(st);
-        prefs->setViewMode(int(core::ViewCategory::Plate),
-                           int(core::Visibility::Hidden)); // the plate is in front
-        prefs->setViewMode(int(core::ViewCategory::Raft), int(core::Visibility::Hidden));
+        viewFromBelow();
         prefs->setViewOverhangs(true);
         later(400);
     });
@@ -2256,9 +2311,7 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
                       .arg((*reddish)[0])
                       .arg((*reddish)[1]));
         prefs->setViewOverhangs(true);
-        viewport->fitView();
-        prefs->setViewMode(int(core::ViewCategory::Plate), int(core::Visibility::Visible));
-        prefs->setViewMode(int(core::ViewCategory::Raft), int(core::Visibility::Visible));
+        viewNormal();
         later(400);
     });
     QTimer::singleShot(0, window, [next] { (*next)(); });

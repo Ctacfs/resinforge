@@ -49,8 +49,8 @@ previous layer). Pixel → world uses the printer mirroring/orientation inverse 
 the UI thread. It owns its own slice result (not the Slice panel's) and drops it after detection (only islands kept).
 
 ### D7. Markers
-Islands are drawn as small red octahedra (constant screen size like the orbit marker) as overlay render items on top
-(gizmo pipeline, no depth test) in the Supports mode; at most 500 markers, the list shows the count beyond.
+Islands are drawn as small red octahedra (constant screen size like the orbit marker) in the Supports mode, with the
+depth test after the opaque models (a model in front hides them; the list keeps them findable; user feedback); at most 500 markers, the list shows the count beyond.
 
 ### D8. Settings
 `ViewSettings` gains `overhangs` (true), `overhangAngle` (45, 10–80), `islands` (true) and `islandMinPixels`

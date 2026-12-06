@@ -398,7 +398,9 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         m_gizmoVertices = core::buildGizmo(item->m_gizmoShownMode, gv, item->m_gizmoCenter,
                                            item->m_gizmoHighlight, item->m_gizmoZLocked);
     }
-    // Island markers (Supports mode): small red octahedra of constant screen size, on top like the gizmo.
+    // Island markers (Supports mode): small red octahedra of constant screen size after the gizmo vertices,
+    // drawn with the depth test (the model hides them; the island list keeps them findable).
+    m_markerFirst = m_gizmoVertices.size();
     if (const IslandController* islands = IslandController::instance();
         islands && item->islandMarkersShown()) {
         core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
@@ -648,16 +650,24 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     if (plateAlpha > 0.0f && plateAlpha < 1.0f) {
         drawPlate(true);
     }
+    const auto markerFirst = static_cast<quint32>(m_markerFirst);
+    if (gizmoCount > markerFirst && m_gizmoVbuf) {
+        cb->setGraphicsPipeline(m_fillPipeline.get());
+        cb->setShaderResources(m_flatSrb.get());
+        const QRhiCommandBuffer::VertexInput markerIn(m_gizmoVbuf.get(), 0);
+        cb->setVertexInput(0, 1, &markerIn);
+        cb->draw(gizmoCount - markerFirst, 1, markerFirst);
+    }
     if (!blended.empty()) {
         cb->setGraphicsPipeline(m_meshBlendPipeline.get());
         drawModels(cb, m_meshSrb.get(), blended);
     }
-    if (gizmoCount > 0 && m_gizmoVbuf) {
+    if (markerFirst > 0 && m_gizmoVbuf) {
         cb->setGraphicsPipeline(m_gizmoPipeline.get());
         cb->setShaderResources(m_flatSrb.get());
         const QRhiCommandBuffer::VertexInput gizmoIn(m_gizmoVbuf.get(), 0);
         cb->setVertexInput(0, 1, &gizmoIn);
-        cb->draw(gizmoCount);
+        cb->draw(markerFirst);
     }
     cb->endPass();
 }

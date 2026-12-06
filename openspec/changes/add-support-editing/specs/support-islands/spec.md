@@ -25,7 +25,8 @@ UI. While a check runs the panel SHALL show it; turning Islands off SHALL cancel
 - **THEN** about a second later the island list is updated without any action
 
 ### Requirement: Island markers and list
-Found islands SHALL be shown as markers at their centers in the viewport (Supports mode, always drawn on top) and as
+Found islands SHALL be shown as markers at their centers in the viewport (Supports mode; models in front of a marker
+hide it, the list keeps every island findable) and as
 a list in the Supports panel (count, then layer, height and area per island, sorted from the bottom). Clicking a row
 SHALL move the orbit center to the island and bring the camera close to it.
 
