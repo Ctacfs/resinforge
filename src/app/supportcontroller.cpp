@@ -40,6 +40,28 @@ void hashDouble(std::size_t& seed, double d)
 }
 } // namespace
 
+namespace {
+core::Vec3d toWorld(const core::PlacedObject& o, core::Vec3d local)
+{
+    return o.linear * local + o.translation;
+}
+core::Vec3d toLocal(const core::PlacedObject& o, core::Vec3d world)
+{
+    return o.linear.inverse() * (world - o.translation);
+}
+const core::PlacedObject* placedOf(const std::vector<core::PlacedObject>& all, core::ObjectId id)
+{
+    for (const auto& p : all) {
+        if (p.object->id == id) {
+            return &p;
+        }
+    }
+    return nullptr;
+}
+constexpr const char* kTipDragKey = "support-tip-drag";
+constexpr const char* kMoveKey = "support-move";
+} // namespace
+
 SupportController::SupportController(const QString& profileDirectory, SceneController* scene, QObject* parent)
     : QObject(parent), m_scene(scene), m_store(profileDirectory)
 {
@@ -79,6 +101,7 @@ void SupportController::setActive(bool active)
     if (!active) {
         m_pending.reset();
         m_ghost.reset();
+        m_growing = false;
         emit toolChanged();
     } else {
         prepare();
@@ -87,16 +110,44 @@ void SupportController::setActive(bool active)
     emit geometryChanged();
 }
 
+QString SupportController::tool() const
+{
+    switch (m_tool) {
+    case Tool::Edit:
+        return QStringLiteral("edit");
+    case Tool::Free:
+        return QStringLiteral("free");
+    case Tool::Place:
+        break;
+    }
+    return QStringLiteral("place");
+}
+
 void SupportController::setTool(const QString& tool)
 {
-    const bool edit = tool == QLatin1String("edit");
-    if (edit != m_editTool) {
-        m_editTool = edit;
+    const Tool t = tool == QLatin1String("edit")   ? Tool::Edit
+                   : tool == QLatin1String("free") ? Tool::Free
+                                                   : Tool::Place;
+    if (t != m_tool) {
+        m_tool = t;
         m_pending.reset();
         m_ghost.reset();
+        m_growing = false;
+        if (m_branch) {
+            m_branch.reset();
+            emit selectionChanged();
+        }
+        setMessage({});
         emit toolChanged();
         emit geometryChanged();
     }
+}
+
+void SupportController::toggleTool()
+{
+    setTool(m_tool == Tool::Place  ? QStringLiteral("edit")
+            : m_tool == Tool::Edit ? QStringLiteral("free")
+                                   : QStringLiteral("place"));
 }
 
 QString SupportController::kind() const
@@ -151,8 +202,18 @@ void SupportController::setMessage(const QString& text)
 
 void SupportController::setSelection(std::vector<std::pair<core::ObjectId, core::SupportId>> s)
 {
-    if (s != m_selection) {
+    const bool dropBranch =
+        m_branch && std::find(s.begin(), s.end(), std::pair{m_branch->object, m_branch->support}) == s.end();
+    if (dropBranch) {
+        m_branch.reset();
+    }
+    if (s != m_selection || dropBranch) {
+        const bool activeChanged =
+            activeSupport() != (s.empty() ? std::pair<core::ObjectId, core::SupportId>{0, 0} : s.back());
         m_selection = std::move(s);
+        if (activeChanged && m_growing) {
+            stopGrow(); // E grows from the active support only
+        }
         emit selectionChanged();
         emit geometryChanged();
     }
@@ -166,6 +227,10 @@ void SupportController::cancel()
     }
     if (m_move) {
         cancelMove();
+        return;
+    }
+    if (m_growing) {
+        stopGrow();
         return;
     }
     if (m_pending) {
@@ -184,6 +249,23 @@ void SupportController::clearSelection()
 
 int SupportController::deleteSelected()
 {
+    if (m_branch) {
+        // Free edit: X removes the selected branch only.
+        const core::SceneObject* obj = m_scene->scene().find(m_branch->object);
+        const core::Support* s = obj && obj->supports ? obj->supports->find(m_branch->support) : nullptr;
+        const BranchRef ref = *m_branch;
+        m_branch.reset();
+        emit selectionChanged();
+        if (s && ref.branch >= 0 && ref.branch < int(s->branches.size())) {
+            core::Support next = *s;
+            next.branches.erase(next.branches.begin() + ref.branch);
+            m_scene->scene().setSupports({{ref.object, next}});
+            m_scene->supportsEdited();
+            setMessage(tr("Branch removed"));
+            return 1;
+        }
+        return 0;
+    }
     if (m_selection.empty()) {
         return 0;
     }
@@ -300,39 +382,89 @@ const SupportController::Cache* SupportController::geometry(const core::SceneObj
     auto& map = withSelection ? m_display : m_slice;
     Cache& c = map[o.id];
     std::vector<core::SupportId> sel;
+    core::SupportId active = 0;
     if (withSelection) {
         for (const auto& [obj, sid] : m_selection) {
             if (obj == o.id) {
                 sel.push_back(sid);
             }
         }
+        if (activeSupport().first == o.id) {
+            active = activeSupport().second;
+        }
     }
     const std::size_t key = othersKey();
     const core::SupportPlate& plate = m_scene->scene().plate();
-    if (c.valid && c.supports == o.supports && c.placement == o.placement && c.plate == plate &&
-        c.selected == sel && c.othersKey == key) {
-        return &c;
+    const auto& supports = o.supports->supports;
+    // Placement, plate and the other models affect every support (model-to-model, lift): rebuild all chunks.
+    if (!c.valid || !(c.placement == o.placement) || !(c.plate == plate) || c.othersKey != key) {
+        c.chunks.clear();
     }
     const auto self = std::find_if(all.begin(), all.end(),
                                    [&](const core::PlacedObject& p) { return p.object->id == o.id; });
     if (self == all.end()) {
         return nullptr;
     }
-    core::SupportGeometry g = core::buildSupportGeometry(*self, all, plate, sel);
-    c.supports = o.supports;
+    const std::size_t chunkCount = (supports.size() + kChunk - 1) / kChunk;
+    c.chunks.resize(chunkCount);
+    bool changed = !c.valid;
+    for (std::size_t k = 0; k < chunkCount; ++k) {
+        Chunk& ch = c.chunks[k];
+        const std::size_t first = k * kChunk;
+        const std::size_t count = std::min(kChunk, supports.size() - first);
+        std::vector<core::SupportId> chunkSel;
+        core::SupportId chunkActive = 0;
+        bool same = ch.tips && ch.supports.size() == count;
+        for (std::size_t i = 0; i < count; ++i) {
+            const core::Support& sp = supports[first + i];
+            if (std::find(sel.begin(), sel.end(), sp.id) != sel.end()) {
+                chunkSel.push_back(sp.id);
+            }
+            if (sp.id == active) {
+                chunkActive = active;
+            }
+            same = same && ch.supports[i] == sp;
+        }
+        if (same && ch.selected == chunkSel && ch.active == chunkActive) {
+            continue;
+        }
+        core::SupportGeometry g =
+            core::buildSupportChunk(*self, all, plate, first, count, chunkSel, chunkActive);
+        ch.supports.assign(supports.begin() + std::ptrdiff_t(first),
+                           supports.begin() + std::ptrdiff_t(first + count));
+        ch.selected = std::move(chunkSel);
+        ch.active = chunkActive;
+        auto share = [](core::Mesh&& m) { return std::make_shared<const core::Mesh>(std::move(m)); };
+        ch.tips = share(std::move(g.tips));
+        ch.stems = share(std::move(g.stems));
+        ch.selectedTips = share(std::move(g.selectedTips));
+        ch.selectedStems = share(std::move(g.selectedStems));
+        ch.activeTips = share(std::move(g.activeTips));
+        ch.activeStems = share(std::move(g.activeStems));
+        ch.steep = share(std::move(g.steep));
+        ch.invalid = share(std::move(g.invalid));
+        ch.invalidCount = g.invalidCount;
+        ch.steepCount = static_cast<std::size_t>(
+            std::count_if(g.built.begin(), g.built.end(), [](const core::BuiltSupport& b) {
+                return b.problem == core::SupportProblem::None && b.steep();
+            }));
+        ch.built = std::move(g.built);
+        changed = true;
+    }
+    if (changed) {
+        c.built.clear();
+        c.invalidCount = c.steepCount = 0;
+        for (const Chunk& ch : c.chunks) {
+            c.built.insert(c.built.end(), ch.built.begin(), ch.built.end());
+            c.invalidCount += ch.invalidCount;
+            c.steepCount += ch.steepCount;
+        }
+        c.raft = std::make_shared<const core::Mesh>(core::buildRaft(supports, c.built, plate));
+    }
     c.placement = o.placement;
     c.plate = plate;
-    c.selected = std::move(sel);
     c.othersKey = key;
     c.valid = true;
-    c.tips = std::make_shared<const core::Mesh>(std::move(g.tips));
-    c.stems = std::make_shared<const core::Mesh>(std::move(g.stems));
-    c.raft = std::make_shared<const core::Mesh>(std::move(g.raft));
-    c.selectedTips = std::make_shared<const core::Mesh>(std::move(g.selectedTips));
-    c.selectedStems = std::make_shared<const core::Mesh>(std::move(g.selectedStems));
-    c.invalid = std::make_shared<const core::Mesh>(std::move(g.invalid));
-    c.built = std::move(g.built);
-    c.invalidCount = g.invalidCount;
     return &c;
 }
 
@@ -344,7 +476,7 @@ std::vector<SupportController::DisplayItem> SupportController::displayItems()
     std::erase_if(m_slice, [&](const auto& kv) { return !m_scene->scene().find(kv.first); });
     const bool any = std::any_of(objects.begin(), objects.end(),
                                  [](const auto& o) { return o.supports && !o.supports->supports.empty(); });
-    std::size_t invalid = 0;
+    std::size_t invalid = 0, steep = 0;
     if (any || m_active) {
         if (const auto all = placed()) {
             for (const core::SceneObject& o : objects) {
@@ -357,26 +489,33 @@ std::vector<SupportController::DisplayItem> SupportController::displayItems()
                     continue;
                 }
                 invalid += c->invalidCount;
+                steep += c->steepCount;
                 const auto add = [&](const std::shared_ptr<const core::Mesh>& m, DisplayItem::Style style,
                                      DisplayItem::Part part) {
-                    if (!m->empty()) {
+                    if (m && !m->empty()) {
                         items.push_back({o.id, m, style, part});
                     }
                 };
-                add(c->tips, DisplayItem::Normal, DisplayItem::Tips);
-                add(c->stems, DisplayItem::Normal, DisplayItem::Stems);
+                for (const Chunk& ch : c->chunks) {
+                    add(ch.tips, DisplayItem::Normal, DisplayItem::Tips);
+                    add(ch.stems, DisplayItem::Normal, DisplayItem::Stems);
+                    add(ch.selectedTips, DisplayItem::Selected, DisplayItem::Tips);
+                    add(ch.selectedStems, DisplayItem::Selected, DisplayItem::Stems);
+                    add(ch.activeTips, DisplayItem::Active, DisplayItem::Tips);
+                    add(ch.activeStems, DisplayItem::Active, DisplayItem::Stems);
+                    add(ch.steep, DisplayItem::Steep, DisplayItem::Stems);
+                    add(ch.invalid, DisplayItem::Invalid, DisplayItem::Tips);
+                }
                 add(c->raft, DisplayItem::Normal, DisplayItem::Raft);
-                add(c->selectedTips, DisplayItem::Selected, DisplayItem::Tips);
-                add(c->selectedStems, DisplayItem::Selected, DisplayItem::Stems);
-                add(c->invalid, DisplayItem::Invalid, DisplayItem::Tips);
             }
         }
     }
     if (m_active && m_ghost) {
         items.push_back({0, m_ghost, DisplayItem::Ghost, DisplayItem::Tips});
     }
-    if (invalid != m_invalidCount) {
+    if (invalid != m_invalidCount || steep != m_steepCount) {
         m_invalidCount = invalid;
+        m_steepCount = steep;
         QMetaObject::invokeMethod(this, &SupportController::countsChanged, Qt::QueuedConnection);
     }
     return items;
@@ -396,10 +535,16 @@ std::vector<std::shared_ptr<const core::Mesh>> SupportController::sliceMeshes()
             continue;
         }
         if (const Cache* c = geometry(o, *all, false)) {
-            for (const auto& m : {c->tips, c->stems, c->raft, c->selectedTips, c->selectedStems}) {
-                if (!m->empty()) {
-                    out.push_back(m);
+            for (const Chunk& ch : c->chunks) {
+                for (const auto& m : {ch.tips, ch.stems, ch.selectedTips, ch.selectedStems, ch.activeTips,
+                                      ch.activeStems, ch.steep}) {
+                    if (m && !m->empty()) {
+                        out.push_back(m);
+                    }
                 }
+            }
+            if (c->raft && !c->raft->empty()) {
+                out.push_back(c->raft);
             }
         }
     }
@@ -468,6 +613,14 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
     const auto support = pickAny(origin, dir);
     const auto surface = castVisible(*all, origin, dir);
     const bool supportFirst = support && (!surface || support->second.t <= surface->t + 1e-6);
+    if (m_growing && !ctrl) {
+        // E: a click on the model adds a branch to the active support (through other supports).
+        if (!surface) {
+            return;
+        }
+        addBranchAt(*all, *surface);
+        return;
+    }
     if (ctrl) {
         if (support) {
             auto sel = m_selection;
@@ -481,9 +634,16 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
         }
         return;
     }
-    if (m_editTool) {
+    if (m_tool != Tool::Place) {
         if (support) {
             setSelection({{support->first, support->second.id}});
+            if (m_tool == Tool::Free && support->second.part == core::SupportPick::Part::Tip &&
+                support->second.branch >= 0) {
+                m_branch = BranchRef{support->first, support->second.id, support->second.branch};
+                setMessage(tr("Branch selected: X removes it"));
+                emit selectionChanged();
+                emit geometryChanged();
+            }
         } else {
             clearSelection();
         }
@@ -549,8 +709,11 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
         emit supportAdded(false);
         return;
     }
-    m_scene->scene().addSupport(obj.id, s);
+    const auto newId = m_scene->scene().addSupport(obj.id, s);
     m_pending.reset();
+    if (newId) {
+        setSelection({{obj.id, *newId}}); // the placed support is selected and active
+    }
     if (m_bridge) {
         m_ghost.reset();
         emit toolChanged();
@@ -569,7 +732,11 @@ void SupportController::hover(core::Vec3d origin, core::Vec3d dir)
         updateMove(origin, core::normalize(dir));
         return;
     }
-    if (!m_active || m_editTool || m_pending) {
+    if (m_growing) {
+        updateGrowGhost(origin, core::normalize(dir));
+        return;
+    }
+    if (!m_active || m_tool != Tool::Place || m_pending) {
         return;
     }
     std::shared_ptr<const core::Mesh> ghost;
@@ -580,6 +747,112 @@ void SupportController::hover(core::Vec3d origin, core::Vec3d dir)
         if (surface && !(support && support->second.t <= surface->t)) {
             ghost = std::make_shared<const core::Mesh>(
                 core::buildTipPreview(surface->world, surface->worldNormal, m_effective.params));
+        }
+    }
+    if (ghost || m_ghost) {
+        m_ghost = std::move(ghost);
+        emit geometryChanged();
+    }
+}
+
+// --- E: branches ------------------------------------------------------------------------------------------
+
+void SupportController::startGrow()
+{
+    if (!m_active || m_move || m_tipDrag) {
+        return;
+    }
+    const auto [objId, sid] = activeSupport();
+    const core::SceneObject* obj = m_scene->scene().find(objId);
+    const core::Support* s = obj && obj->supports ? obj->supports->find(sid) : nullptr;
+    if (!s) {
+        setMessage(tr("Select a support first: E grows branches from the active support"));
+        return;
+    }
+    if (s->kind == core::SupportKind::Bridge) {
+        setMessage(tr("Branches need a column, not a bridge"));
+        return;
+    }
+    m_growing = true;
+    m_pending.reset();
+    m_ghost.reset();
+    setMessage(tr("Click on the model to add branches (Esc or right button to stop)"));
+    emit toolChanged();
+    emit geometryChanged();
+    if (m_hasHover) {
+        updateGrowGhost(m_hoverOrigin, m_hoverDir);
+    }
+}
+
+void SupportController::stopGrow()
+{
+    if (!m_growing) {
+        return;
+    }
+    m_growing = false;
+    m_ghost.reset();
+    setMessage({});
+    emit toolChanged();
+    emit geometryChanged();
+}
+
+core::BranchPlan SupportController::planAt(const std::vector<core::PlacedObject>& all,
+                                           const core::SurfaceHit& surface, core::ObjectId* owner) const
+{
+    core::BranchPlan plan;
+    const auto [objId, sid] = activeSupport();
+    const core::PlacedObject* self = placedOf(all, objId);
+    const core::Support* s = self && self->object->supports ? self->object->supports->find(sid) : nullptr;
+    if (!s) {
+        plan.reason = "no active support";
+        return plan;
+    }
+    if (all[surface.objectIndex].object->id != objId) {
+        plan.reason = "branches must be on the same model as their support";
+        return plan;
+    }
+    if (owner) {
+        *owner = objId;
+    }
+    return core::planBranch(*s, surface.local, *self, all, m_scene->scene().plate());
+}
+
+void SupportController::addBranchAt(const std::vector<core::PlacedObject>& all,
+                                    const core::SurfaceHit& surface)
+{
+    core::ObjectId owner = 0;
+    const core::BranchPlan plan = planAt(all, surface, &owner);
+    if (!plan.branch) {
+        setMessage(tr("No branch: %1").arg(QString::fromStdString(plan.reason)));
+        emit supportAdded(false);
+        return;
+    }
+    const auto sid = activeSupport().second;
+    const core::SceneObject* obj = m_scene->scene().find(owner);
+    core::Support next = *obj->supports->find(sid);
+    next.branches.push_back(*plan.branch);
+    m_scene->scene().setSupports({{owner, next}}); // one undo step per branch
+    m_scene->supportsEdited();
+    setMessage(tr("Branch added (%n on this support). Esc stops adding.", "", int(next.branches.size())));
+    emit supportAdded(true);
+}
+
+void SupportController::updateGrowGhost(core::Vec3d origin, core::Vec3d dir)
+{
+    std::shared_ptr<const core::Mesh> ghost;
+    if (const auto all = placed()) {
+        if (const auto surface = castVisible(*all, origin, dir)) {
+            const core::BranchPlan plan = planAt(*all, *surface, nullptr);
+            const core::PlacedObject* self = placedOf(*all, activeSupport().first);
+            const core::Support* s = self && self->object->supports
+                                         ? self->object->supports->find(activeSupport().second)
+                                         : nullptr;
+            if (s && all->at(surface->objectIndex).object->id == activeSupport().first) {
+                ghost = std::make_shared<const core::Mesh>(
+                    core::buildBranchPreview(surface->world, surface->worldNormal, plan.node, s->params));
+                setMessage(plan.branch ? tr("Click to add the branch (Esc stops)")
+                                       : tr("No branch here: %1").arg(QString::fromStdString(plan.reason)));
+            }
         }
     }
     if (ghost || m_ghost) {
@@ -854,56 +1127,107 @@ void SupportController::setPlateValue(const QString& key, double value)
 // ---------------------------------------------------------------------------------------------
 // Editing: tip drag, G move, apply to selected
 
-namespace {
-core::Vec3d toWorld(const core::PlacedObject& o, core::Vec3d local)
+const core::BuiltSupport* SupportController::builtOf(core::ObjectId object, core::SupportId id) const
 {
-    return o.linear * local + o.translation;
-}
-const core::PlacedObject* placedOf(const std::vector<core::PlacedObject>& all, core::ObjectId id)
-{
-    for (const auto& p : all) {
-        if (p.object->id == id) {
-            return &p;
+    const auto cache = m_display.find(object);
+    if (cache == m_display.end()) {
+        return nullptr;
+    }
+    for (const core::BuiltSupport& b : cache->second.built) {
+        if (b.id == id) {
+            return &b;
         }
     }
     return nullptr;
 }
-constexpr const char* kTipDragKey = "support-tip-drag";
-constexpr const char* kMoveKey = "support-move";
-} // namespace
 
-bool SupportController::beginTipDrag(core::Vec3d origin, core::Vec3d dir)
+std::vector<std::tuple<core::ObjectId, core::SupportId, int>> SupportController::handleRefs() const
 {
-    if (!m_active || !m_editTool || m_move || m_selection.empty()) {
+    std::vector<std::tuple<core::ObjectId, core::SupportId, int>> refs;
+    if (!m_active || m_tool != Tool::Free) {
+        return refs;
+    }
+    for (const auto& [objId, sid] : m_selection) {
+        const core::BuiltSupport* b = builtOf(objId, sid);
+        if (!b || b->kind == core::SupportKind::Bridge) {
+            continue;
+        }
+        refs.emplace_back(objId, sid, -1);
+        for (std::size_t i = 0; i < b->branches.size(); ++i) {
+            refs.emplace_back(objId, sid, static_cast<int>(i));
+        }
+    }
+    return refs;
+}
+
+std::vector<SupportController::Handle> SupportController::handles() const
+{
+    std::vector<Handle> out;
+    for (const auto& [objId, sid, branch] : handleRefs()) {
+        const core::BuiltSupport* b = builtOf(objId, sid);
+        Handle h;
+        h.trunkTop = branch < 0;
+        h.world = branch < 0 ? b->trunkTop : b->branches[std::size_t(branch)].node;
+        h.highlighted =
+            (m_tipDrag && m_tipDrag->object == objId && m_tipDrag->start.id == sid &&
+             ((m_tipDrag->kind == TipDrag::TrunkTop && branch < 0) ||
+              (m_tipDrag->kind == TipDrag::Node && m_tipDrag->which == branch))) ||
+            (m_branch && m_branch->object == objId && m_branch->support == sid && m_branch->branch == branch);
+        out.push_back(h);
+    }
+    return out;
+}
+
+bool SupportController::beginTipDrag(core::Vec3d origin, core::Vec3d dir, int handle)
+{
+    if (!m_active || m_tool == Tool::Place || m_move || m_growing || m_selection.empty()) {
         return false;
     }
     dir = core::normalize(dir);
     displayItems();
+    if (m_tool == Tool::Free && handle >= 0) {
+        const auto refs = handleRefs();
+        if (handle >= int(refs.size())) {
+            return false;
+        }
+        const auto [objId, sid, branch] = refs[std::size_t(handle)];
+        const core::SceneObject* obj = m_scene->scene().find(objId);
+        const core::Support* support = obj && obj->supports ? obj->supports->find(sid) : nullptr;
+        const core::BuiltSupport* b = builtOf(objId, sid);
+        if (!support || !b) {
+            return false;
+        }
+        m_tipDrag = TipDrag{branch < 0 ? TipDrag::TrunkTop : TipDrag::Node,
+                            objId,
+                            *support,
+                            branch,
+                            b->trunkTop,
+                            branch < 0 ? b->trunkTop : b->branches[std::size_t(branch)].node};
+        emit geometryChanged();
+        return true;
+    }
     const auto pick = pickAny(origin, dir);
     if (!pick || std::find(m_selection.begin(), m_selection.end(), std::pair{pick->first, pick->second.id}) ==
                      m_selection.end()) {
         return false;
     }
-    const auto cache = m_display.find(pick->first);
     const core::SceneObject* obj = m_scene->scene().find(pick->first);
-    if (cache == m_display.end() || !obj || !obj->supports) {
+    const core::Support* support = obj && obj->supports ? obj->supports->find(pick->second.id) : nullptr;
+    const core::BuiltSupport* built = builtOf(pick->first, pick->second.id);
+    if (!support || !built) {
         return false;
     }
-    const core::Support* support = obj->supports->find(pick->second.id);
-    const auto built = std::find_if(cache->second.built.begin(), cache->second.built.end(),
-                                    [&](const core::BuiltSupport& b) { return b.id == pick->second.id; });
-    if (!support || built == cache->second.built.end()) {
-        return false;
-    }
+    using Part = core::SupportPick::Part;
     const core::Vec3d hit = origin + dir * pick->second.t;
-    const double reach = 1.5 * support->params.tipLength + support->params.stemDiameter;
-    const double da = core::length(hit - built->contactA);
-    const double db = support->kind == core::SupportKind::Bridge ? core::length(hit - built->contactB) : 1e30;
-    if (std::min(da, db) > reach) {
-        return false; // pressed on the stem: navigate as usual
+    if (pick->second.part == Part::Tip) {
+        m_tipDrag = TipDrag{TipDrag::Tip, obj->id, *support, pick->second.branch, built->trunkTop, hit};
+        return true;
     }
-    m_tipDrag = TipDrag{obj->id, *support, db < da};
-    return true;
+    if (pick->second.part == Part::Trunk && support->kind == core::SupportKind::Column) {
+        m_tipDrag = TipDrag{TipDrag::Trunk, obj->id, *support, -1, built->trunkTop, hit};
+        return true;
+    }
+    return false; // branch or bridge span: navigate as usual
 }
 
 void SupportController::dragTip(core::Vec3d origin, core::Vec3d dir)
@@ -919,12 +1243,80 @@ void SupportController::dragTip(core::Vec3d origin, core::Vec3d dir)
     if (!owner) {
         return;
     }
-    const auto hit = core::castRay({*owner}, origin, core::normalize(dir));
-    if (!hit) {
-        return; // off the model: keep the last position
-    }
+    dir = core::normalize(dir);
     core::Support s = m_tipDrag->start;
-    (m_tipDrag->endB ? s.b : s.a) = hit->local;
+    const TipDrag& d = *m_tipDrag;
+    switch (d.kind) {
+    case TipDrag::Tip: {
+        const auto hit = core::castRay({*owner}, origin, dir);
+        if (!hit) {
+            return; // off the model: keep the last position
+        }
+        if (d.which == -2) {
+            s.b = hit->local;
+        } else if (d.which >= 0) {
+            s.branches[std::size_t(d.which)].tip = hit->local;
+        } else {
+            s.a = hit->local;
+            if (s.kind == core::SupportKind::Column) {
+                s.trunkTop = toLocal(*owner, d.startTrunkTop); // the trunk stays where it was
+            }
+        }
+        break;
+    }
+    case TipDrag::Trunk: {
+        // Horizontal plane through the press point; the trunk follows the cursor's XY movement.
+        if (std::abs(dir.z) < 1e-6) {
+            return;
+        }
+        const double t = (d.startPoint.z - origin.z) / dir.z;
+        if (t <= 0) {
+            return;
+        }
+        const core::Vec3d p = origin + dir * t;
+        const core::Vec3d top = d.startTrunkTop + core::Vec3d{p.x - d.startPoint.x, p.y - d.startPoint.y, 0};
+        s.trunkTop = toLocal(*owner, top);
+        break;
+    }
+    case TipDrag::Node:
+    case TipDrag::TrunkTop: {
+        // Height on the trunk axis closest to the cursor ray.
+        const core::Vec3d axisP{d.startTrunkTop.x, d.startTrunkTop.y, 0};
+        const core::Vec3d up{0, 0, 1};
+        const core::Vec3d w0 = axisP - origin;
+        const double b = core::dot(up, dir);
+        const double denom = 1.0 - b * b;
+        if (denom < 1e-9) {
+            return; // looking along the trunk
+        }
+        double z = (b * core::dot(dir, w0) - core::dot(up, w0)) / denom;
+        const core::BuiltSupport* built = builtOf(d.object, s.id);
+        if (!built) {
+            return;
+        }
+        const double lowest = built->lowestNodeZ(s.params, m_scene->scene().plate());
+        if (d.kind == TipDrag::Node) {
+            const core::BuiltSupport::Branch& br = built->branches[std::size_t(d.which)];
+            z = std::clamp(z, lowest, std::max(lowest, br.end.z - 0.5));
+            z = std::min(z, d.startTrunkTop.z); // nodes stay on the trunk (below its top)
+            s.branches[std::size_t(d.which)].nodeDepth = d.startTrunkTop.z - z;
+        } else {
+            double highestNode = lowest;
+            for (const core::SupportBranch& sb : d.start.branches) {
+                highestNode = std::max(highestNode, d.startTrunkTop.z - sb.nodeDepth);
+            }
+            // Free between the highest node and just below the contact (the main tip's cone ends at the trunk top).
+            z = std::min(z, built->contactA.z - core::kMinTipDrop);
+            z = std::max(z, highestNode + 0.5);
+            const double dz = z - d.startTrunkTop.z;
+            s.trunkTop = toLocal(*owner, d.startTrunkTop + core::Vec3d{0, 0, dz});
+            for (core::SupportBranch& sb : s.branches) {
+                sb.nodeDepth += dz; // the other nodes keep their height
+            }
+        }
+        break;
+    }
+    }
     if (m_scene->scene().setSupports({{m_tipDrag->object, s}}, kTipDragKey, true)) {
         m_scene->supportsEdited();
     }
@@ -942,6 +1334,7 @@ void SupportController::endTipDrag(bool cancel)
         m_scene->scene().endGesture(0, kTipDragKey);
     }
     m_scene->supportsEdited();
+    emit geometryChanged();
 }
 
 std::optional<core::Vec3d> SupportController::movePoint(const std::vector<core::PlacedObject>& all,
@@ -964,7 +1357,7 @@ std::optional<core::Vec3d> SupportController::movePoint(const std::vector<core::
 
 void SupportController::startMove()
 {
-    if (!m_active || m_move || m_tipDrag || m_selection.empty() || !m_hasHover) {
+    if (!m_active || m_move || m_tipDrag || m_growing || m_selection.empty() || !m_hasHover) {
         return;
     }
     const auto all = placed();
@@ -1039,6 +1432,12 @@ void SupportController::updateMove(core::Vec3d origin, core::Vec3d dir)
         project(s.a);
         if (s.kind == core::SupportKind::Bridge) {
             project(s.b);
+        }
+        for (core::SupportBranch& b : s.branches) {
+            project(b.tip);
+        }
+        if (s.trunkTop) {
+            s.trunkTop = toLocal(*owner, toWorld(*owner, *s.trunkTop) + offset); // whole tree moves
         }
         if (!ok) {
             s = start; // no surface there: stays

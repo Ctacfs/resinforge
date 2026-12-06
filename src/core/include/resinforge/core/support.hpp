@@ -30,6 +30,8 @@ struct SupportParams
     double stemDiameter = 1.0;     // mm
     double baseDiameter = 3.0;     // mm, widened foot on the raft
     double baseHeight = 0.8;       // mm
+    double branchDiameter = 0.7;   // mm, branches of tree supports
+    double maxBranchAngle = 45.0;  // degrees from vertical; steeper tips (moved trunk tops) and branches are flagged
 
     // Field limits (validation of profiles and imported values).
     static constexpr double kMinDiameter = 0.05;
@@ -76,6 +78,17 @@ enum class SupportKind : std::uint8_t {
 
 using SupportId = std::uint32_t;
 
+// Minimum height of a moved trunk top below its contact point (mm).
+inline constexpr double kMinTipDrop = 0.5;
+
+// An extra tip of a tree support, joined by a straight branch to a node on the trunk.
+struct SupportBranch
+{
+    SupportTip tip;
+    double nodeDepth = 0; // mm below the trunk top along the world vertical (>= 0)
+    bool operator==(const SupportBranch&) const = default;
+};
+
 struct Support
 {
     SupportId id = 0;
@@ -83,6 +96,10 @@ struct Support
     SupportTip a;
     SupportTip b; // Bridge only
     SupportParams params;
+    // Top of the vertical trunk in mesh coordinates; nullopt: at the end of tip a's cone along the normal. When set,
+    // tip a's cone runs from the contact straight to the trunk top (the cone end and the trunk top are one point).
+    std::optional<Vec3d> trunkTop;
+    std::vector<SupportBranch> branches; // columns only
     bool operator==(const Support&) const = default;
 };
 
@@ -129,7 +146,12 @@ enum class SupportProblem : std::uint8_t {
     FacesUp,   // a column tip on a surface facing up: the stem would go through the model
     BelowRaft, // the tip end is below the raft (top of the base)
     BridgeTooShort,
-    BridgeBlocked, // a bridge stem passes through a model
+    BridgeBlocked,   // a bridge stem passes through a model
+    BranchFacesUp,   // a branch tip on a surface facing up
+    BranchBelowNode, // a branch starts below its node on the trunk
+    NodeBelowFoot,   // a node is below the bottom of the trunk
+    BranchBlocked,   // a branch passes through a model
+    TrunkAboveTip,   // the trunk top is not below the contact point
 };
 std::string supportProblemText(SupportProblem p);
 
@@ -139,13 +161,41 @@ struct BuiltSupport
     SupportId id = 0;
     SupportKind kind = SupportKind::Column;
     SupportProblem problem = SupportProblem::None;
-    Vec3d contactA, tipA; // contact point and tip end (stem start)
+    Vec3d contactA, tipA; // contact point and tip end
     Vec3d contactB,
-        tipB;   // bridge: second end; model-to-model: the hit on the model below and the tip end above it
-    Vec3d foot; // column on the raft: bottom of the stem (on the raft top)
+        tipB;       // bridge: second end; model-to-model: the hit on the model below and the tip end above it
+    Vec3d foot;     // column on the raft: bottom of the trunk (on the raft top)
+    Vec3d trunkTop;        // columns: top of the vertical trunk (== tipA: the main tip's cone ends there)
+    bool tipSteep = false; // columns: the main tip (contact -> trunk top) is steeper than the maximum angle
+    struct Branch
+    {
+        Vec3d contact, end, node; // contact on the model, end of its tip cone, node on the trunk
+        bool steep = false;
+    };
+    std::vector<Branch> branches;
     bool onModel = false; // column ending on a model (model-to-model)
-    double stemRadius = 0, contactRadius = 0;
+    double stemRadius = 0, contactRadius = 0, branchRadius = 0;
+
+    [[nodiscard]] bool steep() const;
+    // Lowest allowed node height on the trunk (above the base, or above the lower tip of a model-to-model
+    // trunk).
+    [[nodiscard]] double lowestNodeZ(const SupportParams& p, const SupportPlate& plate) const;
 };
+
+// True when the segment from `lower` to `upper` is steeper than `maxAngleDeg` from vertical (0.5° tolerance).
+bool isSteep(Vec3d lower, Vec3d upper, double maxAngleDeg);
+
+// Automatic node for a new branch of `s` with its tip at `tip` (mesh coordinates of `self`): the highest
+// point of the trunk, not above the trunk top, where the branch is not steeper than the support's maximum
+// angle.
+struct BranchPlan
+{
+    std::optional<SupportBranch> branch;
+    std::string reason;       // when not possible
+    Vec3d contact, end, node; // world, for previews (node valid only with a branch or "too far")
+};
+BranchPlan planBranch(const Support& s, const SupportTip& tip, const PlacedObject& self,
+                      const std::vector<PlacedObject>& objects, const SupportPlate& plate);
 
 // Resolves one support of `self` against all objects (model-to-model detection); `self` must be in `objects`.
 BuiltSupport resolveSupport(const Support& s, const PlacedObject& self,
@@ -161,6 +211,9 @@ struct SupportGeometry
     Mesh raft;          // the model's raft (merged hull or pads)
     Mesh selectedTips;  // valid supports listed in `selectedIds`
     Mesh selectedStems; //
+    Mesh activeTips;    // the active support (`activeId`)
+    Mesh activeStems;   //
+    Mesh steep;         // steep main tips and branches of valid supports (warning color, sliced)
     Mesh invalid;       // invalid supports (their tips; shown red, not sliced)
     std::vector<BuiltSupport> built;
     std::size_t invalidCount = 0;
@@ -172,16 +225,30 @@ struct SupportGeometry
 // Builds the geometry of one object's supports (and its raft) in world space.
 SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector<PlacedObject>& objects,
                                      const SupportPlate& plate,
-                                     const std::vector<SupportId>& selectedIds = {});
+                                     const std::vector<SupportId>& selectedIds = {}, SupportId activeId = 0);
+
+// Geometry of supports [first, first + count) of `self` without the raft (incremental rebuilds: the app
+// caches chunks and rebuilds only the chunks whose supports changed). `raft` stays empty.
+SupportGeometry buildSupportChunk(const PlacedObject& self, const std::vector<PlacedObject>& objects,
+                                  const SupportPlate& plate, std::size_t first, std::size_t count,
+                                  const std::vector<SupportId>& selectedIds = {}, SupportId activeId = 0);
+// The raft under the valid columns standing on it (from resolved supports, in the order of `supports`).
+Mesh buildRaft(const std::vector<Support>& supports, const std::vector<BuiltSupport>& built,
+               const SupportPlate& plate);
 
 // Preview of a tip (ghost under the cursor): contact at `contact` (world), along the unit `normal`.
 Mesh buildTipPreview(Vec3d contact, Vec3d normal, const SupportParams& params);
+// Preview of a branch: tip at `contact`/`normal` and a branch from its cone end to `node` (world).
+Mesh buildBranchPreview(Vec3d contact, Vec3d normal, Vec3d node, const SupportParams& params);
 
 // Picking: nearest support hit by a world ray (capsules around tips and stems). Returns its id and distance.
 struct SupportPick
 {
+    enum class Part : std::uint8_t { Tip, Trunk, Branch };
     SupportId id = 0;
     double t = 0;
+    Part part = Part::Tip;
+    int branch = -1; // Tip/Branch: -1 tip a (bridges: -2 tip b), else the branch index
 };
 std::optional<SupportPick> pickSupport(const std::vector<BuiltSupport>& built, Vec3d origin, Vec3d dir);
 

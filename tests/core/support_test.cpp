@@ -428,3 +428,288 @@ TEST(Support, PerfThousandSupports)
         "[ perf ] island check: %zu layers, slice %.0f ms + detection %.0f ms = %.0f ms (%zu islands)\n",
         sliced->layers.size(), sliceMs, detectMs, sliceMs + detectMs, islands.size());
 }
+
+// ---- Tree supports (openspec add-tree-supports) ----
+
+namespace {
+// A column under the sphere bottom plus helpers for tree tests.
+struct Tree
+{
+    Fixture f;
+    core::ObjectId id = 0;
+    core::SupportId sid = 0;
+    // A high lift gives the trunk room for branches (the default 5 mm leaves ~2 mm of trunk on this sphere).
+    explicit Tree(double lift = 15.0)
+    {
+        core::SupportPlate plate;
+        plate.lift = lift;
+        f.scene.setSupportPlate(plate);
+        id = f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5);
+        sid = *f.scene.addSupport(id, f.supportAt({0.3, 0.2, -50}, {0, 0, 1}));
+    }
+    const core::Support& support() { return f.scene.objects()[0].supports->supports[0]; }
+    core::SupportTip tipAt(double x, double y)
+    {
+        const auto hit = core::castRay(f.placed(), {x, y, -50}, {0, 0, 1});
+        EXPECT_TRUE(hit.has_value());
+        return hit ? hit->local : core::SupportTip{};
+    }
+    core::BranchPlan plan(double x, double y)
+    {
+        const auto objects = f.placed();
+        return core::planBranch(support(), tipAt(x, y), objects[0], objects, f.scene.plate());
+    }
+    void set(const core::Support& s) { f.scene.setSupports({{id, s}}); }
+    core::SupportGeometry geometry(std::vector<core::SupportId> sel = {}, core::SupportId active = 0)
+    {
+        const auto objects = f.placed();
+        return core::buildSupportGeometry(objects[0], objects, f.scene.plate(), sel, active);
+    }
+};
+double angleFromVertical(Vec3d lower, Vec3d upper)
+{
+    const Vec3d v = upper - lower;
+    return std::acos(v.z / core::length(v)) * 180.0 / core::kPiD;
+}
+} // namespace
+
+TEST(TreeSupport, ProfileFields)
+{
+    EXPECT_DOUBLE_EQ(core::lightSupports().params.branchDiameter, 0.6);
+    EXPECT_DOUBLE_EQ(core::mediumSupports().params.branchDiameter, 0.7);
+    EXPECT_DOUBLE_EQ(core::heavySupports().params.branchDiameter, 1.0);
+    EXPECT_DOUBLE_EQ(core::mediumSupports().params.maxBranchAngle, 45.0);
+    core::SupportParams p;
+    p.maxBranchAngle = 5;
+    EXPECT_FALSE(p.validate().empty());
+    core::SupportProfile prof = core::mediumSupports();
+    prof.params.branchDiameter = 0.01;
+    EXPECT_FALSE(prof.validate().empty());
+}
+
+TEST(TreeSupport, TrunkTopIsTheConeEnd)
+{
+    Tree t;
+    const auto plain = t.geometry().built[0];
+    EXPECT_FALSE(plain.tipSteep);
+    EXPECT_NEAR(core::length(plain.trunkTop - plain.tipA), 0, 1e-9);
+    // Trunk top 0.5 mm sideways and 1.5 mm down from the tip end (mesh coordinates = world here, no
+    // rotation): the cone runs from the contact straight to it.
+    core::Support s = t.support();
+    const auto w = core::solvePlacement(t.f.scene.objects()[0].placement, t.f.sphere->positions());
+    const Vec3d endMesh = w.linear.inverse() * (plain.tipA - w.translation);
+    s.trunkTop = endMesh + Vec3d{0.5, 0, -1.5};
+    t.set(s);
+    auto g = t.geometry();
+    auto b = g.built[0];
+    EXPECT_EQ(b.problem, core::SupportProblem::None);
+    EXPECT_NEAR(core::length(b.tipA - b.trunkTop), 0, 1e-9);
+    EXPECT_FALSE(b.tipSteep);
+    EXPECT_NEAR(b.foot.x, plain.tipA.x + 0.5, 1e-6);
+    EXPECT_NEAR(b.contactA.x, plain.contactA.x, 1e-9); // the contact point did not move
+    EXPECT_TRUE(closedAndOriented(g.validMesh()));
+    // Far sideways: steep, drawn in the steep mesh, still sliced.
+    s.trunkTop = endMesh + Vec3d{5, 0, -0.5};
+    t.set(s);
+    g = t.geometry();
+    EXPECT_TRUE(g.built[0].tipSteep && g.built[0].steep());
+    EXPECT_EQ(g.invalidCount, 0u);
+    EXPECT_GT(g.steep.triangleCount(), 0u);
+    EXPECT_EQ(g.validMesh().triangleCount(), g.tips.triangleCount() + g.stems.triangleCount() +
+                                                 g.raft.triangleCount() + g.steep.triangleCount());
+    // Above the contact: invalid.
+    const Vec3d contactMesh = w.linear.inverse() * (plain.contactA - w.translation);
+    s.trunkTop = contactMesh + Vec3d{0, 0, 0.2};
+    t.set(s);
+    EXPECT_EQ(t.geometry().built[0].problem, core::SupportProblem::TrunkAboveTip);
+}
+
+TEST(TreeSupport, PlanBranchAtMaxAngle)
+{
+    Tree t;
+    const auto p = t.plan(5.0, 0.2);
+    ASSERT_TRUE(p.branch) << p.reason;
+    const auto trunk = t.geometry().built[0].trunkTop;
+    EXPECT_NEAR(p.node.x, trunk.x, 1e-9);
+    EXPECT_LE(p.node.z, trunk.z + 1e-9);
+    EXPECT_NEAR(angleFromVertical(p.node, p.end), 45.0, 0.01);
+    core::Support s = t.support();
+    s.branches.push_back(*p.branch);
+    t.set(s);
+    const auto g = t.geometry();
+    ASSERT_EQ(g.built[0].branches.size(), 1u);
+    const auto& br = g.built[0].branches[0];
+    EXPECT_FALSE(br.steep);
+    EXPECT_NEAR(br.node.z, p.node.z, 1e-9);
+    EXPECT_EQ(g.invalidCount, 0u);
+    EXPECT_TRUE(closedAndOriented(g.validMesh()));
+    // One base: the raft has a single footprint (same as without the branch).
+    Tree plain;
+    EXPECT_EQ(g.raft.triangleCount(), plain.geometry().raft.triangleCount());
+
+    // Right above the trunk: node at the tip end (or the trunk top).
+    const auto above = t.plan(0.6, 0.2);
+    ASSERT_TRUE(above.branch) << above.reason;
+    EXPECT_NEAR(above.node.z, std::min(above.end.z, trunk.z), 0.3);
+}
+
+TEST(TreeSupport, PlanBranchRejections)
+{
+    Tree t(5.0);
+    const auto far = t.plan(5.0, 0.2);
+    EXPECT_FALSE(far.branch);
+    EXPECT_NE(far.reason.find("too far"), std::string::npos) << far.reason;
+
+    // Bridges cannot grow branches.
+    core::Support bridge = t.support();
+    bridge.kind = core::SupportKind::Bridge;
+    bridge.b = t.tipAt(-5, 0.2);
+    const auto objects = t.f.placed();
+    const auto pb = core::planBranch(bridge, t.tipAt(5, 0.2), objects[0], objects, t.f.scene.plate());
+    EXPECT_FALSE(pb.branch);
+    EXPECT_NE(pb.reason.find("column"), std::string::npos);
+}
+
+TEST(TreeSupport, InvalidNodesAndSteepBranch)
+{
+    Tree t;
+    const auto p = t.plan(5.0, 0.2);
+    ASSERT_TRUE(p.branch);
+    core::Support s = t.support();
+    core::SupportBranch b = *p.branch;
+    b.nodeDepth = 0; // at the trunk top: flatter than 45° → steep, still valid
+    s.branches = {b};
+    t.set(s);
+    auto g = t.geometry();
+    EXPECT_EQ(g.invalidCount, 0u);
+    EXPECT_TRUE(g.built[0].branches[0].steep);
+    EXPECT_GT(g.steep.triangleCount(), 0u);
+    b.nodeDepth = 500; // below the base
+    s.branches = {b};
+    t.set(s);
+    g = t.geometry();
+    EXPECT_EQ(g.invalidCount, 1u);
+    EXPECT_EQ(g.built[0].problem, core::SupportProblem::NodeBelowFoot);
+}
+
+TEST(TreeSupport, ActiveMeshAndPickingParts)
+{
+    Tree t;
+    const auto p = t.plan(5.0, 0.2);
+    ASSERT_TRUE(p.branch);
+    core::Support s = t.support();
+    s.branches.push_back(*p.branch);
+    t.set(s);
+    const auto g = t.geometry({t.sid}, t.sid);
+    EXPECT_GT(g.activeTips.triangleCount(), 0u);
+    EXPECT_GT(g.activeStems.triangleCount(), 0u);
+    EXPECT_EQ(g.selectedTips.triangleCount(), 0u); // the active one is not in the selected meshes
+    const auto& b = g.built[0];
+    // Trunk from the side, low.
+    auto pick = core::pickSupport(g.built, {b.foot.x - 50, b.foot.y, 3.0}, {1, 0, 0});
+    ASSERT_TRUE(pick);
+    EXPECT_EQ(pick->part, core::SupportPick::Part::Trunk);
+    // The branch at its middle, looking along -Y.
+    const Vec3d mid = (b.branches[0].end + b.branches[0].node) * 0.5;
+    pick = core::pickSupport(g.built, mid + Vec3d{0, 50, 0}, {0, -1, 0});
+    ASSERT_TRUE(pick);
+    EXPECT_EQ(pick->part, core::SupportPick::Part::Branch);
+    EXPECT_EQ(pick->branch, 0);
+    // The branch tip near its contact.
+    const Vec3d tipMid = (b.branches[0].contact + b.branches[0].end) * 0.5;
+    pick = core::pickSupport(g.built, tipMid + Vec3d{0, 50, 0}, {0, -1, 0});
+    ASSERT_TRUE(pick);
+    EXPECT_EQ(pick->part, core::SupportPick::Part::Tip);
+    EXPECT_EQ(pick->branch, 0);
+}
+
+TEST(TreeSupport, TiltKeepsNodesOnTheTrunk)
+{
+    Tree t;
+    const auto p = t.plan(5.0, 0.2);
+    ASSERT_TRUE(p.branch);
+    core::Support s = t.support();
+    s.branches.push_back(*p.branch);
+    t.set(s);
+    auto placement = t.f.scene.objects()[0].placement;
+    placement.rotationDeg.x = 15;
+    t.f.scene.setPlacement(t.id, placement);
+    const auto g = t.geometry();
+    const auto& b = g.built[0];
+    ASSERT_EQ(b.branches.size(), 1u);
+    EXPECT_NEAR(b.branches[0].node.x, b.trunkTop.x, 1e-9); // nodes stay on the vertical trunk
+    EXPECT_NEAR(b.branches[0].node.y, b.trunkTop.y, 1e-9);
+    EXPECT_NEAR(b.trunkTop.z - b.branches[0].node.z, p.branch->nodeDepth, 1e-9);
+}
+
+TEST(TreeSupport, PerfThousandTrees)
+{
+    Fixture f;
+    f.sphere = std::make_shared<const core::Mesh>([] {
+        core::Mesh m = test::makeSphere(2'000'000, 25.0f);
+        m.placeOnPlate();
+        return m;
+    }());
+    f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5);
+    core::SceneObject o = f.scene.objects()[0];
+    o.placement.keepOnPlate = false;
+    o.placement.elevation = 6;
+    f.scene.replaceAll({o});
+    auto objects = f.placed();
+    auto set = std::make_shared<core::SupportSet>();
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> u(-17, 17), off(-2.5, 2.5);
+    while (set->supports.size() < 1000) {
+        const double x = u(rng), y = u(rng);
+        const auto hit = core::castRay(objects, {x, y, -50}, {0, 0, 1});
+        if (!hit) {
+            continue;
+        }
+        core::Support s;
+        s.id = set->nextId++;
+        s.a = hit->local;
+        for (int k = 0; k < 3 && s.branches.size() < 3; ++k) {
+            const auto h = core::castRay(objects, {x + off(rng), y + off(rng), -50}, {0, 0, 1});
+            if (h) {
+                if (auto p = core::planBranch(s, h->local, objects[0], objects, f.scene.plate()); p.branch) {
+                    s.branches.push_back(*p.branch);
+                }
+            }
+        }
+        set->supports.push_back(s);
+    }
+    o = f.scene.objects()[0];
+    o.supports = set;
+    f.scene.replaceAll({o});
+    objects = f.placed();
+    std::size_t branches = 0;
+    for (const auto& s : set->supports) {
+        branches += s.branches.size();
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto g = core::buildSupportGeometry(objects[0], objects, f.scene.plate());
+    const double buildMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    // One edit = planning a branch + resolving the changed support (the controller rebuilds per support).
+    const auto t1 = std::chrono::steady_clock::now();
+    const auto hit = core::castRay(objects, {1, 1, -50}, {0, 0, 1});
+    ASSERT_TRUE(hit);
+    const auto plan = core::planBranch(set->supports[0], hit->local, objects[0], objects, f.scene.plate());
+    const auto resolved = core::resolveSupport(set->supports[0], objects[0], objects, f.scene.plate());
+    const double editMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+    // The app rebuilds one 64-support chunk and the raft per edit (openspec add-tree-supports, D2).
+    const auto t2 = std::chrono::steady_clock::now();
+    const auto chunk = core::buildSupportChunk(objects[0], objects, f.scene.plate(), 512, 64);
+    const auto raft = core::buildRaft(set->supports, g.built, f.scene.plate());
+    const double chunkMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count();
+    std::printf("[ perf ] trees: 1000 supports, %zu branches built in %.1f ms (%zu triangles); "
+                "plan + resolve one %.3f ms; one 64-support chunk + raft %.2f ms\n",
+                branches, buildMs, g.validMesh().triangleCount(), editMs, chunkMs);
+    EXPECT_EQ(chunk.built.size(), 64u);
+    EXPECT_GT(raft.triangleCount(), 0u);
+    EXPECT_GT(branches, 1500u);
+    (void)plan;
+    (void)resolved;
+}

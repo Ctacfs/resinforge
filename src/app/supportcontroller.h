@@ -30,11 +30,14 @@ class SupportController : public QObject
     QML_SINGLETON
 
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
-    Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged) // "place" | "edit"
+    Q_PROPERTY(QString tool READ tool WRITE setTool NOTIFY toolChanged) // "place" | "edit" | "free"
     Q_PROPERTY(QString kind READ kind WRITE setKind NOTIFY toolChanged) // "column" | "bridge"
     Q_PROPERTY(bool modelOnly READ modelOnly WRITE setModelOnly NOTIFY toolChanged)
     Q_PROPERTY(bool bridgePending READ bridgePending NOTIFY toolChanged)
-    Q_PROPERTY(bool moving READ moving NOTIFY toolChanged) // G move in progress
+    Q_PROPERTY(bool moving READ moving NOTIFY toolChanged)   // G move in progress
+    Q_PROPERTY(bool growing READ growing NOTIFY toolChanged) // E: adding branches to the active support
+    Q_PROPERTY(bool branchSelected READ branchSelected NOTIFY selectionChanged) // Free edit: a branch tip
+    Q_PROPERTY(int steepCount READ steepCount NOTIFY countsChanged)
     Q_PROPERTY(bool preparing READ preparing NOTIFY preparingChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(int supportCount READ supportCount NOTIFY countsChanged)
@@ -65,7 +68,9 @@ public:
 
     bool active() const { return m_active; }
     void setActive(bool active);
-    QString tool() const { return m_editTool ? QStringLiteral("edit") : QStringLiteral("place"); }
+    enum class Tool { Place, Edit, Free };
+    QString tool() const;
+    Tool toolKind() const { return m_tool; }
     void setTool(const QString& tool);
     QString kind() const;
     void setKind(const QString& kind);
@@ -76,6 +81,15 @@ public:
     int selectedCount() const { return static_cast<int>(m_selection.size()); }
     int supportCount() const;
     int invalidCount() const { return static_cast<int>(m_invalidCount); }
+    int steepCount() const { return static_cast<int>(m_steepCount); }
+    bool growing() const { return m_growing; }
+    bool branchSelected() const { return m_branch.has_value(); }
+    // The active support: the last one selected or placed (0 ids when none).
+    std::pair<resinforge::core::ObjectId, resinforge::core::SupportId> activeSupport() const
+    {
+        return m_selection.empty() ? std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>{0, 0}
+                                   : m_selection.back();
+    }
     int changedModels() const;
     QString message() const { return m_message; }
 
@@ -95,8 +109,12 @@ public:
     double raftChamfer() const;
     double lift() const;
 
-    Q_INVOKABLE void toggleTool() { setTool(m_editTool ? QStringLiteral("place") : QStringLiteral("edit")); }
-    Q_INVOKABLE void cancel(); // Esc: pending bridge point, then the selection
+    Q_INVOKABLE void toggleTool(); // Tab: Place -> Edit -> Free edit -> Place
+    Q_INVOKABLE void cancel();     // Esc: drag/move/E/pending bridge point, then the selection
+    // E: start adding branches to the active support (clicks add them; Esc, right button or a tool change
+    // stop).
+    Q_INVOKABLE void startGrow();
+    Q_INVOKABLE void stopGrow();
     Q_INVOKABLE int deleteSelected();
     Q_INVOKABLE void clearSelection();
     // Removes all supports of the selected models (all models without a selection).
@@ -122,8 +140,10 @@ public:
     // Current profile values onto the selected supports (one undo step). Returns how many changed.
     Q_INVOKABLE int applyToSelected();
 
-    // Tip drag in the Edit tool: begin returns true when the press is on a tip end of a selected support.
-    bool beginTipDrag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    // Part drags (one undo step each). Edit: a press on a tip of a selected support moves only that contact
+    // point; on its trunk, the trunk (horizontally). Free edit: `handle` (index into handles()) moves a trunk
+    // top or node along the trunk. Returns true when a drag started (otherwise the press navigates).
+    bool beginTipDrag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir, int handle = -1);
     void dragTip(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
     void endTipDrag(bool cancel);
     bool tipDragging() const { return m_tipDrag.has_value(); }
@@ -133,11 +153,20 @@ public:
     void hover(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
     void leave();
 
+    // Free edit handles (world): trunk tops and nodes of the selected supports.
+    struct Handle
+    {
+        resinforge::core::Vec3d world;
+        bool trunkTop = false;
+        bool highlighted = false; // dragged, or the node of the selected branch
+    };
+    std::vector<Handle> handles() const;
+
     struct DisplayItem
     {
         resinforge::core::ObjectId owner = 0;
         std::shared_ptr<const resinforge::core::Mesh> mesh;
-        enum Style { Normal, Selected, Invalid, Ghost } style = Normal;
+        enum Style { Normal, Selected, Active, Steep, Invalid, Ghost } style = Normal;
         enum Part { Tips, Stems, Raft } part = Tips; // view category (the ghost ignores view settings)
     };
     // Support meshes to draw (empty while BVHs are being prepared).
@@ -167,17 +196,29 @@ signals:
     void supportAdded(bool ok);
 
 private:
+    // Geometry per object in chunks of kChunk supports: an edit rebuilds only the chunks whose supports (or
+    // selection) changed, and the GPU re-uploads only their meshes (openspec add-tree-supports, D2).
+    static constexpr std::size_t kChunk = 64;
+    struct Chunk
+    {
+        std::vector<resinforge::core::Support> supports;
+        std::vector<resinforge::core::SupportId> selected;
+        resinforge::core::SupportId active = 0;
+        std::shared_ptr<const resinforge::core::Mesh> tips, stems, selectedTips, selectedStems, activeTips,
+            activeStems, steep, invalid;
+        std::vector<resinforge::core::BuiltSupport> built;
+        std::size_t invalidCount = 0, steepCount = 0;
+    };
     struct Cache
     {
-        std::shared_ptr<const resinforge::core::SupportSet> supports;
         resinforge::core::Placement placement;
         resinforge::core::SupportPlate plate;
-        std::vector<resinforge::core::SupportId> selected;
         std::size_t othersKey = 0;
         bool valid = false;
-        std::shared_ptr<const resinforge::core::Mesh> tips, stems, raft, selectedTips, selectedStems, invalid;
-        std::vector<resinforge::core::BuiltSupport> built;
-        std::size_t invalidCount = 0;
+        std::vector<Chunk> chunks;
+        std::shared_ptr<const resinforge::core::Mesh> raft;
+        std::vector<resinforge::core::BuiltSupport> built; // all chunks (picking)
+        std::size_t invalidCount = 0, steepCount = 0;
     };
     // Placed objects with BVHs; nullopt (and a background build started) while some BVH is missing.
     std::optional<std::vector<resinforge::core::PlacedObject>> placed(bool block = false);
@@ -197,7 +238,8 @@ private:
     resinforge::settings::SupportProfileStore m_store;
     resinforge::core::BvhCache m_bvhs;
     bool m_active = false;
-    bool m_editTool = false;
+    Tool m_tool = Tool::Place;
+    bool m_growing = false;
     bool m_bridge = false;
     bool m_modelOnly = false;
     int m_preparing = 0;
@@ -210,10 +252,29 @@ private:
     std::optional<Pending> m_pending;
     struct TipDrag
     {
+        enum Kind { Tip, Trunk, Node, TrunkTop } kind = Tip;
         resinforge::core::ObjectId object = 0;
         resinforge::core::Support start;
-        bool endB = false;
+        int which = -1; // Tip: -1 tip a, -2 bridge tip b, else branch; Node: branch index
+        resinforge::core::Vec3d startTrunkTop, startPoint; // world
     };
+    struct BranchRef
+    {
+        resinforge::core::ObjectId object = 0;
+        resinforge::core::SupportId support = 0;
+        int branch = 0;
+    };
+    std::optional<BranchRef> m_branch; // Free edit: selected branch (X removes it)
+    resinforge::core::BranchPlan planAt(const std::vector<resinforge::core::PlacedObject>& all,
+                                        const resinforge::core::SurfaceHit& surface,
+                                        resinforge::core::ObjectId* owner) const;
+    void addBranchAt(const std::vector<resinforge::core::PlacedObject>& all,
+                     const resinforge::core::SurfaceHit& surface);
+    void updateGrowGhost(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    // Handles in the order of handles(): (object, support, -1 trunk top | branch index).
+    std::vector<std::tuple<resinforge::core::ObjectId, resinforge::core::SupportId, int>> handleRefs() const;
+    const resinforge::core::BuiltSupport* builtOf(resinforge::core::ObjectId object,
+                                                  resinforge::core::SupportId id) const;
     std::optional<TipDrag> m_tipDrag;
     struct Move
     {
@@ -235,6 +296,7 @@ private:
     std::unordered_map<resinforge::core::ObjectId, Cache> m_slice;
     std::shared_ptr<const resinforge::core::Mesh> m_ghost;
     std::size_t m_invalidCount = 0;
+    std::size_t m_steepCount = 0;
     QString m_currentId;
     resinforge::core::SupportProfile m_stored;
     resinforge::core::SupportProfile m_effective;

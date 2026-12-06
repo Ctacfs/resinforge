@@ -84,13 +84,21 @@ Pane {
         onActivated: Supports.startMove()
     }
     Shortcut {
+        // Blender-style extrude: grow branches from the active (last selected) support.
+        objectName: "growShortcut"
+        sequence: "E"
+        enabled: root.visible && !Supports.moving && !Supports.growing
+        onActivated: Supports.startGrow()
+    }
+    Shortcut {
         sequences: ["Return", "Enter"]
         enabled: root.visible && Supports.moving
         onActivated: Supports.confirmMove()
     }
     Shortcut {
         sequence: "Esc"
-        enabled: root.visible && (Supports.bridgePending || Supports.selectedCount > 0 || Supports.moving)
+        enabled: root.visible && (Supports.bridgePending || Supports.selectedCount > 0 || Supports.moving ||
+                                  Supports.growing)
         onActivated: Supports.cancel()
     }
 
@@ -160,15 +168,28 @@ Pane {
                     Layout.fillWidth: true
                     onClicked: Supports.tool = "edit"
                 }
+                Button {
+                    objectName: "toolFree"
+                    text: qsTr("Free edit")
+                    checkable: true
+                    checked: Supports.tool === "free"
+                    ButtonGroup.group: toolGroup
+                    Layout.fillWidth: true
+                    onClicked: Supports.tool = "free"
+                }
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 opacity: 0.7
                 font.pointSize: 8.5
-                text: Supports.tool === "place"
-                      ? qsTr("Click the model to add a support. Ctrl+click selects supports, X or Delete removes, G moves. Tab: Edit.")
-                      : qsTr("Click a support to select it, Ctrl+click to add to the selection. Drag a selected tip to move it, G moves the selection, X or Delete removes. Tab: Place.")
+                text: Supports.growing
+                      ? qsTr("E: click the model to add branches to the active support. Esc or right button stops.")
+                      : Supports.tool === "place"
+                      ? qsTr("Click the model to add a support (it becomes active). Ctrl+click selects supports, E grows branches from the active one, X or Delete removes, G moves. Tab: Edit.")
+                      : Supports.tool === "edit"
+                      ? qsTr("Click a support to select it, Ctrl+click to add to the selection (the last one is active). Drag a selected tip to move only the contact point, its trunk to move only the trunk; G moves whole supports, E grows branches, X or Delete removes. Tab: Free edit.")
+                      : qsTr("Drag the handles of the selected supports up and down the trunk (trunk top and branch nodes). Click a branch tip to select the branch, X removes it. Tab: Place.")
             }
             RowLayout {
                 visible: Supports.tool === "place"
@@ -232,6 +253,14 @@ Pane {
                 wrapMode: Text.WordWrap
                 color: "#ff8a80"
                 text: qsTr("%n invalid support(s) (red) are not sliced", "", Supports.invalidCount)
+            }
+            Label {
+                objectName: "steepLabel"
+                Layout.fillWidth: true
+                visible: Supports.steepCount > 0
+                wrapMode: Text.WordWrap
+                color: "#e57ee0"
+                text: qsTr("%n support(s) with steep parts (magenta): printed, but may fail", "", Supports.steepCount)
             }
             Label {
                 Layout.fillWidth: true
@@ -336,6 +365,8 @@ Pane {
                     label: modelData.label
                     value: Supports.values[modelData.key] === undefined ? 0 : Supports.values[modelData.key]
                     step: modelData.step
+                    unit: modelData.key === "maxBranchAngle" ? "°" : qsTr("mm")
+                    decimals: modelData.key === "maxBranchAngle" ? 0 : 2
                     marked: root.isModified(modelData.key)
                     error: Supports.fieldErrors[modelData.key] === undefined ? "" : Supports.fieldErrors[modelData.key]
                     onCommitted: v => Supports.setField(modelData.key, v)

@@ -5,7 +5,8 @@ Organizes the main window into work modes (Transform, Supports, Slice), each wit
 
 ## Requirements
 ### Requirement: Mode bar
-The main window SHALL show a mode bar with the modes "Transform", "Supports" and "Slice", exactly one of which is active. Switching the mode SHALL change the side panel and the viewport tools to those of the selected mode without reloading the model or changing the camera.
+The main window SHALL show a mode bar with the modes "Transform", "Supports" and "Slice", exactly one of which is active. Switching the mode SHALL change the side panel and the viewport tools to those of the selected mode without reloading the model or changing the camera. Ctrl+1, Ctrl+2 and Ctrl+3 (Cmd on macOS) SHALL switch to
+Transform, Supports and Slice, and each mode button's tooltip SHALL name its shortcut.
 
 #### Scenario: Default mode
 - **WHEN** the application starts
@@ -17,11 +18,15 @@ The main window SHALL show a mode bar with the modes "Transform", "Supports" and
 
 #### Scenario: Supports mode
 - **WHEN** the user clicks "Supports"
-- **THEN** the Supports panel with the Place/Edit tools, the support profile and the raft settings is shown
+- **THEN** the Supports panel with the Place/Edit/Free edit tools, the support profile and the raft settings is shown
 
 #### Scenario: Slice mode
 - **WHEN** the user clicks "Slice"
 - **THEN** the Slice panel with the resin profile is shown, also when no model is on the plate
+
+#### Scenario: Mode shortcuts
+- **WHEN** the user presses Ctrl+2, also while a number field has focus
+- **THEN** the Supports mode becomes active; hovering the "Supports" button shows "Supports (Ctrl+2)"
 
 ### Requirement: Panel without a model
 Mode panels SHALL stay visible when no model is loaded. Controls that act on models SHALL be disabled when no model is loaded; settings that do not depend on models (such as the resin profile in the Slice panel) SHALL stay enabled. When models are on the plate but there is not exactly one selected model, the Transform panel SHALL show a hint ("Select a model" with none selected, "Select a single model" with several selected) and disable the controls that act on a single model; controls that act on the whole plate stay enabled.

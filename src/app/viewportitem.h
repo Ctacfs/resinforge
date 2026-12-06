@@ -37,7 +37,15 @@ struct RenderItem
     bool selected = false;
     bool outOfVolume = false;
     // Generated meshes (supports): drawn in their own colors, not counted as model uploads.
-    enum Style { Model, Support, SupportSelected, SupportInvalid, SupportGhost } style = Model;
+    enum Style {
+        Model,
+        Support,
+        SupportSelected,
+        SupportActive,
+        SupportSteep,
+        SupportInvalid,
+        SupportGhost
+    } style = Model;
     // View block category; overlays (the ghost tip) ignore the view settings.
     resinforge::core::ViewCategory category = resinforge::core::ViewCategory::Models;
     bool overlay = false;

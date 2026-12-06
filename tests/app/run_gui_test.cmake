@@ -1,4 +1,4 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice | project | supports | view | support-editing), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice | project | supports | view | support-editing | tree-supports), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
@@ -152,6 +152,13 @@ elseif(MODE STREQUAL "support-editing")
         message(FATAL_ERROR "support-editing self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/editing.png")
+elseif(MODE STREQUAL "tree-supports")
+    make_handle_sphere("${WORKDIR}/handle.stl")
+    run_app(--self-test-tree-supports "${WORKDIR}/trees.png" "${WORKDIR}/handle.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "tree-supports self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/trees.png")
 elseif(MODE STREQUAL "prefs")
     # Preferences window opens, a changed setting is persisted, keys from newer versions survive.
     file(WRITE "${WORKDIR}/settings.conf" "[future]\nkeep=me\n[spacemouse]\ndeadZone=0.9\n")

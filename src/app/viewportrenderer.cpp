@@ -1,6 +1,7 @@
 #include "viewportrenderer.h"
 
 #include "islandcontroller.h"
+#include "supportcontroller.h"
 #include "viewportitem.h"
 
 #include <QFile>
@@ -47,7 +48,11 @@ constexpr float kSelectedColor[4] = {0.56f, 0.72f, 0.95f, 1.0f};
 constexpr float kOutOfVolumeColor[4] = {0.86f, 0.36f, 0.34f, 1.0f};
 constexpr float kSelectedOutOfVolumeColor[4] = {0.94f, 0.60f, 0.56f, 1.0f};
 constexpr float kSupportColor[4] = {0.62f, 0.66f, 0.58f, 1.0f};
-constexpr float kSupportSelectedColor[4] = {0.98f, 0.78f, 0.30f, 1.0f};
+// Selected and active as in Blender: orange, and a brighter yellow-orange for the active support.
+constexpr float kSupportSelectedColor[4] = {0.93f, 0.50f, 0.15f, 1.0f};
+constexpr float kSupportActiveColor[4] = {1.00f, 0.82f, 0.38f, 1.0f};
+// Steep tips/branches: printed, but a warning (magenta: orange is taken by the selection).
+constexpr float kSupportSteepColor[4] = {0.85f, 0.30f, 0.80f, 1.0f};
 constexpr float kSupportInvalidColor[4] = {0.90f, 0.25f, 0.22f, 1.0f};
 constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};
 
@@ -398,6 +403,28 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         m_gizmoVertices = core::buildGizmo(item->m_gizmoShownMode, gv, item->m_gizmoCenter,
                                            item->m_gizmoHighlight, item->m_gizmoZLocked);
     }
+    // Free edit handles: constant-size octahedra drawn on top like the gizmo (before m_markerFirst).
+    if (const SupportController* supports = SupportController::instance(); supports && supports->active()) {
+        core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
+        for (const SupportController::Handle& h : supports->handles()) {
+            const core::Vec3 c{static_cast<float>(h.world.x), static_cast<float>(h.world.y),
+                               static_cast<float>(h.world.z)};
+            const float s = gv.worldPerPixel(c) * (h.highlighted ? 11.0f : 8.0f);
+            const float rgb[3] = {h.highlighted ? 1.0f : 0.25f, h.highlighted ? 0.95f : 0.85f,
+                                  h.highlighted ? 0.4f : (h.trunkTop ? 1.0f : 0.55f)};
+            const core::Vec3 v[6] = {{c.x + s, c.y, c.z}, {c.x - s, c.y, c.z}, {c.x, c.y + s, c.z},
+                                     {c.x, c.y - s, c.z}, {c.x, c.y, c.z + s}, {c.x, c.y, c.z - s}};
+            static constexpr int faces[8][3] = {{0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4},
+                                                {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}};
+            for (int f = 0; f < 8; ++f) {
+                const float shade = f < 4 ? 1.0f : 0.7f;
+                for (int corner : faces[f]) {
+                    m_gizmoVertices.push_back({v[corner].x, v[corner].y, v[corner].z, rgb[0] * shade,
+                                               rgb[1] * shade, rgb[2] * shade});
+                }
+            }
+        }
+    }
     // Island markers (Supports mode): small red octahedra of constant screen size after the gizmo vertices,
     // drawn with the depth test (the model hides them; the island list keeps them findable).
     m_markerFirst = m_gizmoVertices.size();
@@ -536,6 +563,12 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
             break;
         case RenderItem::SupportSelected:
             color = kSupportSelectedColor;
+            break;
+        case RenderItem::SupportActive:
+            color = kSupportActiveColor;
+            break;
+        case RenderItem::SupportSteep:
+            color = kSupportSteepColor;
             break;
         case RenderItem::SupportInvalid:
             color = kSupportInvalidColor;
