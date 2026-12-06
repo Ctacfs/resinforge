@@ -16,6 +16,7 @@ Preferences::Preferences(std::unique_ptr<settings::SettingsStore> store, QObject
       m_appliedNav(m_nav)
 {
     m_project = m_store->loadProject();
+    m_view = m_store->loadView();
     m_appliedProject = m_project;
     Q_ASSERT(!s_instance);
     s_instance = this;
@@ -322,6 +323,57 @@ void Preferences::saveState(const QString& key, const QString& value)
 {
     m_store->saveState(key, value);
     m_store->sync();
+}
+
+QVariantList Preferences::viewModes() const
+{
+    QVariantList out;
+    for (const auto m : m_view.modes) {
+        out.append(static_cast<int>(m));
+    }
+    return out;
+}
+
+void Preferences::setViewMode(int category, int mode)
+{
+    if (category < 0 || category >= resinforge::core::kViewCategoryCount || mode < 0 || mode > 2) {
+        return;
+    }
+    auto v = m_view;
+    v.modes[static_cast<std::size_t>(category)] = static_cast<resinforge::core::Visibility>(mode);
+    updateView(v);
+}
+
+void Preferences::setViewOpacity(double value)
+{
+    auto v = m_view;
+    v.opacity = value;
+    updateView(v);
+}
+
+void Preferences::setViewCollapsed(bool value)
+{
+    auto v = m_view;
+    v.viewCollapsed = value;
+    updateView(v);
+}
+
+void Preferences::setPlatesCollapsed(bool value)
+{
+    auto v = m_view;
+    v.platesCollapsed = value;
+    updateView(v);
+}
+
+void Preferences::updateView(resinforge::core::ViewSettings next)
+{
+    next.clamp();
+    if (next == m_view) {
+        return;
+    }
+    m_view = next;
+    m_store->save(m_view); // view state is saved right away (no OK/Cancel)
+    emit viewChanged();
 }
 
 void Preferences::sync()

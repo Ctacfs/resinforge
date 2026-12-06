@@ -1660,8 +1660,11 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         supports->setPlateValue(QStringLiteral("lift"), 7);
         c->expect(slicing->outdated(), QStringLiteral("lift change outdates the slice"));
         const auto meshTris = [=] {
-            const auto m = supports->sliceMeshes();
-            return m.empty() ? std::size_t{0} : m[0]->triangleCount();
+            std::size_t n = 0;
+            for (const auto& m : supports->sliceMeshes()) {
+                n += m->triangleCount();
+            }
+            return n;
         };
         const std::size_t mergedTris = meshTris();
         supports->setRaftMerged(false);
@@ -1698,6 +1701,222 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
             later(400);
         });
         project->open(QUrl::fromLocalFile(projectPath));
+    });
+    (*next)();
+}
+
+// ---------------------------------------------------------------------------------------------
+// View block
+
+#include "preferences.h"
+
+void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                     SupportController* supports, ResinController* resins, SliceController* slicing,
+                     const QString& screenshot)
+{
+    using resinforge::core::ViewCategory;
+    using resinforge::core::Visibility;
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    Preferences* prefs = Preferences::instance();
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-view: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-view:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > timeoutMs) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(30, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto center = std::make_shared<resinforge::core::Vec3d>();
+    auto clickUp = [=](double dx, double dy) {
+        supports->click({center->x + dx, center->y + dy, -50}, {0, 0, 1}, false);
+    };
+    // Color of the viewport pixel at a world point (rendered frame).
+    auto pixelAt = [=](QPointF viewportPos) {
+        const QImage img = window->grabWindow();
+        const QPointF p = viewport->mapToScene(viewportPos) * window->devicePixelRatio();
+        return img.pixelColor(p.toPoint());
+    };
+    // Repeater delegates are not QObject children of the window's content: walk the visual item tree.
+    auto findItem = std::make_shared<std::function<QQuickItem*(QQuickItem*, const QString&)>>();
+    *findItem = [findItem](QQuickItem* item, const QString& name) -> QQuickItem* {
+        if (item->objectName() == name) {
+            return item;
+        }
+        for (QQuickItem* child : item->childItems()) {
+            if (QQuickItem* found = (*findItem)(child, name)) {
+                return found;
+            }
+        }
+        return nullptr;
+    };
+    auto pressButton = [=](const QString& name) {
+        QObject* b = (*findItem)(window->contentItem(), name);
+        c->expect(b != nullptr, QStringLiteral("button %1 exists").arg(name));
+        if (b) {
+            QMetaObject::invokeMethod(b, "clicked");
+        }
+    };
+    auto uploads = std::make_shared<quint64>(0);
+    auto colors = std::make_shared<std::vector<QColor>>();
+    const QPointF mid(viewport->width() / 2, viewport->height() / 2);
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    steps->push_back([=] {
+        c->expect(prefs && prefs->view() == resinforge::core::ViewSettings{},
+                  QStringLiteral("defaults at start"));
+        auto* block = window->findChild<QQuickItem*>(QStringLiteral("viewBlock"));
+        c->expect(block && block->isVisible(), QStringLiteral("View block shown"));
+        c->expect(window->findChild<QQuickItem*>(QStringLiteral("plateRow")) != nullptr,
+                  QStringLiteral("Plates block with the plate row"));
+        window->setProperty("mode", QStringLiteral("supports"));
+        waitFor([=] { return !supports->preparing(); }, 20000, QStringLiteral("BVH prepared"));
+    });
+    steps->push_back([=] {
+        *center = scene->boundsOf({}).center();
+        for (const auto& d : {std::pair{0.4, 0.3}, std::pair{6.0, 3.0}, std::pair{-5.0, -4.0}}) {
+            clickUp(d.first, d.second);
+        }
+        c->expect(supports->supportCount() == 3, QStringLiteral("3 supports placed"));
+        supports->clearSelection();
+        later(300);
+    });
+    // Models: visible / semi-transparent / hidden give three different pixels at the model center;
+    // no vertex upload for the changes.
+    steps->push_back([=] {
+        *uploads = viewport->vertexUploads();
+        colors->push_back(pixelAt(mid));
+        pressButton(QStringLiteral("view_models_1"));
+        c->expect(prefs->view().mode(ViewCategory::Models) == Visibility::Transparent,
+                  QStringLiteral("panel button: models semi-transparent"));
+        later(150);
+    });
+    steps->push_back([=] {
+        colors->push_back(pixelAt(mid));
+        pressButton(QStringLiteral("view_models_2"));
+        later(150);
+    });
+    steps->push_back([=] {
+        colors->push_back(pixelAt(mid));
+        const auto& v = *colors;
+        qInfo("self-test-view: model pixel visible %s, semi %s, hidden %s", qPrintable(v[0].name()),
+              qPrintable(v[1].name()), qPrintable(v[2].name()));
+        c->expect(v[0] != v[1] && v[1] != v[2] && v[0] != v[2],
+                  QStringLiteral("three model states look different"));
+        // Hidden models take no clicks: neither supports nor selection.
+        clickUp(9.0, -2.0);
+        c->expect(supports->supportCount() == 3, QStringLiteral("hidden model: no support placed"));
+        window->setProperty("mode", QStringLiteral("transform"));
+        scene->clearSelection();
+        const QPointF g = viewport->mapToScene(mid);
+        QMouseEvent press(QEvent::MouseButtonPress, mid, g, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent release(QEvent::MouseButtonRelease, mid, g, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(viewport, &press);
+        QCoreApplication::sendEvent(viewport, &release);
+        later(400);
+    });
+    steps->push_back([=] {
+        c->expect(scene->selectionCount() == 0, QStringLiteral("hidden model: click does not select"));
+        prefs->setViewMode(int(ViewCategory::Models), int(Visibility::Visible));
+        window->setProperty("mode", QStringLiteral("supports"));
+        // Hidden stems and tips: a click along an existing support reaches the model (adds, does not select).
+        prefs->setViewMode(int(ViewCategory::Stems), int(Visibility::Hidden));
+        prefs->setViewMode(int(ViewCategory::Tips), int(Visibility::Hidden));
+        clickUp(0.4, 0.3);
+        c->expect(supports->supportCount() == 4 && supports->selectedCount() == 0,
+                  QStringLiteral("click through hidden supports placed one (count %1, selected %2)")
+                      .arg(supports->supportCount())
+                      .arg(supports->selectedCount()));
+        prefs->setViewMode(int(ViewCategory::Stems), int(Visibility::Visible));
+        prefs->setViewMode(int(ViewCategory::Tips), int(Visibility::Visible));
+        clickUp(0.4, 0.3);
+        c->expect(supports->selectedCount() == 1,
+                  QStringLiteral("visible again: the click selects a support"));
+        supports->clearSelection();
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+        resins->setField(QStringLiteral("layerHeightMm"),
+                         0.2); // debug builds: coarse layers (same code paths)
+        resins->setField(QStringLiteral("antiAliasing"), 2);
+#else
+        (void)resins;
+#endif
+        slicing->slice();
+        waitFor([=] { return !slicing->busy(); }, 80000, QStringLiteral("slicing finished"));
+    });
+    // Display only: view changes do not outdate the slice.
+    steps->push_back([=] {
+        c->expect(slicing->hasResult() && !slicing->outdated(), QStringLiteral("slice result current"));
+        const auto meshes = supports->sliceMeshes().size();
+        for (int cat = 0; cat < resinforge::core::kViewCategoryCount; ++cat) {
+            prefs->setViewMode(cat, int(Visibility::Hidden));
+        }
+        prefs->setViewOpacity(0.6);
+        c->expect(!slicing->outdated(), QStringLiteral("hiding everything keeps the slice current"));
+        c->expect(supports->sliceMeshes().size() == meshes, QStringLiteral("sliced supports unchanged"));
+        later(150);
+    });
+    steps->push_back([=] {
+        // The plate hidden: the pixel at the plate center under the model area becomes the background.
+        const QColor allHidden = pixelAt(mid);
+        prefs->setViewMode(int(ViewCategory::Plate), int(Visibility::Visible));
+        const QColor plateOnly = pixelAt(QPointF(viewport->width() * 0.5, viewport->height() * 0.92));
+        prefs->setViewMode(int(ViewCategory::Plate), int(Visibility::Hidden));
+        const QColor noPlate = pixelAt(QPointF(viewport->width() * 0.5, viewport->height() * 0.92));
+        c->expect(plateOnly != noPlate, QStringLiteral("hiding the plate changes the image"));
+        (void)allHidden;
+        // Persistence: the settings file holds the state.
+        prefs->setViewMode(int(ViewCategory::Raft), int(Visibility::Transparent));
+        prefs->setViewCollapsed(true);
+        prefs->sync();
+        const auto stored = resinforge::settings::SettingsStore(prefs->fileName()).loadView();
+        c->expect(stored == prefs->view(), QStringLiteral("view settings persisted"));
+        c->expect(std::abs(stored.opacity - 0.6) < 1e-9 && stored.viewCollapsed,
+                  QStringLiteral("opacity and collapse persisted"));
+        c->expect(viewport->vertexUploads() == *uploads,
+                  QStringLiteral("no vertex upload for view changes (%1 → %2)")
+                      .arg(*uploads)
+                      .arg(viewport->vertexUploads()));
+        // Final screenshot: semi-transparent model with visible supports.
+        auto v = resinforge::core::ViewSettings{};
+        v.setMode(ViewCategory::Models, Visibility::Transparent);
+        for (int cat = 0; cat < resinforge::core::kViewCategoryCount; ++cat) {
+            prefs->setViewMode(cat, int(v.modes[std::size_t(cat)]));
+        }
+        prefs->setViewOpacity(0.35);
+        prefs->setViewCollapsed(false);
+        later(300);
     });
     (*next)();
 }

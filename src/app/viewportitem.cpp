@@ -100,6 +100,11 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
         connect(prefs, &Preferences::spaceMouseChanged, this, apply);
         connect(prefs, &Preferences::mouseChanged, this, apply);
         connect(prefs, &Preferences::navigationChanged, this, apply);
+        m_viewSettings = prefs->view();
+        connect(prefs, &Preferences::viewChanged, this, [this, prefs] {
+            m_viewSettings = prefs->view();
+            update(); // next frame; no item rebuild, no upload
+        });
     }
 
     if (PrinterController* printers = PrinterController::instance()) {
@@ -188,6 +193,10 @@ void ViewportItem::onSceneChanged()
                          : shown.style == SupportController::DisplayItem::Invalid ? RenderItem::SupportInvalid
                          : shown.style == SupportController::DisplayItem::Ghost   ? RenderItem::SupportGhost
                                                                                   : RenderItem::Support;
+            item.overlay = item.style == RenderItem::SupportGhost;
+            item.category = shown.part == SupportController::DisplayItem::Raft    ? core::ViewCategory::Raft
+                            : shown.part == SupportController::DisplayItem::Stems ? core::ViewCategory::Stems
+                                                                                  : core::ViewCategory::Tips;
             const auto& b = item.mesh->bounds();
             if (b.valid && item.style != RenderItem::SupportGhost) {
                 m_worldBounds.extend(b.min);

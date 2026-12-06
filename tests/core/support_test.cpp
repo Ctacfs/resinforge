@@ -177,10 +177,10 @@ TEST(Support, ColumnGeometryIsClosedAndStandsOnTheRaft)
     EXPECT_FALSE(b.onModel);
     EXPECT_NEAR(b.contactA.z, f.scene.plate().modelElevation(), 0.05);
     EXPECT_NEAR(b.foot.z, f.scene.plate().raftTop(), 1e-9);
-    EXPECT_TRUE(closedAndOriented(g.valid));
-    EXPECT_GT(signedVolume(g.valid), 0);
+    EXPECT_TRUE(closedAndOriented(g.validMesh()));
+    EXPECT_GT(signedVolume(g.validMesh()), 0);
     // Raft: footprint ± (base radius + margin + chamfer) at the bottom.
-    const auto& bb = g.valid.bounds();
+    const auto bb = g.validMesh().bounds();
     const double r = 1.5 + 2.0 + 1.0;
     EXPECT_NEAR(bb.min.x, b.foot.x - r, 0.05);
     EXPECT_NEAR(bb.max.y, b.foot.y + r, 0.05);
@@ -189,8 +189,31 @@ TEST(Support, ColumnGeometryIsClosedAndStandsOnTheRaft)
     core::SupportPlate noRaft = f.scene.plate();
     noRaft.raft = false;
     const auto g2 = core::buildSupportGeometry(objects[0], objects, noRaft);
-    EXPECT_NEAR(g2.valid.bounds().min.z, 0.0, 1e-6);
-    EXPECT_LT(g2.valid.bounds().max.x - g2.valid.bounds().min.x, 3.1); // no raft: just the base
+    EXPECT_NEAR(g2.validMesh().bounds().min.z, 0.0, 1e-6);
+    EXPECT_LT(g2.validMesh().bounds().max.x - g2.validMesh().bounds().min.x, 3.1); // no raft: just the base
+}
+
+TEST(Support, GeometryParts)
+{
+    Fixture f;
+    const auto id = f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5);
+    f.scene.addSupport(id, f.supportAt({-6.0, 0.2, -50}, {0, 0, 1}));
+    f.scene.addSupport(id, f.supportAt({6.0, 0.2, -50}, {0, 0, 1}));
+    const auto objects = f.placed();
+    const auto g = core::buildSupportGeometry(objects[0], objects, f.scene.plate());
+    // Each part is closed on its own (shown/hidden separately) and they add up to the sliced mesh.
+    for (const core::Mesh* m : {&g.tips, &g.stems, &g.raft}) {
+        ASSERT_GT(m->triangleCount(), 0u);
+        EXPECT_TRUE(closedAndOriented(*m));
+    }
+    EXPECT_EQ(g.validMesh().triangleCount(),
+              g.tips.triangleCount() + g.stems.triangleCount() + g.raft.triangleCount());
+    EXPECT_NEAR(g.raft.bounds().max.z, f.scene.plate().raftTop(), 1e-6); // raft part is only the raft
+    EXPECT_GT(g.tips.bounds().min.z, f.scene.plate().raftTop() + 1.0);   // tips are up at the model
+    // Selection moves parts to the selected meshes; the sliced total stays the same.
+    const auto sel = core::buildSupportGeometry(objects[0], objects, f.scene.plate(), {g.built[0].id});
+    EXPECT_GT(sel.selectedTips.triangleCount(), 0u);
+    EXPECT_EQ(sel.validMesh().triangleCount(), g.validMesh().triangleCount());
 }
 
 TEST(Support, SeparateRaftPads)
@@ -205,14 +228,14 @@ TEST(Support, SeparateRaftPads)
     plate.raftMerged = false;
     const auto pads = core::buildSupportGeometry(objects[0], objects, plate);
     ASSERT_EQ(pads.invalidCount, 0u);
-    EXPECT_TRUE(closedAndOriented(pads.valid));
+    EXPECT_TRUE(closedAndOriented(pads.validMesh()));
     // Same outer extent, but the gap between the pads is empty: less volume than one raft around both.
-    EXPECT_NEAR(pads.valid.bounds().min.x, merged.valid.bounds().min.x, 0.05);
-    EXPECT_NEAR(pads.valid.bounds().max.x, merged.valid.bounds().max.x, 0.05);
-    EXPECT_LT(signedVolume(pads.valid), signedVolume(merged.valid) - 20.0);
+    EXPECT_NEAR(pads.validMesh().bounds().min.x, merged.validMesh().bounds().min.x, 0.05);
+    EXPECT_NEAR(pads.validMesh().bounds().max.x, merged.validMesh().bounds().max.x, 0.05);
+    EXPECT_LT(signedVolume(pads.validMesh()), signedVolume(merged.validMesh()) - 20.0);
     // Each pad: radius base + margin at the top (1.5 + 2), + chamfer at the bottom.
     const double y = pads.built[0].foot.y;
-    EXPECT_NEAR(pads.valid.bounds().max.y, y + 1.5 + 2.0 + 1.0, 0.05);
+    EXPECT_NEAR(pads.validMesh().bounds().max.y, y + 1.5 + 2.0 + 1.0, 0.05);
 }
 
 TEST(Support, BlockedPathEndsOnTheModelBelow)
@@ -243,7 +266,7 @@ TEST(Support, BlockedPathEndsOnTheModelBelow)
     ASSERT_EQ(g.built.size(), 1u);
     EXPECT_TRUE(g.built[0].onModel);
     EXPECT_NEAR(g.built[0].contactB.z, 20.0, 0.1); // top of the lower sphere
-    EXPECT_TRUE(closedAndOriented(g.valid));
+    EXPECT_TRUE(closedAndOriented(g.validMesh()));
     (void)low;
 }
 
@@ -265,7 +288,7 @@ TEST(Support, InvalidCases)
     EXPECT_EQ(g.built[0].problem, core::SupportProblem::FacesUp);
     EXPECT_EQ(g.built[1].problem, core::SupportProblem::BridgeBlocked);
     EXPECT_EQ(g.invalidCount, 2u);
-    EXPECT_TRUE(g.valid.empty());
+    EXPECT_TRUE(g.validMesh().empty());
     EXPECT_FALSE(g.invalid.empty());
 }
 
@@ -283,9 +306,9 @@ TEST(Support, BridgeBetweenTwoPoints)
     const auto g = core::buildSupportGeometry(objects[0], objects, f.scene.plate());
     ASSERT_EQ(g.built.size(), 1u);
     EXPECT_EQ(g.built[0].problem, core::SupportProblem::None);
-    EXPECT_TRUE(closedAndOriented(g.valid));
+    EXPECT_TRUE(closedAndOriented(g.validMesh()));
     // No raft for a model with bridges only.
-    EXPECT_GT(g.valid.bounds().min.z, 1.0);
+    EXPECT_GT(g.validMesh().bounds().min.z, 1.0);
 }
 
 TEST(Support, PickingAndSelection)
@@ -295,8 +318,8 @@ TEST(Support, PickingAndSelection)
     const auto sid = f.scene.addSupport(id, f.supportAt({0.3, 0.2, -50}, {0, 0, 1}));
     const auto objects = f.placed();
     const auto g = core::buildSupportGeometry(objects[0], objects, f.scene.plate(), {*sid});
-    EXPECT_TRUE(g.valid.triangleCount() > 0); // the raft stays in `valid`
-    EXPECT_TRUE(g.selected.triangleCount() > 0);
+    EXPECT_TRUE(g.raft.triangleCount() > 0); // the raft stays with the unselected parts
+    EXPECT_TRUE(g.selectedTips.triangleCount() > 0 && g.selectedStems.triangleCount() > 0);
     const auto& b = g.built[0];
     const auto pick = core::pickSupport(g.built, {b.foot.x - 50, b.foot.y, 3.0}, {1, 0, 0});
     ASSERT_TRUE(pick);
@@ -335,6 +358,8 @@ TEST(Support, PerfThousandSupports)
     const auto objects = f.placed();
     const auto t0 = std::chrono::steady_clock::now();
     const auto g = core::buildSupportGeometry(objects[0], objects, f.scene.plate());
+    std::printf("[ perf ] parts: tips %zu, stems %zu, raft %zu triangles\n", g.tips.triangleCount(),
+                g.stems.triangleCount(), g.raft.triangleCount());
     const double ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     const auto t1 = std::chrono::steady_clock::now();
@@ -344,7 +369,7 @@ TEST(Support, PerfThousandSupports)
         std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t1).count();
     std::printf(
         "[ perf ] supports: 1000 on %zu triangles built in %.1f ms (%zu triangles), ray + pick %.0f us\n",
-        f.sphere->triangleCount(), ms, g.valid.triangleCount(), pickUs);
+        f.sphere->triangleCount(), ms, g.validMesh().triangleCount(), pickUs);
     EXPECT_EQ(g.invalidCount, 0u);
     EXPECT_TRUE(hit && pick);
     (void)id;

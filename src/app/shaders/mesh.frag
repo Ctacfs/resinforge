@@ -28,5 +28,5 @@ void main()
     float diffuse = max(dot(n, key), 0.0) * 0.75 + max(dot(n, fill), 0.0) * 0.2;
     float spec = pow(max(dot(n, normalize(key + v)), 0.0), 64.0) * 0.12;
     vec3 c = u.color.rgb * (0.18 + diffuse) + vec3(spec);
-    fragColor = vec4(c, 1.0);
+    fragColor = vec4(c, u.color.a); // alpha < 1: semi-transparent (blended pipeline)
 }

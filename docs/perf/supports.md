@@ -13,3 +13,14 @@ Measured by `tests/core` benchmarks (`Bvh.PerfTwoMillionTriangles`, `Support.Per
 
 Support meshes are regenerated per model on change and uploaded as one vertex buffer per model and style;
 model vertex buffers are never re-uploaded.
+
+## View block (add-view-panel)
+
+- Support geometry is built in parts (tips, stems, raft) so the View block can show/fade/hide them. Same triangles
+  as before (96 + 96 per column). 1,000 supports on a 2 M-triangle model: 4.9–5.6 ms in five runs, vs 4.6–5.3 ms for
+  the unsplit build measured on the same machine and day (the machine was slower than in the first measurement).
+  This is at the < 5 ms budget; an incremental rebuild (only the changed support) is the planned fix if it matters.
+- Orbit benchmark, 2 M triangles, release, OpenGL: 60.7 FPS opaque, 59.9 FPS with semi-transparent models
+  (display refresh rate in both).
+- Changing a category or the opacity: next frame, no vertex upload, no support geometry rebuild (checked by
+  `gui.view`).

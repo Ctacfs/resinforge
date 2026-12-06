@@ -193,6 +193,49 @@ core::ProjectSettings SettingsStore::loadProject() const
     return r;
 }
 
+namespace {
+constexpr const char* kViewKeys[core::kViewCategoryCount] = {"models", "plate", "raft", "stems", "tips"};
+} // namespace
+
+core::ViewSettings SettingsStore::loadView() const
+{
+    core::ViewSettings r;
+    for (int i = 0; i < core::kViewCategoryCount; ++i) {
+        const QString v = readString(*m_settings, QStringLiteral("view/") + QLatin1String(kViewKeys[i]));
+        if (v == QLatin1String("transparent")) {
+            r.modes[static_cast<std::size_t>(i)] = core::Visibility::Transparent;
+        } else if (v == QLatin1String("hidden")) {
+            r.modes[static_cast<std::size_t>(i)] = core::Visibility::Hidden;
+        }
+    }
+    bool ok = false;
+    const double opacity = m_settings->value(QStringLiteral("view/opacity")).toDouble(&ok);
+    if (ok) {
+        r.opacity = opacity;
+    }
+    r.viewCollapsed = readBool(*m_settings, QStringLiteral("view/viewCollapsed"), r.viewCollapsed);
+    r.platesCollapsed = readBool(*m_settings, QStringLiteral("view/platesCollapsed"), r.platesCollapsed);
+    r.clamp();
+    return r;
+}
+
+void SettingsStore::save(const core::ViewSettings& v)
+{
+    core::ViewSettings clamped = v;
+    clamped.clamp();
+    for (int i = 0; i < core::kViewCategoryCount; ++i) {
+        const core::Visibility m = clamped.modes[static_cast<std::size_t>(i)];
+        m_settings->setValue(QStringLiteral("view/") + QLatin1String(kViewKeys[i]),
+                             m == core::Visibility::Hidden        ? QStringLiteral("hidden")
+                             : m == core::Visibility::Transparent ? QStringLiteral("transparent")
+                                                                  : QStringLiteral("visible"));
+    }
+    m_settings->setValue(QStringLiteral("view/opacity"), clamped.opacity);
+    m_settings->setValue(QStringLiteral("view/viewCollapsed"), clamped.viewCollapsed);
+    m_settings->setValue(QStringLiteral("view/platesCollapsed"), clamped.platesCollapsed);
+    writeSchemaVersion();
+}
+
 void SettingsStore::save(const core::ProjectSettings& v)
 {
     core::ProjectSettings clamped = v;

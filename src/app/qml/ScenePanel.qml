@@ -4,9 +4,14 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import ResinForge
 
-// Left panel (all modes): the models on the plate.
+// Left panel (all modes): the View block (display categories, view commands, SpaceMouse status) and the
+// Plates block (the plate with its models). Both blocks collapse; the state persists.
 Pane {
     id: root
+
+    property var viewport
+    property Action fitAction
+    property Action resetAction
 
     objectName: "scenePanel"
     padding: 8
@@ -15,15 +20,50 @@ Pane {
         anchors.fill: parent
         spacing: 6
 
-        RowLayout {
+        PanelSection {
+            id: viewSection
+            objectName: "viewBlock"
             Layout.fillWidth: true
+            title: qsTr("View")
+            expanded: !Preferences.viewCollapsed
+            onExpandedChanged: Preferences.viewCollapsed = !expanded
+            ViewBlock {
+                Layout.fillWidth: true
+                viewport: root.viewport
+                fitAction: root.fitAction
+                resetAction: root.resetAction
+            }
+        }
+
+        ToolButton {
+            id: platesHeader
+            objectName: "platesBlock"
+            readonly property bool expanded: !Preferences.platesCollapsed
+            Layout.fillWidth: true
+            text: (expanded ? "▾  " : "▸  ") + qsTr("Plates")
+            font.bold: true
+            contentItem: Label {
+                text: parent.text
+                font: parent.font
+                horizontalAlignment: Text.AlignLeft
+                verticalAlignment: Text.AlignVCenter
+            }
+            onClicked: Preferences.platesCollapsed = expanded
+        }
+
+        // Plate row (one plate for now; later a plate → models hierarchy).
+        RowLayout {
+            visible: platesHeader.expanded
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
             Label {
-                text: qsTr("Models")
+                objectName: "plateRow"
+                text: qsTr("Plate 1")
                 font.bold: true
                 Layout.fillWidth: true
             }
             Label {
-                text: Scene.count > 0 ? Scene.count : ""
+                text: Scene.count > 0 ? qsTr("%n model(s)", "", Scene.count) : ""
                 opacity: 0.6
             }
         }
@@ -31,8 +71,10 @@ Pane {
         ListView {
             id: list
             objectName: "modelList"
+            visible: platesHeader.expanded
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: 16
             clip: true
             model: Scene.models
             focus: true
@@ -180,8 +222,15 @@ Pane {
             onAccepted: Project.locate(row, selectedFile)
         }
 
+        Item { // keeps the blocks at the top when Plates is collapsed
+            visible: !platesHeader.expanded
+            Layout.fillHeight: true
+        }
+
         RowLayout {
+            visible: platesHeader.expanded
             Layout.fillWidth: true
+            Layout.leftMargin: 8
             Button {
                 text: qsTr("Clear plate")
                 Layout.fillWidth: true

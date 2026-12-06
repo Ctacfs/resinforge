@@ -282,18 +282,7 @@ ApplicationWindow {
                     ToolTip.text: qsTr("Not available yet")
                 }
             }
-            ToolSeparator {}
-            ToolButton { action: fitAction; text: qsTr("Fit") }
-            ToolButton { action: resetAction; text: qsTr("Reset view") }
             Item { Layout.fillWidth: true }
-            Label {
-                text: viewport.spaceMouseConnected ? qsTr("SpaceMouse ●") : qsTr("SpaceMouse ○")
-                opacity: viewport.spaceMouseConnected ? 0.9 : 0.4
-                ToolTip.visible: smHover.hovered
-                ToolTip.text: viewport.spaceMouseConnected ? qsTr("Connected via spacenavd")
-                                                           : qsTr("No SpaceMouse (spacenavd not running)")
-                HoverHandler { id: smHover }
-            }
             ToolSeparator {}
             PrinterSelector {
                 objectName: "printerSelector"
@@ -433,6 +422,9 @@ ApplicationWindow {
         spacing: 0
 
         ScenePanel {
+            viewport: viewport
+            fitAction: fitAction
+            resetAction: resetAction
             Layout.fillWidth: false
             Layout.preferredWidth: 240
             Layout.minimumWidth: 240

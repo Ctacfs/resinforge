@@ -7,6 +7,7 @@
 #include "resinforge/core/placement.hpp"
 #include "resinforge/core/result.hpp"
 #include "resinforge/core/scene.hpp"
+#include "resinforge/core/viewsettings.hpp"
 #include "resinforge/input/spacemouse.hpp"
 
 #include <QElapsedTimer>
@@ -35,6 +36,9 @@ struct RenderItem
     bool outOfVolume = false;
     // Generated meshes (supports): drawn in their own colors, not counted as model uploads.
     enum Style { Model, Support, SupportSelected, SupportInvalid, SupportGhost } style = Model;
+    // View block category; overlays (the ghost tip) ignore the view settings.
+    resinforge::core::ViewCategory category = resinforge::core::ViewCategory::Models;
+    bool overlay = false;
 };
 
 enum class PickPurpose { Zoom, Select, Pivot, Body };
@@ -241,6 +245,7 @@ private:
     QPointF m_bodyLatestPos;
     resinforge::core::BuildVolume m_plateVolume{134.4, 84.0, 165.0};
     quint64 m_plateGeneration = 1;
+    resinforge::core::ViewSettings m_viewSettings; // copied to the renderer on every sync
     double m_gizmoMaxUpdateMs = 0.0;
     double m_gizmoMaxHitMs = 0.0;
     QString m_gizmoLabel;

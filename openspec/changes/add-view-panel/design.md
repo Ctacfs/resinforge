@@ -19,10 +19,11 @@ of the valid parts (same triangles as today), so slicing results stay identical;
 caches stay keyed as today.
 
 ### D3. Transparency
-A second mesh pipeline with alpha blending (src alpha, one minus src alpha), depth test on, depth write off, back
-faces culled. Frame order: opaque items, then semi-transparent items sorted back to front by the distance from the
+A second mesh pipeline with alpha blending (src alpha, one minus src alpha), depth test on, depth write off, no
+culling (the mesh shader works without consistent winding, so both sides are drawn). Frame order: opaque items, then semi-transparent items sorted back to front by the distance from the
 camera to their world bounds center (per item, not per triangle: cheap and good enough for a few hundred items).
-Opacity is a uniform. Plate grid and volume outline use the existing line/fill pipelines with a blended variant.
+Opacity is the alpha of the color uniform. Plate grid and volume outline use blended variants of the line/fill
+pipelines with their own uniform buffer (flat shader got an alpha parameter).
 
 ### D4. Picking
 The GPU pick pass (zoom, select, pivot, gizmo body) skips hidden categories. CPU picking of supports skips hidden
@@ -30,8 +31,9 @@ stems/tips: `castRay` gets a model filter, `pickSupport` is skipped when both st
 tips hidden the capsule test still uses the whole support (simple and predictable).
 
 ### D5. Settings
-`ViewSettings {modes[5], opacity, viewCollapsed, platesCollapsed}` in `SettingsStore` (group `View`), validated like
-the other groups. QML singleton `View` exposes them; the viewport subscribes.
+`ViewSettings {modes[5], opacity, viewCollapsed, platesCollapsed}` in `SettingsStore` (group `view`), validated like
+the other groups. The existing `Preferences` singleton exposes them (saved immediately, outside OK/Cancel); the
+viewport and the support controller read them.
 
 ### D6. Panel layout
 `ScenePanel.qml` becomes a column of `PanelBlock` (header with ▸/▾, collapsible): `ViewBlock.qml` and the Plates block
@@ -42,4 +44,4 @@ tooltips). The top bar loses Fit, Reset view and the SpaceMouse indicator; the V
 
 - Per-item sorting can show wrong overlap order between intersecting transparent items (e.g. a model and its stems):
   acceptable for a display aid; per-pixel order-independent transparency is out of scope.
-- Semi-transparent models show their own back faces culled, so inner walls of hollow models are not visible yet.
+- Semi-transparent models draw both sides, so they look denser where front and back overlap.

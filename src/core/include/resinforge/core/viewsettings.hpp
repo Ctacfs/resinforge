@@ -1,0 +1,49 @@
+#pragma once
+
+// Viewport display settings: per-category visibility (visible / semi-transparent / hidden) and the opacity of
+// semi-transparent categories. Display only: nothing here affects slicing or project files.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace resinforge::core {
+
+enum class ViewCategory { Models, Plate, Raft, Stems, Tips };
+inline constexpr int kViewCategoryCount = 5;
+
+enum class Visibility { Visible, Transparent, Hidden };
+
+struct ViewSettings
+{
+    std::array<Visibility, kViewCategoryCount> modes{Visibility::Visible, Visibility::Visible,
+                                                     Visibility::Visible, Visibility::Visible,
+                                                     Visibility::Visible};
+    double opacity = 0.35; // of semi-transparent categories
+    bool viewCollapsed = false;
+    bool platesCollapsed = false;
+
+    static constexpr double kMinOpacity = 0.1;
+    static constexpr double kMaxOpacity = 0.9;
+
+    [[nodiscard]] Visibility mode(ViewCategory c) const { return modes[static_cast<std::size_t>(c)]; }
+    void setMode(ViewCategory c, Visibility v) { modes[static_cast<std::size_t>(c)] = v; }
+    [[nodiscard]] bool hidden(ViewCategory c) const { return mode(c) == Visibility::Hidden; }
+    // Alpha for drawing (1 when visible, `opacity` when semi-transparent, 0 when hidden).
+    [[nodiscard]] float alpha(ViewCategory c) const
+    {
+        switch (mode(c)) {
+        case Visibility::Visible:
+            return 1.0f;
+        case Visibility::Transparent:
+            return static_cast<float>(opacity);
+        case Visibility::Hidden:
+            break;
+        }
+        return 0.0f;
+    }
+    void clamp() { opacity = std::isfinite(opacity) ? std::clamp(opacity, kMinOpacity, kMaxOpacity) : 0.35; }
+    bool operator==(const ViewSettings&) const = default;
+};
+
+} // namespace resinforge::core

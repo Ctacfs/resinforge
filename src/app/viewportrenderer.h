@@ -3,15 +3,14 @@
 #include "resinforge/core/gizmo.hpp"
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/placement.hpp"
+#include "resinforge/core/viewsettings.hpp"
 
 #include <QMatrix4x4>
-#include <QQuickRhiItemRenderer>
-#include <rhi/qrhi.h>
-
 #include <QPointer>
-
+#include <QQuickRhiItemRenderer>
 #include <atomic>
 #include <memory>
+#include <rhi/qrhi.h>
 #include <unordered_map>
 #include <vector>
 
@@ -55,6 +54,12 @@ private:
     std::unique_ptr<QRhiShaderResourceBindings> m_flatSrb;
     std::unique_ptr<QRhiGraphicsPipeline> m_fillPipeline;
     std::unique_ptr<QRhiGraphicsPipeline> m_linePipeline;
+    // Semi-transparent plate: blended variants with their own uniforms (alpha from the view settings).
+    std::unique_ptr<QRhiGraphicsPipeline> m_fillBlendPipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> m_lineBlendPipeline;
+    std::unique_ptr<QRhiBuffer> m_plateUbuf;
+    std::unique_ptr<QRhiShaderResourceBindings> m_plateSrb;
+    resinforge::core::ViewSettings m_viewSettings;
 
     // Models.
     struct GpuMesh
@@ -70,6 +75,8 @@ private:
     std::unique_ptr<QRhiBuffer> m_meshUbuf; // one slot per model
     std::unique_ptr<QRhiShaderResourceBindings> m_meshSrb;
     std::unique_ptr<QRhiGraphicsPipeline> m_meshPipeline;
+    std::unique_ptr<QRhiGraphicsPipeline>
+        m_meshBlendPipeline; // semi-transparent items: blend, no depth write
     quint32 m_slotStride = 0;
     int m_slotCapacity = 0;
 
