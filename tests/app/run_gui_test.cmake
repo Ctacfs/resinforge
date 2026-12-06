@@ -1,4 +1,4 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice | project), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
@@ -6,7 +6,8 @@ file(MAKE_DIRECTORY "${WORKDIR}")
 function(run_app)
     # Always use an isolated settings file so the user's own preferences never affect (or get touched by) tests.
     # Same for printer profiles: never read or write the user's profile directory.
-    execute_process(COMMAND "${APP}" --config "${WORKDIR}/settings.conf" --profiles-dir "${WORKDIR}/profiles" ${ARGN}
+    execute_process(COMMAND "${APP}" --config "${WORKDIR}/settings.conf" --profiles-dir "${WORKDIR}/profiles"
+                            --recovery-dir "${WORKDIR}/recovery" ${ARGN}
         WORKING_DIRECTORY "${WORKDIR}"
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE out
@@ -115,6 +116,21 @@ elseif(MODE STREQUAL "gizmo")
         message(FATAL_ERROR "gizmo self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/gizmo.png")
+elseif(MODE STREQUAL "project")
+    # Save/open/bundle/missing/changed/profile warning, then a simulated crash and the restore at the next start.
+    make_sphere("${WORKDIR}/sphere.stl")
+    run_app(--self-test-project "${WORKDIR}/project.png" "${WORKDIR}/sphere.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "project self-test failed (exit ${app_rc})")
+    endif()
+    if(NOT EXISTS "${WORKDIR}/recovery/recovery.rfproj")
+        message(FATAL_ERROR "no recovery copy after the simulated crash")
+    endif()
+    run_app(--self-test-recovery "${WORKDIR}/recovery.png")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "recovery self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/recovery.png")
 elseif(MODE STREQUAL "prefs")
     # Preferences window opens, a changed setting is persisted, keys from newer versions survive.
     file(WRITE "${WORKDIR}/settings.conf" "[future]\nkeep=me\n[spacemouse]\ndeadZone=0.9\n")

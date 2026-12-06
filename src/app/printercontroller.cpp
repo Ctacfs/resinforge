@@ -232,6 +232,16 @@ QVariantMap PrinterController::duplicate(const QString& id)
     return result(r);
 }
 
+QString PrinterController::importProfile(const core::PrinterProfile& profile)
+{
+    const auto r = m_store.create(profile);
+    if (!r.ok()) {
+        return {};
+    }
+    emit profilesChanged();
+    return r.id;
+}
+
 QVariantMap PrinterController::createNew()
 {
     core::PrinterProfile p = core::photonMono4K();

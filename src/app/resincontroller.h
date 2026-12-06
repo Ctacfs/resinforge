@@ -55,6 +55,9 @@ public:
     bool modified() const { return !m_pending.isEmpty(); }
     QVariantMap fieldErrors() const { return m_fieldErrors; }
     QStringList warnings() const { return m_store.warnings(); }
+    const resinforge::settings::ResinProfileStore& store() const { return m_store; }
+    // The stored values of the current resin (without pending edits).
+    const resinforge::core::ResinProfile& stored() const;
 
     // Pending edits of the current resin are kept (in the settings file) when switching.
     Q_INVOKABLE void select(const QString& id);

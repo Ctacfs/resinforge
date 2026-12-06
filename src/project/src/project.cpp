@@ -1,0 +1,420 @@
+#include "resinforge/project/project.hpp"
+
+#include "resinforge/settings/printerprofilestore.hpp"
+#include "resinforge/settings/resinprofilestore.hpp"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <cmath>
+#include <set>
+
+namespace resinforge::project {
+
+namespace {
+const QString kFormatName = QStringLiteral("resinforge-project");
+
+QJsonArray vec3(const core::Vec3d& v)
+{
+    return {v.x, v.y, v.z};
+}
+bool readVec3(const QJsonValue& v, core::Vec3d& out)
+{
+    const QJsonArray a = v.toArray();
+    if (a.size() != 3) {
+        return false;
+    }
+    out = {a[0].toDouble(), a[1].toDouble(), a[2].toDouble()};
+    return std::isfinite(out.x) && std::isfinite(out.y) && std::isfinite(out.z);
+}
+
+QString unitName(core::ModelUnit u)
+{
+    switch (u) {
+    case core::ModelUnit::Centimeter:
+        return QStringLiteral("cm");
+    case core::ModelUnit::Inch:
+        return QStringLiteral("inch");
+    case core::ModelUnit::Millimeter:
+        break;
+    }
+    return QStringLiteral("mm");
+}
+
+core::ModelUnit unitFromName(const QString& s)
+{
+    if (s == QLatin1String("cm")) {
+        return core::ModelUnit::Centimeter;
+    }
+    if (s == QLatin1String("inch")) {
+        return core::ModelUnit::Inch;
+    }
+    return core::ModelUnit::Millimeter;
+}
+
+QJsonObject profileToJson(const ProfileRecord& p)
+{
+    return {{QStringLiteral("id"), p.id},
+            {QStringLiteral("name"), p.name},
+            {QStringLiteral("checksum"), p.checksum},
+            {QStringLiteral("values"), p.values}};
+}
+
+ProfileRecord profileFromJson(const QJsonObject& o)
+{
+    ProfileRecord p;
+    p.id = o.value(QStringLiteral("id")).toString();
+    p.name = o.value(QStringLiteral("name")).toString();
+    p.checksum = o.value(QStringLiteral("checksum")).toString();
+    p.values = o.value(QStringLiteral("values")).toObject();
+    return p;
+}
+
+// Canonical text: QJsonObject keeps keys sorted; compact output has a fixed number format.
+QString checksumOf(const QJsonObject& o)
+{
+    const QByteArray canonical = QJsonDocument(o).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(canonical, QCryptographicHash::Sha256).toHex());
+}
+
+QString number(double v)
+{
+    return QString::number(v, 'g', 10);
+}
+QString yesNo(bool b)
+{
+    return b ? QStringLiteral("yes") : QStringLiteral("no");
+}
+} // namespace
+
+QJsonObject placementToJson(const core::Placement& p)
+{
+    QJsonArray base;
+    for (const auto& row : p.base.m) {
+        for (double v : row) {
+            base.push_back(v);
+        }
+    }
+    return {{QStringLiteral("unit"), unitName(p.unit)},
+            {QStringLiteral("base"), base},
+            {QStringLiteral("rotation"), vec3(p.rotationDeg)},
+            {QStringLiteral("scale"), vec3(p.scale)},
+            {QStringLiteral("position"), QJsonArray{p.position.x, p.position.y}},
+            {QStringLiteral("elevation"), p.elevation},
+            {QStringLiteral("keepOnPlate"), p.keepOnPlate}};
+}
+
+bool placementFromJson(const QJsonObject& o, core::Placement& p)
+{
+    p = core::Placement{};
+    p.unit = unitFromName(o.value(QStringLiteral("unit")).toString());
+    const QJsonArray base = o.value(QStringLiteral("base")).toArray();
+    if (base.size() != 9) {
+        return false;
+    }
+    for (int i = 0; i < 9; ++i) {
+        const double v = base[i].toDouble();
+        if (!std::isfinite(v)) {
+            return false;
+        }
+        p.base.m[static_cast<std::size_t>(i / 3)][static_cast<std::size_t>(i % 3)] = v;
+    }
+    const QJsonArray pos = o.value(QStringLiteral("position")).toArray();
+    if (!readVec3(o.value(QStringLiteral("rotation")), p.rotationDeg) ||
+        !readVec3(o.value(QStringLiteral("scale")), p.scale) || pos.size() != 2) {
+        return false;
+    }
+    p.position = {pos[0].toDouble(), pos[1].toDouble()};
+    p.elevation = o.value(QStringLiteral("elevation")).toDouble();
+    p.keepOnPlate = o.value(QStringLiteral("keepOnPlate")).toBool(true);
+    return std::isfinite(p.position.x) && std::isfinite(p.position.y) && std::isfinite(p.elevation);
+}
+
+QByteArray toJson(const ProjectDoc& doc)
+{
+    QJsonObject sources;
+    for (const SourceRecord& s : doc.sources) {
+        QJsonObject o{
+            {QStringLiteral("kind"), s.embedded ? QStringLiteral("embedded") : QStringLiteral("linked")},
+            {QStringLiteral("sha256"), s.sha256},
+            {QStringLiteral("size"), static_cast<double>(s.size)},
+            {QStringLiteral("extension"), s.extension}};
+        if (s.embedded) {
+            o.insert(QStringLiteral("entry"), s.entry);
+        } else {
+            o.insert(QStringLiteral("relative"), s.relative);
+            o.insert(QStringLiteral("absolute"), s.absolute);
+        }
+        sources.insert(s.key, o);
+    }
+    QJsonArray models;
+    for (const ModelRecord& m : doc.models) {
+        QJsonObject o = placementToJson(m.placement);
+        o.insert(QStringLiteral("source"), m.source);
+        o.insert(QStringLiteral("name"), m.name);
+        models.push_back(o);
+    }
+    QJsonObject root{{QStringLiteral("format"), kFormatName},
+                     {QStringLiteral("version"), kFormatVersion},
+                     {QStringLiteral("checksumVersion"), doc.checksumVersion},
+                     {QStringLiteral("app"), doc.appVersion},
+                     {QStringLiteral("sources"), sources},
+                     {QStringLiteral("models"), models}};
+    if (doc.printer.present()) {
+        root.insert(QStringLiteral("printer"), profileToJson(doc.printer));
+    }
+    if (doc.resin.present()) {
+        QJsonObject r = profileToJson(doc.resin);
+        r.insert(QStringLiteral("storedChecksum"), doc.resinStoredChecksum);
+        root.insert(QStringLiteral("resin"), r);
+    }
+    if (!doc.camera.isEmpty()) {
+        root.insert(QStringLiteral("camera"), doc.camera);
+    }
+    if (!doc.originalPath.isEmpty()) {
+        root.insert(QStringLiteral("originalPath"), doc.originalPath);
+    }
+    return QJsonDocument(root).toJson(QJsonDocument::Indented);
+}
+
+bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error)
+{
+    auto fail = [error](const QString& message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+    QJsonParseError parseError{};
+    const QJsonDocument json = QJsonDocument::fromJson(data, &parseError);
+    if (!json.isObject()) {
+        return fail(QStringLiteral("project.json is not valid JSON (%1)").arg(parseError.errorString()));
+    }
+    const QJsonObject root = json.object();
+    if (root.value(QStringLiteral("format")).toString() != kFormatName) {
+        return fail(QStringLiteral("not a ResinForge project"));
+    }
+    const int version = root.value(QStringLiteral("version")).toInt(0);
+    if (version < 1) {
+        return fail(QStringLiteral("project.json has no valid format version"));
+    }
+    if (version > kFormatVersion) {
+        return fail(
+            QStringLiteral("the project was saved by a newer ResinForge (format version %1; this version "
+                           "reads up to %2)")
+                .arg(version)
+                .arg(kFormatVersion));
+    }
+    doc = ProjectDoc{};
+    doc.appVersion = root.value(QStringLiteral("app")).toString();
+    doc.checksumVersion = root.value(QStringLiteral("checksumVersion")).toInt(kChecksumVersion);
+    const QJsonObject sources = root.value(QStringLiteral("sources")).toObject();
+    for (auto it = sources.begin(); it != sources.end(); ++it) {
+        const QJsonObject o = it.value().toObject();
+        SourceRecord s;
+        s.key = it.key();
+        s.embedded = o.value(QStringLiteral("kind")).toString() == QLatin1String("embedded");
+        s.sha256 = o.value(QStringLiteral("sha256")).toString();
+        s.size = static_cast<qint64>(o.value(QStringLiteral("size")).toDouble());
+        s.extension = o.value(QStringLiteral("extension")).toString(QStringLiteral("stl"));
+        s.entry = o.value(QStringLiteral("entry")).toString();
+        s.relative = o.value(QStringLiteral("relative")).toString();
+        s.absolute = o.value(QStringLiteral("absolute")).toString();
+        if (s.embedded ? s.entry.isEmpty() : (s.relative.isEmpty() && s.absolute.isEmpty())) {
+            return fail(QStringLiteral("model source %1 has no file").arg(s.key));
+        }
+        doc.sources.push_back(std::move(s));
+    }
+    const QJsonArray models = root.value(QStringLiteral("models")).toArray();
+    for (const QJsonValue& v : models) {
+        const QJsonObject o = v.toObject();
+        ModelRecord m;
+        m.source = o.value(QStringLiteral("source")).toString();
+        m.name = o.value(QStringLiteral("name")).toString();
+        if (!placementFromJson(o, m.placement)) {
+            return fail(QStringLiteral("model %1 has an invalid placement").arg(m.name));
+        }
+        if (!sources.contains(m.source)) {
+            return fail(QStringLiteral("model %1 refers to an unknown source").arg(m.name));
+        }
+        doc.models.push_back(std::move(m));
+    }
+    doc.printer = profileFromJson(root.value(QStringLiteral("printer")).toObject());
+    const QJsonObject resin = root.value(QStringLiteral("resin")).toObject();
+    doc.resin = profileFromJson(resin);
+    doc.resinStoredChecksum = resin.value(QStringLiteral("storedChecksum")).toString();
+    doc.camera = root.value(QStringLiteral("camera")).toObject();
+    doc.originalPath = root.value(QStringLiteral("originalPath")).toString();
+    return true;
+}
+
+bool writeContainer(QIODevice* device, const ProjectDoc& doc, const std::vector<EmbeddedFile>& files,
+                    QString* error, std::stop_token stop, std::atomic<qint64>* done)
+{
+    ZipWriter zip(device);
+    const QByteArray json = toJson(doc);
+    if (!zip.add(QString::fromLatin1(kProjectEntry), std::span<const char>(json.constData(), json.size()), 6,
+                 error)) {
+        return false;
+    }
+    std::set<QString> written;
+    for (const EmbeddedFile& f : files) {
+        if (stop.stop_requested()) {
+            if (error) {
+                *error = QStringLiteral("cancelled");
+            }
+            return false;
+        }
+        if (!f.bytes || !written.insert(f.entry).second) {
+            continue;
+        }
+        // Level 1: STL compresses 2-3x even at the fastest level; speed matters more than size.
+        if (!zip.add(f.entry, std::span<const char>(f.bytes->data(), f.bytes->size()), 1, error)) {
+            return false;
+        }
+        if (done) {
+            done->fetch_add(static_cast<qint64>(f.bytes->size()));
+        }
+    }
+    return zip.finish(error);
+}
+
+bool Container::open(QByteArray data, QString* error)
+{
+    if (!m_zip.open(std::move(data), error)) {
+        return false;
+    }
+    const auto json = m_zip.read(QString::fromLatin1(kProjectEntry), error);
+    if (!json) {
+        return false;
+    }
+    return fromJson(QByteArray(json->data(), static_cast<qsizetype>(json->size())), m_doc, error);
+}
+
+QString resolveLinked(const SourceRecord& s, const QString& projectDir)
+{
+    if (!s.relative.isEmpty() && !projectDir.isEmpty()) {
+        const QString p = QDir(projectDir).absoluteFilePath(s.relative);
+        if (QFileInfo(p).isFile()) {
+            return QDir::cleanPath(p);
+        }
+    }
+    if (!s.absolute.isEmpty() && QFileInfo(s.absolute).isFile()) {
+        return s.absolute;
+    }
+    return {};
+}
+
+QString relativePath(const QString& projectDir, const QString& file)
+{
+    return QDir::fromNativeSeparators(QDir(projectDir).relativeFilePath(file));
+}
+
+QString embeddedEntry(const QString& sha256, const QString& extension)
+{
+    return QStringLiteral("models/%1.%2")
+        .arg(sha256, extension.isEmpty() ? QStringLiteral("stl") : extension);
+}
+
+QString sha256Hex(std::span<const char> data)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayView(data.data(), static_cast<qsizetype>(data.size())),
+                                 QCryptographicHash::Sha256)
+            .toHex());
+}
+
+QJsonObject printerValues(const core::PrinterProfile& p)
+{
+    QJsonObject o;
+    settings::PrinterTraits::write(o, p);
+    return o;
+}
+
+QJsonObject resinValues(const core::ResinProfile& r)
+{
+    QJsonObject o;
+    settings::ResinTraits::write(o, r);
+    return o;
+}
+
+bool printerFromValues(const QJsonObject& o, core::PrinterProfile& p)
+{
+    if (o.isEmpty()) {
+        return false;
+    }
+    p = core::PrinterProfile{};
+    settings::PrinterTraits::read(o, p);
+    return p.validate().empty();
+}
+
+bool resinFromValues(const QJsonObject& o, core::ResinProfile& r)
+{
+    if (o.isEmpty()) {
+        return false;
+    }
+    r = core::ResinProfile{};
+    settings::ResinTraits::read(o, r);
+    return r.validate().empty();
+}
+
+QString printerChecksum(const core::PrinterProfile& p)
+{
+    return checksumOf({{QStringLiteral("resolution"), QJsonArray{p.resolutionX, p.resolutionY}},
+                       {QStringLiteral("screenMm"), QJsonArray{p.screenWidthMm, p.screenDepthMm}},
+                       {QStringLiteral("buildHeightMm"), p.buildHeightMm},
+                       {QStringLiteral("mirror"), QJsonArray{p.mirrorX, p.mirrorY}},
+                       {QStringLiteral("portrait"), p.orientation == core::ImageOrientation::Portrait},
+                       {QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat)}});
+}
+
+QString resinChecksum(const core::ResinProfile& r)
+{
+    QJsonObject o;
+    for (const core::ResinNumberField& f : core::resinNumberFields()) {
+        o.insert(QString::fromLatin1(f.key), f.get(r));
+    }
+    return checksumOf(o);
+}
+
+std::vector<FieldDiff> printerDiff(const core::PrinterProfile& a, const core::PrinterProfile& b)
+{
+    std::vector<FieldDiff> out;
+    auto add = [&out](const char* field, const QString& x, const QString& y) {
+        if (x != y) {
+            out.push_back({QString::fromLatin1(field), x, y});
+        }
+    };
+    add("resolution", QStringLiteral("%1 × %2").arg(a.resolutionX).arg(a.resolutionY),
+        QStringLiteral("%1 × %2").arg(b.resolutionX).arg(b.resolutionY));
+    add("screen size", QStringLiteral("%1 × %2 mm").arg(number(a.screenWidthMm), number(a.screenDepthMm)),
+        QStringLiteral("%1 × %2 mm").arg(number(b.screenWidthMm), number(b.screenDepthMm)));
+    add("build height", number(a.buildHeightMm) + QStringLiteral(" mm"),
+        number(b.buildHeightMm) + QStringLiteral(" mm"));
+    add("mirror X", yesNo(a.mirrorX), yesNo(b.mirrorX));
+    add("mirror Y", yesNo(a.mirrorY), yesNo(b.mirrorY));
+    add("orientation",
+        a.orientation == core::ImageOrientation::Portrait ? QStringLiteral("portrait")
+                                                          : QStringLiteral("landscape"),
+        b.orientation == core::ImageOrientation::Portrait ? QStringLiteral("portrait")
+                                                          : QStringLiteral("landscape"));
+    add("output format", QString::fromStdString(a.outputFormat), QString::fromStdString(b.outputFormat));
+    return out;
+}
+
+std::vector<FieldDiff> resinDiff(const core::ResinProfile& a, const core::ResinProfile& b)
+{
+    std::vector<FieldDiff> out;
+    for (const core::ResinNumberField& f : core::resinNumberFields()) {
+        const double x = f.get(a);
+        const double y = f.get(b);
+        if (x != y) {
+            out.push_back({QString::fromLatin1(f.key), number(x), number(y)});
+        }
+    }
+    return out;
+}
+
+} // namespace resinforge::project

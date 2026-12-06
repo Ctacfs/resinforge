@@ -183,6 +183,25 @@ core::ModelSettings SettingsStore::loadModels() const
     return r;
 }
 
+core::ProjectSettings SettingsStore::loadProject() const
+{
+    core::ProjectSettings r;
+    r.autosave = readBool(*m_settings, QStringLiteral("project/autosave"), r.autosave);
+    r.autosaveMinutes = static_cast<int>(readFloat(*m_settings, QStringLiteral("project/autosaveMinutes"),
+                                                   static_cast<float>(r.autosaveMinutes)));
+    r.clamp();
+    return r;
+}
+
+void SettingsStore::save(const core::ProjectSettings& v)
+{
+    core::ProjectSettings clamped = v;
+    clamped.clamp();
+    m_settings->setValue(QStringLiteral("project/autosave"), clamped.autosave);
+    m_settings->setValue(QStringLiteral("project/autosaveMinutes"), clamped.autosaveMinutes);
+    writeSchemaVersion();
+}
+
 void SettingsStore::save(const core::ModelSettings& v)
 {
     QString unit = QStringLiteral("mm");

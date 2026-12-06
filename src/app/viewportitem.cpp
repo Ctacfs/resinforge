@@ -104,7 +104,8 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
     if (PrinterController* printers = PrinterController::instance()) {
         auto applyPrinter = [this, printers] {
             const auto v = printers->current().buildVolume();
-            if (v.width != m_plateVolume.width || v.depth != m_plateVolume.depth || v.height != m_plateVolume.height) {
+            if (v.width != m_plateVolume.width || v.depth != m_plateVolume.depth ||
+                v.height != m_plateVolume.height) {
                 m_plateVolume = v;
                 ++m_plateGeneration;
                 update();
@@ -270,6 +271,56 @@ void ViewportItem::loadFile(const QUrl& url)
 void ViewportItem::fitView()
 {
     m_camera.fit(fitBounds(), aspect());
+    update();
+}
+
+QVariantMap ViewportItem::cameraState() const
+{
+    const core::OrbitCamera::State s = m_camera.state();
+    QVariantMap m{{QStringLiteral("target"), QVariantList{s.target.x, s.target.y, s.target.z}},
+                  {QStringLiteral("distance"), s.distance},
+                  {QStringLiteral("orientation"),
+                   QVariantList{s.orientation.w, s.orientation.x, s.orientation.y, s.orientation.z}}};
+    if (s.pivot) {
+        m.insert(QStringLiteral("pivot"), QVariantList{s.pivot->x, s.pivot->y, s.pivot->z});
+    }
+    return m;
+}
+
+void ViewportItem::setCameraState(const QVariantMap& state)
+{
+    auto vec = [](const QVariant& v, int n, float* out) {
+        const QVariantList l = v.toList();
+        if (l.size() != n) {
+            return false;
+        }
+        for (int i = 0; i < n; ++i) {
+            bool ok = false;
+            out[i] = l[i].toFloat(&ok);
+            if (!ok || !std::isfinite(out[i])) {
+                return false;
+            }
+        }
+        return true;
+    };
+    float t[3];
+    float q[4];
+    const float distance = state.value(QStringLiteral("distance")).toFloat();
+    if (!vec(state.value(QStringLiteral("target")), 3, t) ||
+        !vec(state.value(QStringLiteral("orientation")), 4, q) || !(distance > 0) ||
+        !std::isfinite(distance)) {
+        fitView();
+        return;
+    }
+    core::OrbitCamera::State s;
+    s.target = {t[0], t[1], t[2]};
+    s.distance = distance;
+    s.orientation = {q[0], q[1], q[2], q[3]};
+    float p[3];
+    if (vec(state.value(QStringLiteral("pivot")), 3, p)) {
+        s.pivot = core::Vec3{p[0], p[1], p[2]};
+    }
+    m_camera.setState(s);
     update();
 }
 

@@ -15,13 +15,59 @@ ApplicationWindow {
     width: 1400
     height: 900
     visible: true
-    title: Scene.count > 0 ? Scene.title + " — ResinForge" : "ResinForge"
+    title: Project.displayName + (Project.modified ? " •" : "") + " — ResinForge"
+
+    // Set once the user chose to close despite unsaved changes (or saved them).
+    property bool forceClose: false
+    // Runs after the unsaved-changes question was answered with Save (once saved) or Discard.
+    property var pendingAction: null
 
     Component.onCompleted: {
+        Project.viewport = viewport
         if (initialFile.toString() !== "")
-            viewport.loadFile(initialFile)
+            openFiles([initialFile])
         if (openPreferencesOnStart)
             preferencesAction.trigger()
+    }
+
+    onClosing: close => {
+        if (Project.modified && !forceClose) {
+            close.accepted = false
+            confirmUnsaved(() => { window.forceClose = true; window.close() })
+        }
+    }
+
+    // Models are added to the plate; a project file replaces the scene (after asking about changes).
+    function openFiles(urls) {
+        const models = []
+        let projectUrl = null
+        for (let i = 0; i < urls.length; ++i) {
+            if (Project.isProjectFile(urls[i])) {
+                if (projectUrl === null)
+                    projectUrl = urls[i]
+            } else {
+                models.push(urls[i])
+            }
+        }
+        if (models.length > 0)
+            Scene.addFiles(models)
+        if (projectUrl !== null)
+            confirmUnsaved(() => Project.open(projectUrl))
+    }
+
+    function confirmUnsaved(action) {
+        if (!Project.modified) {
+            action()
+            return
+        }
+        pendingAction = action
+        unsavedDialog.open()
+    }
+
+    function saveThen(action) {
+        pendingAction = action
+        if (!Project.save())
+            saveProjectDialog.open()
     }
 
     // Free-transform gizmo (Transform mode). Text fields take letter keys first.
@@ -48,10 +94,37 @@ ApplicationWindow {
     }
 
     Action {
+        id: newAction
+        text: qsTr("&New project")
+        shortcut: StandardKey.New
+        enabled: !Project.busy
+        onTriggered: window.confirmUnsaved(() => Project.newProject())
+    }
+    Action {
         id: openAction
         text: qsTr("&Open…")
         shortcut: StandardKey.Open
         onTriggered: fileDialog.open()
+    }
+    Action {
+        id: saveAction
+        text: qsTr("&Save")
+        shortcut: "Ctrl+S"
+        enabled: !Project.busy
+        onTriggered: window.saveThen(null)
+    }
+    Action {
+        id: saveAsAction
+        text: qsTr("Save &As…")
+        shortcut: "Ctrl+Shift+S"
+        enabled: !Project.busy
+        onTriggered: { window.pendingAction = null; saveProjectDialog.open() }
+    }
+    Action {
+        id: bundleAction
+        text: qsTr("Save As &Bundle…")
+        enabled: !Project.busy && Scene.count > 0
+        onTriggered: bundleDialog.open()
     }
     Action {
         id: fitAction
@@ -120,13 +193,33 @@ ApplicationWindow {
         id: quitAction
         text: qsTr("&Quit")
         shortcut: StandardKey.Quit
-        onTriggered: Qt.quit()
+        onTriggered: window.close()
     }
 
     menuBar: MenuBar {
         Menu {
             title: qsTr("&File")
+            MenuItem { action: newAction }
             MenuItem { action: openAction }
+            Menu {
+                id: recentMenu
+                title: qsTr("Open &Recent")
+                enabled: Project.recentProjects.length > 0
+                Instantiator {
+                    model: Project.recentProjects
+                    delegate: MenuItem {
+                        required property string modelData
+                        text: modelData.split("/").pop()
+                        onTriggered: window.confirmUnsaved(() => Project.open("file://" + modelData))
+                    }
+                    onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => recentMenu.removeItem(object)
+                }
+            }
+            MenuSeparator {}
+            MenuItem { action: saveAction }
+            MenuItem { action: saveAsAction }
+            MenuItem { action: bundleAction }
             MenuSeparator {}
             MenuItem { action: quitAction }
         }
@@ -209,10 +302,128 @@ ApplicationWindow {
 
     FileDialog {
         id: fileDialog
-        title: qsTr("Open model")
-        nameFilters: [qsTr("STL files (*.stl *.STL)"), qsTr("All files (*)")]
+        title: qsTr("Open model or project")
+        nameFilters: [qsTr("Models and projects (*.stl *.STL *.rfproj)"), qsTr("STL files (*.stl *.STL)"),
+                      qsTr("ResinForge projects (*.rfproj)"), qsTr("All files (*)")]
         fileMode: FileDialog.OpenFiles
-        onAccepted: Scene.addFiles(selectedFiles)
+        onAccepted: window.openFiles(selectedFiles)
+    }
+    FileDialog {
+        id: saveProjectDialog
+        title: qsTr("Save project")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("ResinForge projects (*.rfproj)")]
+        defaultSuffix: "rfproj"
+        onAccepted: Project.saveAs(selectedFile)
+        onRejected: window.pendingAction = null
+        onVisibleChanged: if (visible) selectedFile = "file:///" + Project.suggestedFileName()
+    }
+    FileDialog {
+        id: bundleDialog
+        title: qsTr("Save self-contained bundle")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("ResinForge projects (*.rfproj)")]
+        defaultSuffix: "rfproj"
+        onAccepted: Project.saveBundle(selectedFile)
+        onVisibleChanged: if (visible) selectedFile = "file:///" + Project.displayName + "-bundle.rfproj"
+    }
+    Connections {
+        target: Project
+        function onSaved(ok) {
+            const action = window.pendingAction
+            window.pendingAction = null
+            if (ok && action)
+                action()
+        }
+    }
+
+    Dialog {
+        id: unsavedDialog
+        objectName: "unsavedDialog"
+        anchors.centerIn: parent
+        width: 420
+        modal: true
+        title: qsTr("Unsaved changes")
+        Label {
+            text: qsTr("Save the changes to %1?").arg(Project.displayName)
+        }
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("Save")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                text: qsTr("Discard")
+                DialogButtonBox.buttonRole: DialogButtonBox.DestructiveRole
+            }
+            Button {
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            onAccepted: { unsavedDialog.close(); window.saveThen(window.pendingAction) }
+            onRejected: { unsavedDialog.close(); window.pendingAction = null }
+            onClicked: button => {
+                if (button.DialogButtonBox.buttonRole === DialogButtonBox.DestructiveRole) {
+                    unsavedDialog.close()
+                    const action = window.pendingAction
+                    window.pendingAction = null
+                    if (action)
+                        action()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: profileDialog
+        objectName: "profileWarningDialog"
+        anchors.centerIn: parent
+        width: Math.min(560, window.width - 80)
+        modal: true
+        visible: Project.profileWarnings.length > 0
+        closePolicy: Popup.NoAutoClose
+        title: qsTr("Print settings differ from the project")
+        ColumnLayout {
+            width: profileDialog.availableWidth
+            spacing: 10
+            Repeater {
+                model: Project.profileWarnings
+                delegate: ColumnLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        text: modelData.missing
+                              ? (modelData.kind === "printer" ? qsTr("Printer \"%1\" is not installed here.") : qsTr("Resin \"%1\" is not installed here.")).arg(modelData.name)
+                              : (modelData.kind === "printer" ? qsTr("Printer \"%1\" changed since the project was saved:") : qsTr("Resin \"%1\" changed since the project was saved:")).arg(modelData.name)
+                    }
+                    Repeater {
+                        model: modelData.diffs
+                        delegate: Label {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: qsTr("%1: project %2, yours %3").arg(modelData.field).arg(modelData.project).arg(modelData.local)
+                        }
+                    }
+                }
+            }
+        }
+        footer: DialogButtonBox {
+            Button {
+                objectName: "useProjectValues"
+                text: qsTr("Use project values")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                text: qsTr("Keep my profiles")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            onAccepted: Project.useProjectProfiles()
+            onRejected: Project.keepLocalProfiles()
+        }
     }
 
     RowLayout {
@@ -256,7 +467,7 @@ ApplicationWindow {
                 onEntered: drag => drag.accepted = drag.hasUrls
                 onDropped: drop => {
                     if (drop.hasUrls)
-                        Scene.addFiles(drop.urls)
+                        window.openFiles(drop.urls)
                 }
             }
 
@@ -284,6 +495,45 @@ ApplicationWindow {
                 ErrorBanner {
                     id: errorBanner
                     anchors.horizontalCenter: parent.horizontalCenter
+                }
+
+                InfoBanner {
+                    objectName: "recoveryBanner"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: Project.recoveryAvailable
+                    text: qsTr("ResinForge did not close normally. Restore the unsaved work (%1)?").arg(Project.recoveryInfo)
+                    actionText: qsTr("Restore")
+                    onActionTriggered: window.confirmUnsaved(() => Project.restoreRecovery())
+                    onDismissed: Project.discardRecovery()
+                }
+
+                InfoBanner {
+                    objectName: "projectMessage"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: Project.message !== ""
+                    color: Project.messageError ? "#5a3a2a" : "#2e4a6b"
+                    border.color: Project.messageError ? "#a0704a" : "#4a72a0"
+                    text: Project.message
+                    actionText: qsTr("OK")
+                    onActionTriggered: Project.clearMessage()
+                    onDismissed: Project.clearMessage()
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: Project.busy
+                    width: 360
+                    height: busyRow.implicitHeight + 16
+                    radius: 6
+                    color: "#2e4a6b"
+                    RowLayout {
+                        id: busyRow
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        Label { text: Project.busyText; color: "#e8f1ff" }
+                        ProgressBar { Layout.fillWidth: true; value: Project.progress }
+                        Button { text: qsTr("Cancel"); onClicked: Project.cancel() }
+                    }
                 }
 
                 InfoBanner {

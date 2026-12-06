@@ -1,16 +1,16 @@
 #include "scenecontroller.h"
 
 #include "preferences.h"
-
 #include "resinforge/core/stl.hpp"
 
+#include <QCryptographicHash>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QJSEngine>
 #include <QQmlEngine>
 #include <QtConcurrent/QtConcurrentRun>
-
 #include <algorithm>
+#include <fstream>
 
 using namespace resinforge;
 
@@ -29,6 +29,45 @@ QMatrix4x4 toQMatrix(const core::WorldTransform& w)
                       0.0f, 0.0f, 0.0f, 1.0f);
 }
 
+LoadedModel loadModelBytes(std::vector<char> bytes, const QString& path, const QString& extension, bool embed)
+{
+    LoadedModel out;
+    auto source = std::make_shared<core::ModelSource>();
+    source->path = path.toStdString();
+    source->size = bytes.size();
+    source->extension = extension.toLower().toStdString();
+    source->sha256 =
+        QCryptographicHash::hash(QByteArrayView(bytes.data(), static_cast<qsizetype>(bytes.size())),
+                                 QCryptographicHash::Sha256)
+            .toHex()
+            .toStdString();
+    out.mesh = core::parseStl(bytes);
+    if (out.mesh.ok()) {
+        out.mesh.value().placeOnPlate(); // centers the vertices once; placement does the rest
+    }
+    if (embed) {
+        source->bytes = std::make_shared<const std::vector<char>>(std::move(bytes));
+    }
+    out.source = std::move(source);
+    return out;
+}
+
+LoadedModel loadModelFile(const QString& path, bool embed)
+{
+    std::ifstream in(path.toStdString(), std::ios::binary | std::ios::ate);
+    if (!in) {
+        return {core::Error{"cannot open the file"}, nullptr};
+    }
+    const auto size = static_cast<std::size_t>(in.tellg());
+    in.seekg(0);
+    std::vector<char> data(size);
+    if (!in.read(data.data(), static_cast<std::streamsize>(size))) {
+        return {core::Error{"cannot read the file"}, nullptr};
+    }
+    return loadModelBytes(std::move(data), QFileInfo(path).absoluteFilePath(), QFileInfo(path).suffix(),
+                          embed);
+}
+
 // ---------------------------------------------------------------------------------------------
 // ModelListModel
 
@@ -42,38 +81,72 @@ int ModelListModel::rowCount(const QModelIndex& parent) const
 QVariant ModelListModel::data(const QModelIndex& index, int role) const
 {
     const auto& objs = m_scene->scene().objects();
-    if (!index.isValid() || index.row() < 0 || index.row() >= static_cast<int>(objs.size())) {
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_scene->count()) {
         return {};
+    }
+    if (index.row() >= static_cast<int>(objs.size())) {
+        const MissingModel& m = m_scene->missing()[static_cast<std::size_t>(index.row()) - objs.size()];
+        switch (role) {
+        case NameRole:
+            return m.name;
+        case MissingRole:
+            return true;
+        case TrianglesRole:
+            return 0;
+        case ObjectIdRole:
+            return 0;
+        case OutOfVolumeRole:
+        case SelectedRole:
+        case ChangedRole:
+        case EmbeddedRole:
+        case LinkedRole:
+            return false;
+        default:
+            return {};
+        }
     }
     const core::SceneObject& o = objs[static_cast<std::size_t>(index.row())];
     switch (role) {
-    case NameRole: return QString::fromStdString(o.name);
-    case TrianglesRole: return o.mesh ? static_cast<qint64>(o.mesh->triangleCount()) : 0;
-    case OutOfVolumeRole: return m_scene->violations(o) != core::kInsideVolume;
-    case SelectedRole: return m_scene->scene().isSelected(o.id);
-    case ObjectIdRole: return static_cast<qulonglong>(o.id);
-    default: return {};
+    case MissingRole:
+        return false;
+    case ChangedRole:
+        return m_scene->isChanged(o.source.get());
+    case EmbeddedRole:
+        return o.source && o.source->embedded();
+    case LinkedRole:
+        return o.source && !o.source->path.empty();
+    case NameRole:
+        return QString::fromStdString(o.name);
+    case TrianglesRole:
+        return o.mesh ? static_cast<qint64>(o.mesh->triangleCount()) : 0;
+    case OutOfVolumeRole:
+        return m_scene->violations(o) != core::kInsideVolume;
+    case SelectedRole:
+        return m_scene->scene().isSelected(o.id);
+    case ObjectIdRole:
+        return static_cast<qulonglong>(o.id);
+    default:
+        return {};
     }
 }
 
 QHash<int, QByteArray> ModelListModel::roleNames() const
 {
-    return {{NameRole, "name"},
-            {TrianglesRole, "triangles"},
-            {OutOfVolumeRole, "outOfVolume"},
-            {SelectedRole, "selected"},
-            {ObjectIdRole, "objectId"}};
+    return {{NameRole, "name"},         {TrianglesRole, "triangles"}, {OutOfVolumeRole, "outOfVolume"},
+            {SelectedRole, "selected"}, {ObjectIdRole, "objectId"},   {MissingRole, "missing"},
+            {ChangedRole, "changed"},   {EmbeddedRole, "embedded"},   {LinkedRole, "linked"}};
 }
 
 void ModelListModel::refresh(bool structureChanged)
 {
-    const int rows = static_cast<int>(m_scene->scene().objects().size());
+    const int rows = m_scene->count();
     if (structureChanged || rows != m_rows) {
         beginResetModel();
         m_rows = rows;
         endResetModel();
     } else if (m_rows > 0) {
-        emit dataChanged(index(0), index(m_rows - 1), {OutOfVolumeRole, SelectedRole});
+        emit dataChanged(index(0), index(m_rows - 1),
+                         {OutOfVolumeRole, SelectedRole, EmbeddedRole, ChangedRole});
     }
 }
 
@@ -116,13 +189,13 @@ double SceneController::spacing() const
 QString SceneController::title() const
 {
     const auto& objs = m_scene.objects();
-    if (objs.empty()) {
+    if (count() == 0) {
         return {};
     }
-    if (objs.size() == 1) {
-        return QString::fromStdString(objs.front().name);
+    if (count() == 1) {
+        return objs.empty() ? m_missing.front().name : QString::fromStdString(objs.front().name);
     }
-    return tr("%n models", nullptr, static_cast<int>(objs.size()));
+    return tr("%n models", nullptr, count());
 }
 
 QString SceneController::inchHintText() const
@@ -211,8 +284,8 @@ void SceneController::setInchHint(core::ObjectId id)
     }
 }
 
-void SceneController::setPlacement(core::ObjectId id, const core::Placement& placement, const std::string& mergeKey,
-                                   bool gesture)
+void SceneController::setPlacement(core::ObjectId id, const core::Placement& placement,
+                                   const std::string& mergeKey, bool gesture)
 {
     m_scene.setPlacement(id, placement, mergeKey, gesture);
     sceneChanged(false);
@@ -242,34 +315,30 @@ void SceneController::addFiles(const QList<QUrl>& urls)
         ++m_loadingCount;
         emit loadingCountChanged();
         const qint64 startNs = m_clock.nsecsElapsed();
-        auto* watcher = new QFutureWatcher<core::Result<core::Mesh>>(this);
+        auto* watcher = new QFutureWatcher<LoadedModel>(this);
         connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, fileName, startNs] {
             onLoaded(fileName, watcher->future().takeResult(), startNs);
             watcher->deleteLater();
         });
-        watcher->setFuture(QtConcurrent::run([path]() -> core::Result<core::Mesh> {
-            auto result = core::readStl(path.toStdString());
-            if (result.ok()) {
-                result.value().placeOnPlate(); // centers the vertices once; placement does the rest
-            }
-            return result;
-        }));
+        watcher->setFuture(QtConcurrent::run([path]() { return loadModelFile(path, false); }));
     }
 }
 
-void SceneController::onLoaded(const QString& fileName, core::Result<core::Mesh> result, qint64 startNs)
+void SceneController::onLoaded(const QString& fileName, LoadedModel loaded, qint64 startNs)
 {
     --m_loadingCount;
     emit loadingCountChanged();
+    core::Result<core::Mesh>& result = loaded.mesh;
     if (!result.ok()) {
-        emit loadFailed(tr("Cannot open %1: %2").arg(fileName, QString::fromStdString(result.error().message)));
+        emit loadFailed(
+            tr("Cannot open %1: %2").arg(fileName, QString::fromStdString(result.error().message)));
         return;
     }
     const bool wasEmpty = m_scene.empty();
     const Preferences* prefs = Preferences::instance();
     const core::ModelUnit unit = prefs ? prefs->models().defaultUnit : core::ModelUnit::Millimeter;
     const core::ObjectId id = m_scene.add(std::make_shared<const core::Mesh>(std::move(result).value()),
-                                          fileName.toStdString(), unit, spacing());
+                                          fileName.toStdString(), unit, spacing(), loaded.source);
     setInchHint(0); // another model was loaded
     sceneChanged(true);
     const core::Vec3d size = m_scene.worldBounds(id).size();
@@ -283,8 +352,68 @@ void SceneController::onLoaded(const QString& fileName, core::Result<core::Mesh>
     emit modelLoaded(static_cast<double>(m_clock.nsecsElapsed() - startNs) / 1e6);
 }
 
+bool SceneController::isMissingRow(int row) const
+{
+    return row >= static_cast<int>(m_scene.objects().size()) && row < count();
+}
+
+const core::SceneObject* SceneController::objectAtRow(int row) const
+{
+    const auto& objs = m_scene.objects();
+    return row >= 0 && row < static_cast<int>(objs.size()) ? &objs[static_cast<std::size_t>(row)] : nullptr;
+}
+
+void SceneController::replaceAll(std::vector<core::SceneObject> objects, std::vector<MissingModel> missing,
+                                 std::set<const core::ModelSource*> changed)
+{
+    m_missing = std::move(missing);
+    m_changed = std::move(changed);
+    m_scene.replaceAll(std::move(objects));
+    setInchHint(0);
+    m_anchorRow = -1;
+    sceneChanged(true);
+    emit missingChanged();
+}
+
+void SceneController::resolveMissing(int row, LoadedModel model)
+{
+    if (!isMissingRow(row) || !model.mesh.ok()) {
+        return;
+    }
+    const std::size_t i = static_cast<std::size_t>(row) - m_scene.objects().size();
+    const MissingModel m = m_missing[i];
+    m_missing.erase(m_missing.begin() + static_cast<std::ptrdiff_t>(i));
+    // Duplicates of the same missing file are resolved together, sharing the mesh.
+    auto mesh = std::make_shared<const core::Mesh>(std::move(model.mesh).value());
+    m_scene.addPlaced(mesh, m.name.toStdString(), m.placement, model.source);
+    for (auto it = m_missing.begin(); it != m_missing.end();) {
+        if (it->source.key == m.source.key) {
+            m_scene.addPlaced(mesh, it->name.toStdString(), it->placement, model.source);
+            it = m_missing.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    sceneChanged(true);
+    emit missingChanged();
+}
+
+void SceneController::replaceSource(const core::ModelSource* from,
+                                    std::shared_ptr<const core::ModelSource> to)
+{
+    if (m_scene.replaceSource(from, std::move(to))) {
+        sceneChanged(false);
+    }
+}
+
 void SceneController::removeAt(int row)
 {
+    if (isMissingRow(row)) {
+        m_missing.erase(m_missing.begin() + (row - static_cast<int>(m_scene.objects().size())));
+        sceneChanged(true);
+        emit missingChanged();
+        return;
+    }
     const auto& objs = m_scene.objects();
     if (row < 0 || row >= static_cast<int>(objs.size())) {
         return;
@@ -304,11 +433,18 @@ void SceneController::removeSelected()
 
 void SceneController::clear()
 {
-    if (m_scene.empty()) {
+    if (m_scene.empty() && m_missing.empty()) {
         return;
     }
-    m_scene.clear();
+    const bool hadMissing = !m_missing.empty();
+    m_missing.clear();
+    if (!m_scene.empty()) {
+        m_scene.clear();
+    }
     sceneChanged(true);
+    if (hadMissing) {
+        emit missingChanged();
+    }
 }
 
 void SceneController::duplicateSelected()

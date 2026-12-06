@@ -42,6 +42,9 @@ public:
     QStringList warnings() const { return m_store.warnings(); }
     QStringList outputFormats() const;
     QString directory() const { return m_store.directory(); }
+    const resinforge::settings::PrinterProfileStore& store() const { return m_store; }
+    // Adds `profile` as a user profile (project import); returns its id or an empty string.
+    QString importProfile(const resinforge::core::PrinterProfile& profile);
 
     Q_INVOKABLE void select(const QString& id);
     Q_INVOKABLE QVariantMap profile(const QString& id) const; // fields + builtin flag

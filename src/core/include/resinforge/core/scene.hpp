@@ -18,16 +18,32 @@ namespace resinforge::core {
 
 using ObjectId = std::uint64_t;
 
+// Where a mesh came from (for project files). Shared by all objects using the same mesh.
+struct ModelSource
+{
+    std::string path;   // absolute path of the file it was loaded from (empty when unknown)
+    std::string sha256; // lowercase hex of the file bytes
+    std::uint64_t size = 0;
+    std::string extension; // lowercase, without the dot ("stl")
+    // The original file bytes when the model is embedded in the project; null when linked to `path`.
+    std::shared_ptr<const std::vector<char>> bytes;
+
+    [[nodiscard]] bool embedded() const { return bytes != nullptr; }
+    bool operator==(const ModelSource&) const = default;
+};
+
 struct SceneObject
 {
     ObjectId id = 0;
     std::shared_ptr<const Mesh> mesh; // shared by duplicates
     std::string name;
     Placement placement;
+    std::shared_ptr<const ModelSource> source; // shared like the mesh; may be null (generated meshes)
 
     bool operator==(const SceneObject& o) const
     {
-        return id == o.id && mesh == o.mesh && name == o.name && placement == o.placement;
+        return id == o.id && mesh == o.mesh && name == o.name && placement == o.placement &&
+               source == o.source;
     }
 };
 
@@ -78,14 +94,25 @@ public:
     BoundsCache& boundsCache() { return m_bounds; }
 
     // Adds a model resting on the plate at a free spot (D3) and selects it. Returns its id.
-    ObjectId add(std::shared_ptr<const Mesh> mesh, std::string name, ModelUnit unit, double spacing);
+    ObjectId add(std::shared_ptr<const Mesh> mesh, std::string name, ModelUnit unit, double spacing,
+                 std::shared_ptr<const ModelSource> source = {});
+    // Adds with an exact placement (no free-spot search), e.g. a located missing model of a project.
+    ObjectId addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
+                       std::shared_ptr<const ModelSource> source = {});
+    // Replaces the whole scene (a project was opened): new ids, empty history and selection.
+    void replaceAll(std::vector<SceneObject> objects);
+    // Points every object using `from` to `to` (embed / link); one history step.
+    bool replaceSource(const ModelSource* from, std::shared_ptr<const ModelSource> to);
+    // The current state (for "modified since saved" comparisons).
+    [[nodiscard]] const SceneState& state() const { return m_history.current(); }
     // Duplicates the given objects (same rotation, scale, unit), each at a free spot; selects the copies.
     std::vector<ObjectId> duplicate(const std::vector<ObjectId>& ids, double spacing);
     void remove(const std::vector<ObjectId>& ids);
     void clear();
     // Records a new placement for one object; mergeKey merges consecutive edits (see History).
     // gesture: part of one interactive gesture (gizmo drag): all pushes with the key form one undo step.
-    bool setPlacement(ObjectId id, Placement placement, const std::string& mergeKey = {}, bool gesture = false);
+    bool setPlacement(ObjectId id, Placement placement, const std::string& mergeKey = {},
+                      bool gesture = false);
     // End / cancel a gesture started with setPlacement(id, ..., key, true).
     void endGesture(ObjectId id, const std::string& key);
     bool cancelGesture(ObjectId id, const std::string& key);
@@ -100,7 +127,7 @@ public:
     // Selection (not part of the history).
     [[nodiscard]] const std::vector<ObjectId>& selection() const { return m_selection; }
     [[nodiscard]] bool isSelected(ObjectId id) const;
-    void select(ObjectId id);         // only this one (0 clears)
+    void select(ObjectId id); // only this one (0 clears)
     void toggle(ObjectId id);
     void setSelection(std::vector<ObjectId> ids);
     void selectAll();

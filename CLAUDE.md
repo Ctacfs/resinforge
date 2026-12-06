@@ -56,7 +56,11 @@ Development options of the app (also usable for automated checks):
 - `--self-test-slice <png>`: slices the given model, checks layer count and a layer's area against the analytic
   value, the layer preview, statistics on resin edits, `.pwma` export + read back, outdated state (export
   blocked), cancel, empty plate; exit 0/1.
+- `--self-test-project <png>`: save/reopen (placement, resin edits, modified marker and undo), bundle, missing
+  and changed linked files with Locate, resin checksum warning, then a recovery copy and a simulated crash;
+  `--self-test-recovery <png>` is the next start (restore offer, restore); exit 0/1.
 - `--profiles-dir <dir>`: profiles root with `printers/` and `resins/` (GUI tests always pass an isolated one).
+- `--recovery-dir <dir>`: crash-recovery copies and the session lock (GUI tests always pass an isolated one).
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
 - `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`
   (GUI tests always pass an isolated one; use it for manual experiments too).
@@ -86,6 +90,10 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 
 - `src/core` — geometry, mesh, STL I/O, camera math. No Qt. Unit-tested in `tests/core`.
 - `src/input` — SpaceMouse abstraction (libspnav backend on Linux). Qt Core only.
+- `src/project` — project files (`.rfproj`): ZIP via miniz (fetched, pinned by hash), `project.json`, linked
+  path resolution, profile checksums/diffs. Qt Core only. Tests in `tests/project`. App: `ProjectController`
+  (QML `Project`: save/open/bundle workers, modified state, recent, profile warnings, recovery). Scene objects
+  carry a `ModelSource` (path, SHA-256, embedded bytes); missing project models live in `SceneController`.
 - `src/settings` — `SettingsStore`: typed load/save/validation over QSettings. Qt Core only. Tests in `tests/settings`.
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
 - `src/core/scene.hpp` — models on the plate (ids, shared meshes, selection, snapshot undo/redo, bounds cache);

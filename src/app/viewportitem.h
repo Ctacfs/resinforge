@@ -107,6 +107,9 @@ public:
     // Adds a model to the scene (kept for dev options and drag & drop).
     Q_INVOKABLE void loadFile(const QUrl& url);
     Q_INVOKABLE void fitView();
+    // Camera view for project files: target, distance, orientation, optional pivot.
+    Q_INVOKABLE QVariantMap cameraState() const;
+    Q_INVOKABLE void setCameraState(const QVariantMap& state);
     Q_INVOKABLE void resetView();
     // Development benchmark: orbit continuously for `seconds`, then emit benchmarkFinished().
     Q_INVOKABLE void startOrbitBenchmark(double seconds);
