@@ -1,3 +1,4 @@
+#include "islandcontroller.h"
 #include "preferences.h"
 #include "printercontroller.h"
 #include "projectcontroller.h"
@@ -172,6 +173,12 @@ int main(int argc, char* argv[])
                        "clicks through hidden objects); screenshot, exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(viewTestOption);
+    QCommandLineOption supportEditingTestOption(
+        QStringLiteral("self-test-support-editing"),
+        QStringLiteral("Development: island check, tip drag, G move, apply to selected, "
+                       "overhangs; screenshot, exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(supportEditingTestOption);
     parser.addPositionalArgument(QStringLiteral("file"),
                                  QStringLiteral("Model (STL) or project (.rfproj) to open."),
                                  QStringLiteral("[file]"));
@@ -212,6 +219,7 @@ int main(int argc, char* argv[])
                                    : SupportProfileStore::defaultDirectory(),
                                &scene);
     SliceController slicing(&scene, &printers, &resins);
+    IslandController islands(&slicing, &supports, &preferences);
     const QString recoveryDir =
         parser.isSet(recoveryDirOption)
             ? parser.value(recoveryDirOption)
@@ -410,6 +418,12 @@ int main(int argc, char* argv[])
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runSupportSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
                                &supports, &resins, &slicing, &project, parser.value(supportsTestOption));
+        }
+    }
+    if (parser.isSet(supportEditingTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runSupportEditingSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")),
+                                      &scene, &supports, &resins, parser.value(supportEditingTestOption));
         }
     }
     if (parser.isSet(recoveryTestOption) && !engine.rootObjects().isEmpty()) {

@@ -78,8 +78,19 @@ Pane {
         onActivated: Supports.deleteSelected()
     }
     Shortcut {
+        // Blender-style move of the selected supports along the model surface.
+        sequence: "G"
+        enabled: root.visible && Supports.selectedCount > 0 && !Supports.moving
+        onActivated: Supports.startMove()
+    }
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: root.visible && Supports.moving
+        onActivated: Supports.confirmMove()
+    }
+    Shortcut {
         sequence: "Esc"
-        enabled: root.visible && (Supports.bridgePending || Supports.selectedCount > 0)
+        enabled: root.visible && (Supports.bridgePending || Supports.selectedCount > 0 || Supports.moving)
         onActivated: Supports.cancel()
     }
 
@@ -156,8 +167,8 @@ Pane {
                 opacity: 0.7
                 font.pointSize: 8.5
                 text: Supports.tool === "place"
-                      ? qsTr("Click the model to add a support. Ctrl+click selects supports, X or Delete removes. Tab: Edit.")
-                      : qsTr("Click a support to select it, Ctrl+click to add to the selection. X or Delete removes. Tab: Place.")
+                      ? qsTr("Click the model to add a support. Ctrl+click selects supports, X or Delete removes, G moves. Tab: Edit.")
+                      : qsTr("Click a support to select it, Ctrl+click to add to the selection. Drag a selected tip to move it, G moves the selection, X or Delete removes. Tab: Place.")
             }
             RowLayout {
                 visible: Supports.tool === "place"
@@ -238,6 +249,51 @@ Pane {
                 onClicked: Supports.clearSupports()
             }
 
+            // Islands (automatic check, see the View block).
+            MenuSeparator { Layout.fillWidth: true; visible: Islands.enabled }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: Islands.enabled
+                Label {
+                    objectName: "islandSummary"
+                    Layout.fillWidth: true
+                    font.bold: true
+                    wrapMode: Text.WordWrap
+                    color: Islands.checked && Islands.count > 0 ? "#ff8a80" : palette.windowText
+                    text: !Islands.checked ? qsTr("Islands: checking…")
+                          : Islands.count === 0 ? qsTr("No islands")
+                          : qsTr("%n island(s)", "", Islands.count)
+                }
+                BusyIndicator {
+                    running: Islands.checking
+                    visible: running
+                    implicitWidth: 20
+                    implicitHeight: 20
+                }
+            }
+            ListView {
+                objectName: "islandList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 160)
+                visible: Islands.enabled && Islands.checked && Islands.count > 0
+                clip: true
+                model: Islands.islands
+                ScrollBar.vertical: ScrollBar {}
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+                    padding: 2
+                    text: qsTr("Layer %1 · %2 mm · %3 mm²").arg(modelData.layer)
+                              .arg(modelData.z.toFixed(2)).arg(modelData.area.toFixed(2))
+                    font.pointSize: 9
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("Show this island")
+                    onClicked: Islands.focus(index)
+                }
+            }
+
             MenuSeparator { Layout.fillWidth: true }
 
             // Profile.
@@ -291,6 +347,17 @@ Pane {
                 opacity: 0.6
                 font.pointSize: 8.5
                 text: qsTr("Profile changes apply to new supports; placed supports keep their values.")
+            }
+            Button {
+                objectName: "applyToSelected"
+                Layout.fillWidth: true
+                text: Supports.selectedCount > 0 ? qsTr("Apply to selected (%1)").arg(Supports.selectedCount)
+                                                 : qsTr("Apply to selected")
+                enabled: Supports.selectedCount > 0
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Set these profile values on the selected supports")
+                onClicked: Supports.applyToSelected()
             }
 
             MenuSeparator { Layout.fillWidth: true }

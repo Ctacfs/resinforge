@@ -60,6 +60,7 @@ private:
     std::unique_ptr<QRhiBuffer> m_plateUbuf;
     std::unique_ptr<QRhiShaderResourceBindings> m_plateSrb;
     resinforge::core::ViewSettings m_viewSettings;
+    bool m_overhangs = false;
 
     // Models.
     struct GpuMesh
@@ -83,8 +84,9 @@ private:
     // Gizmo overlay (world-space color triangles, drawn last without depth test).
     std::unique_ptr<QRhiGraphicsPipeline> m_gizmoPipeline;
     std::unique_ptr<QRhiBuffer> m_gizmoVbuf;
-    quint32 m_gizmoCapacity = 0; // vertices
-    std::vector<resinforge::core::GizmoVertex> m_gizmoVertices;
+    quint32 m_gizmoCapacity = 0;                                // vertices
+    std::vector<resinforge::core::GizmoVertex> m_gizmoVertices; // gizmo, then island markers
+    std::size_t m_markerFirst = 0;
 
     // Pick.
     bool m_pickSupported = false;

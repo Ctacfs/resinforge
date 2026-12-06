@@ -82,6 +82,64 @@ ColumnLayout {
         }
     }
 
+    // Supports-mode aids.
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 4
+        CheckBox {
+            objectName: "viewOverhangs"
+            text: qsTr("Overhangs")
+            checked: Preferences.viewOverhangs
+            onToggled: Preferences.viewOverhangs = checked
+            Layout.fillWidth: true
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("In the Supports mode, tint downward faces flatter than this angle from the horizontal")
+        }
+        SpinBox {
+            objectName: "viewOverhangAngle"
+            from: 10
+            to: 80
+            stepSize: 5
+            editable: true
+            enabled: Preferences.viewOverhangs
+            value: Math.round(Preferences.viewOverhangAngle)
+            onValueModified: Preferences.viewOverhangAngle = value
+            textFromValue: v => v + "°"
+            valueFromText: t => parseInt(t)
+            Layout.preferredWidth: 96
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 4
+        CheckBox {
+            objectName: "viewIslands"
+            text: qsTr("Islands")
+            checked: Preferences.viewIslands
+            onToggled: Preferences.viewIslands = checked
+            Layout.fillWidth: true
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("Check for islands automatically after changes (regions that start printing in the air)")
+        }
+        SpinBox {
+            objectName: "viewIslandMinPixels"
+            from: 1
+            to: 100
+            editable: true
+            enabled: Preferences.viewIslands
+            value: Preferences.viewIslandMinPixels
+            onValueModified: Preferences.viewIslandMinPixels = value
+            textFromValue: v => v + " px"
+            valueFromText: t => parseInt(t)
+            Layout.preferredWidth: 96
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("Minimum island size in pixels; smaller regions are ignored as anti-aliasing specks")
+        }
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: 4

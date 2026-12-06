@@ -160,6 +160,14 @@ void SupportController::setSelection(std::vector<std::pair<core::ObjectId, core:
 
 void SupportController::cancel()
 {
+    if (m_tipDrag) {
+        endTipDrag(true);
+        return;
+    }
+    if (m_move) {
+        cancelMove();
+        return;
+    }
     if (m_pending) {
         m_pending.reset();
         emit toolChanged();
@@ -445,6 +453,10 @@ std::optional<std::pair<core::ObjectId, core::SupportPick>> SupportController::p
 
 void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
 {
+    if (m_move) {
+        confirmMove(); // a click confirms the G move
+        return;
+    }
     dir = core::normalize(dir);
     const auto all = placed();
     if (!all) {
@@ -550,6 +562,13 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
 
 void SupportController::hover(core::Vec3d origin, core::Vec3d dir)
 {
+    m_hoverOrigin = origin;
+    m_hoverDir = core::normalize(dir);
+    m_hasHover = true;
+    if (m_move) {
+        updateMove(origin, core::normalize(dir));
+        return;
+    }
     if (!m_active || m_editTool || m_pending) {
         return;
     }
@@ -830,4 +849,250 @@ void SupportController::setPlateValue(const QString& key, double value)
     }
     m_scene->scene().setSupportPlate(p);
     m_scene->supportsEdited();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Editing: tip drag, G move, apply to selected
+
+namespace {
+core::Vec3d toWorld(const core::PlacedObject& o, core::Vec3d local)
+{
+    return o.linear * local + o.translation;
+}
+const core::PlacedObject* placedOf(const std::vector<core::PlacedObject>& all, core::ObjectId id)
+{
+    for (const auto& p : all) {
+        if (p.object->id == id) {
+            return &p;
+        }
+    }
+    return nullptr;
+}
+constexpr const char* kTipDragKey = "support-tip-drag";
+constexpr const char* kMoveKey = "support-move";
+} // namespace
+
+bool SupportController::beginTipDrag(core::Vec3d origin, core::Vec3d dir)
+{
+    if (!m_active || !m_editTool || m_move || m_selection.empty()) {
+        return false;
+    }
+    dir = core::normalize(dir);
+    displayItems();
+    const auto pick = pickAny(origin, dir);
+    if (!pick || std::find(m_selection.begin(), m_selection.end(), std::pair{pick->first, pick->second.id}) ==
+                     m_selection.end()) {
+        return false;
+    }
+    const auto cache = m_display.find(pick->first);
+    const core::SceneObject* obj = m_scene->scene().find(pick->first);
+    if (cache == m_display.end() || !obj || !obj->supports) {
+        return false;
+    }
+    const core::Support* support = obj->supports->find(pick->second.id);
+    const auto built = std::find_if(cache->second.built.begin(), cache->second.built.end(),
+                                    [&](const core::BuiltSupport& b) { return b.id == pick->second.id; });
+    if (!support || built == cache->second.built.end()) {
+        return false;
+    }
+    const core::Vec3d hit = origin + dir * pick->second.t;
+    const double reach = 1.5 * support->params.tipLength + support->params.stemDiameter;
+    const double da = core::length(hit - built->contactA);
+    const double db = support->kind == core::SupportKind::Bridge ? core::length(hit - built->contactB) : 1e30;
+    if (std::min(da, db) > reach) {
+        return false; // pressed on the stem: navigate as usual
+    }
+    m_tipDrag = TipDrag{obj->id, *support, db < da};
+    return true;
+}
+
+void SupportController::dragTip(core::Vec3d origin, core::Vec3d dir)
+{
+    if (!m_tipDrag) {
+        return;
+    }
+    const auto all = placed();
+    if (!all) {
+        return;
+    }
+    const core::PlacedObject* owner = placedOf(*all, m_tipDrag->object);
+    if (!owner) {
+        return;
+    }
+    const auto hit = core::castRay({*owner}, origin, core::normalize(dir));
+    if (!hit) {
+        return; // off the model: keep the last position
+    }
+    core::Support s = m_tipDrag->start;
+    (m_tipDrag->endB ? s.b : s.a) = hit->local;
+    if (m_scene->scene().setSupports({{m_tipDrag->object, s}}, kTipDragKey, true)) {
+        m_scene->supportsEdited();
+    }
+}
+
+void SupportController::endTipDrag(bool cancel)
+{
+    if (!m_tipDrag) {
+        return;
+    }
+    m_tipDrag.reset();
+    if (cancel) {
+        m_scene->scene().cancelGesture(0, kTipDragKey);
+    } else {
+        m_scene->scene().endGesture(0, kTipDragKey);
+    }
+    m_scene->supportsEdited();
+}
+
+std::optional<core::Vec3d> SupportController::movePoint(const std::vector<core::PlacedObject>& all,
+                                                        core::Vec3d origin, core::Vec3d dir, bool onSurface,
+                                                        core::Vec3d planePoint, core::Vec3d planeNormal) const
+{
+    if (onSurface) {
+        if (const auto hit = castVisible(all, origin, dir)) {
+            return hit->world;
+        }
+    }
+    // Plane through the selection facing the camera (also when the cursor leaves the model).
+    const double denom = core::dot(dir, planeNormal);
+    if (std::abs(denom) < 1e-9) {
+        return std::nullopt;
+    }
+    const double t = core::dot(planePoint - origin, planeNormal) / denom;
+    return t > 0 ? std::optional(origin + dir * t) : std::nullopt;
+}
+
+void SupportController::startMove()
+{
+    if (!m_active || m_move || m_tipDrag || m_selection.empty() || !m_hasHover) {
+        return;
+    }
+    const auto all = placed();
+    if (!all) {
+        return;
+    }
+    Move mv;
+    core::Vec3d centroid{0, 0, 0};
+    int n = 0;
+    for (const auto& [objId, sid] : m_selection) {
+        const core::SceneObject* obj = m_scene->scene().find(objId);
+        const core::PlacedObject* p = placedOf(*all, objId);
+        const core::Support* s = obj && obj->supports ? obj->supports->find(sid) : nullptr;
+        if (!s || !p) {
+            continue;
+        }
+        mv.start.push_back({objId, *s});
+        centroid = centroid + toWorld(*p, s->a.point);
+        ++n;
+    }
+    if (n == 0) {
+        return;
+    }
+    mv.planePoint = centroid * (1.0 / n);
+    mv.planeNormal = m_hoverDir * -1.0;
+    const auto hit = castVisible(*all, m_hoverOrigin, m_hoverDir);
+    mv.onSurface = hit.has_value();
+    const auto p0 = movePoint(*all, m_hoverOrigin, m_hoverDir, mv.onSurface, mv.planePoint, mv.planeNormal);
+    if (!p0) {
+        return;
+    }
+    mv.startPoint = *p0;
+    m_move = std::move(mv);
+    m_ghost.reset();
+    m_scene->scene().setSupports({}, kMoveKey, true); // opens the gesture
+    setMessage(tr("Moving %n support(s): click or Enter to confirm, Esc or right button to cancel", "",
+                  int(m_move->start.size())));
+    emit toolChanged();
+    emit geometryChanged();
+}
+
+void SupportController::updateMove(core::Vec3d origin, core::Vec3d dir)
+{
+    const auto all = placed();
+    if (!all || !m_move) {
+        return;
+    }
+    const auto p = movePoint(*all, origin, dir, m_move->onSurface, m_move->planePoint, m_move->planeNormal);
+    if (!p) {
+        return;
+    }
+    const core::Vec3d offset = *p - m_move->startPoint;
+    std::vector<std::pair<core::ObjectId, core::Support>> moved;
+    int stuck = 0;
+    for (const auto& [objId, start] : m_move->start) {
+        const core::PlacedObject* owner = placedOf(*all, objId);
+        if (!owner) {
+            continue;
+        }
+        core::Support s = start;
+        bool ok = true;
+        auto project = [&](core::SupportTip& tip) {
+            const core::Vec3d target = toWorld(*owner, tip.point) + offset;
+            const core::Vec3d d = core::normalize(target - origin);
+            const auto hit = core::castRay({*owner}, origin, d);
+            if (hit && core::length(hit->world - target) < 10.0) {
+                tip = hit->local;
+            } else {
+                ok = false;
+            }
+        };
+        project(s.a);
+        if (s.kind == core::SupportKind::Bridge) {
+            project(s.b);
+        }
+        if (!ok) {
+            s = start; // no surface there: stays
+            ++stuck;
+        }
+        moved.push_back({objId, s});
+    }
+    if (m_scene->scene().setSupports(moved, kMoveKey, true)) {
+        m_scene->supportsEdited();
+    }
+    setMessage(stuck > 0
+                   ? tr("%n support(s) cannot move there (no surface): they stay", "", stuck)
+                   : tr("Moving %n support(s): click or Enter to confirm, Esc or right button to cancel", "",
+                        int(m_move->start.size())));
+}
+
+void SupportController::confirmMove()
+{
+    if (!m_move) {
+        return;
+    }
+    m_move.reset();
+    m_scene->scene().endGesture(0, kMoveKey);
+    m_scene->supportsEdited();
+    setMessage({});
+    emit toolChanged();
+}
+
+void SupportController::cancelMove()
+{
+    if (!m_move) {
+        return;
+    }
+    m_move.reset();
+    m_scene->scene().cancelGesture(0, kMoveKey);
+    m_scene->supportsEdited();
+    setMessage({});
+    emit toolChanged();
+}
+
+int SupportController::applyToSelected()
+{
+    std::vector<std::pair<core::ObjectId, core::Support>> changed;
+    for (const auto& [objId, sid] : m_selection) {
+        const core::SceneObject* obj = m_scene->scene().find(objId);
+        const core::Support* s = obj && obj->supports ? obj->supports->find(sid) : nullptr;
+        if (s && !(s->params == m_effective.params)) {
+            core::Support next = *s;
+            next.params = m_effective.params;
+            changed.push_back({objId, next});
+        }
+    }
+    if (!changed.empty() && m_scene->scene().setSupports(changed)) {
+        m_scene->supportsEdited();
+    }
+    return static_cast<int>(changed.size());
 }

@@ -65,6 +65,9 @@ Development options of the app (also usable for automated checks):
 - `--self-test-view <png>`: View block on an asymmetric sphere with supports: panel buttons, three model states by
   pixel, hidden models not clickable, clicks through hidden supports, slice not outdated by view changes,
   persistence, no vertex upload; exit 0/1.
+- `--self-test-support-editing <png>`: automatic island check (quiet period, sphere bottom island, supported, jump,
+  min size, off), Apply to selected + undo, tip drag (one undo step, cancel), G move with Enter/Esc, overhang tint
+  by pixels from below; exit 0/1.
 - `--profiles-dir <dir>`: profiles root with `printers/`, `resins/` and `supports/` (GUI tests always pass an isolated one).
 - `--recovery-dir <dir>`: crash-recovery copies and the session lock (GUI tests always pass an isolated one).
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
@@ -119,7 +122,11 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   coordinates on `SceneObject::supports`, plate raft/lift in `SceneState::plate`), geometry (columns,
   model-to-model, bridges, raft), validity and picking. `src/settings/supportprofilestore.hpp` — support profiles.
   App: `SupportController` (QML `Supports`: Place/Edit tools, selection, profiles, geometry cache, CPU picking via
-  `ViewportItem::rayAt`), `qml/SupportPanel.qml`; support meshes are extra `RenderItem`s with a style (not counted
+  `ViewportItem::rayAt`; tip drag, G move, Apply to selected through `Scene::setSupports` gestures),
+  `qml/SupportPanel.qml`; `src/core/islands.hpp` — island detection on a slice result; App: `IslandController`
+  (QML `Islands`: debounced background slice + detection in the Supports mode, the last slice reused when only
+  the minimum size changes, markers drawn with the depth test
+  after opaque models, jump to an island); support meshes are extra `RenderItem`s with a style (not counted
   as model uploads) and extra slice objects.
 - `src/core/viewsettings.hpp` — View block state (per-category visible/semi-transparent/hidden, opacity); stored
   by `SettingsStore` (`view/*`), exposed by `Preferences` (applied and saved immediately). `RenderItem` has a

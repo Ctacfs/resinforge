@@ -13,6 +13,7 @@ add_library(resinforge_core STATIC
     src/resin.cpp
     src/layerimage.cpp
     src/slicer.cpp
+    src/islands.cpp
     src/printstats.cpp
     src/formats/anycubic.cpp
     src/prusa_ini.cpp

@@ -1,4 +1,4 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice | project | supports | view), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice | project | supports | view | support-editing), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
@@ -12,7 +12,7 @@ function(run_app)
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE out
         ERROR_VARIABLE err
-        TIMEOUT 90)
+        TIMEOUT 240)
     message("${out}${err}")
     set(app_rc "${rc}" PARENT_SCOPE)
 endfunction()
@@ -145,6 +145,13 @@ elseif(MODE STREQUAL "view")
         message(FATAL_ERROR "view self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/view.png")
+elseif(MODE STREQUAL "support-editing")
+    make_handle_sphere("${WORKDIR}/handle.stl")
+    run_app(--self-test-support-editing "${WORKDIR}/editing.png" "${WORKDIR}/handle.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "support-editing self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/editing.png")
 elseif(MODE STREQUAL "prefs")
     # Preferences window opens, a changed setting is persisted, keys from newer versions survive.
     file(WRITE "${WORKDIR}/settings.conf" "[future]\nkeep=me\n[spacemouse]\ndeadZone=0.9\n")

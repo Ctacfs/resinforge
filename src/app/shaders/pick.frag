@@ -8,7 +8,8 @@ layout(std140, binding = 0) uniform Uniforms {
     mat4 mvp;
     mat4 modelView;
     vec4 color;
-    vec4 info; // x: object id
+    vec4 info;     // x: object id
+    vec4 overhang; // unused here; keeps the block identical to mesh.vert (GL links them)
 } u;
 
 layout(location = 0) out vec4 fragColor;

@@ -136,7 +136,9 @@ place for travel as `; resinforge.…` comment lines, so a round trip keeps ever
 The **View** block sets each kind of object — models, plate, raft, support stems, support tips — to visible (●),
 semi-transparent (◐) or hidden (○); one slider sets the opacity of semi-transparent objects. Hidden objects are not
 clickable. While support stems or tips are semi-transparent or hidden, the Place tool clicks through supports onto the model (Edit and Ctrl+click still select semi-transparent supports). It is
-display only: slicing and export do not change. Fit, Reset view and the SpaceMouse status are here too. The
+display only: slicing and export do not change. Two Supports-mode aids live here too: **Overhangs** (tint downward
+faces flatter than the angle, default 45°) and **Islands** (automatic island check, with the minimum island size in
+pixels, default 2). Fit, Reset view and the SpaceMouse status are here as well. The
 **Plates** block lists the models of the plate and has "Clear plate". Both blocks collapse; everything is remembered
 between runs.
 
@@ -144,7 +146,10 @@ between runs.
 
 Supports are placed by hand. Two tools, switched with **Tab** (like ChituBox): **Place** — click the model to add a
 support (a ghost tip previews it); **Edit** — click a support to select it. In both, **Ctrl+click** toggles a
-support in the selection and **Delete** or **X** removes the selected supports. Kinds:
+support in the selection and **Delete** or **X** removes the selected supports. In Edit, drag the tip of a selected
+support to slide it over the surface (the stem follows; for a bridge, the end you grabbed). **G** moves all selected
+supports together along the surface (click or Enter confirms, Esc or the right button cancels). **Apply to selected**
+puts the current profile values on the selected supports. Each drag, move or apply is one undo step. Kinds:
 
 - **Column**: from the clicked point down to the raft; when the way down hits the model, it ends on the model
   (model-to-model) automatically.
@@ -158,6 +163,11 @@ imported as JSON**; placed supports keep the values they were made with. Moving 
 keeps its supports; other rotations and scaling rebuild them from the same surface points and mark the model
 (⟂⚠ in the model list, stored in the project). Invalid supports are red and not sliced. Supports are undoable,
 sliced and exported with the models and saved in projects.
+
+**Islands** — parts of a layer that start printing in the air — are found automatically about a second after each
+change (a background slice of the models with their supports): red markers at the islands (hidden behind the model
+like any object) and a list in the Supports
+panel; click a row to fly to the island. Turn it off or change the minimum size in the View block.
 
 ## Projects
 

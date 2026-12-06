@@ -23,6 +23,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QWheelEvent>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -1930,4 +1931,388 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
         later(300);
     });
     (*next)();
+}
+
+#include "islandcontroller.h"
+
+void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                               SupportController* supports, ResinController* resins,
+                               const QString& screenshot)
+{
+    namespace core = resinforge::core;
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    IslandController* islands = IslandController::instance();
+    Preferences* prefs = Preferences::instance();
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-support-editing: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-support-editing:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > timeoutMs) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(30, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto center = std::make_shared<core::Vec3d>();
+    auto clickUp = [=](double dx, double dy, bool ctrl = false) {
+        supports->click({center->x + dx, center->y + dy, -50}, {0, 0, 1}, ctrl);
+    };
+    auto rayUp = [=](double dx, double dy) {
+        return std::pair{core::Vec3d{center->x + dx, center->y + dy, -50}, core::Vec3d{0, 0, 1}};
+    };
+    // The supports of the model, sorted by id.
+    auto supportList = [=] {
+        const auto& o = scene->scene().objects()[0];
+        return o.supports ? o.supports->supports : std::vector<core::Support>{};
+    };
+    auto worldTip = [=](const core::SupportTip& tip) {
+        const auto w = scene->worldTransform(scene->scene().objects()[0]);
+        return w.linear * tip.point + w.translation;
+    };
+    // Islands near the plate point (dx, dy) of the model center.
+    auto islandNear = [=](double dx, double dy, double tol) {
+        for (const auto& i : islands->islands()) {
+            if (std::hypot(i.center.x - (center->x + dx), i.center.y - (center->y + dy)) < tol) {
+                return true;
+            }
+        }
+        return false;
+    };
+    auto checkStart = std::make_shared<QElapsedTimer>();
+    // Activate first (activation can deliver a hover event from the real pointer), then send keys
+    // synchronously.
+    auto activate = [=] {
+        window->requestActivate();
+        QCoreApplication::processEvents();
+        QCoreApplication::processEvents();
+    };
+    auto key = [=](Qt::Key k, const QString& text) {
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyPress, k, Qt::NoModifier, text);
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyRelease, k, Qt::NoModifier, text);
+    };
+
+    // Red samples in the viewport (island markers, overhang tint).
+    auto countRed = [=] {
+        const QImage img = window->grabWindow();
+        const QRectF r = viewport->mapRectToScene(QRectF(0, 0, viewport->width(), viewport->height()));
+        int n = 0;
+        for (int y = int(r.top()); y < int(r.bottom()); y += 2) {
+            for (int x = int(r.left()); x < int(r.right()); x += 2) {
+                const QColor px = img.pixelColor(x, y);
+                n += px.red() > 120 && px.red() > px.green() * 1.6 && px.red() > px.blue() * 1.6;
+            }
+        }
+        return n;
+    };
+    // Fit, then tilt the camera about its own X axis so it looks at the model from below (plate and raft
+    // hidden).
+    auto viewFromBelow = [=] {
+        viewport->fitView();
+        QVariantMap st = viewport->cameraState();
+        const QVariantList q = st.value(QStringLiteral("orientation")).toList();
+        const double a = 0.5 * (130.0 * M_PI / 180.0);
+        const double qw = q[0].toDouble(), qx = q[1].toDouble(), qy = q[2].toDouble(), qz = q[3].toDouble();
+        const double rw = std::cos(a), rx = std::sin(a);
+        st.insert(QStringLiteral("orientation"),
+                  QVariantList{qw * rw - qx * rx, qw * rx + qx * rw, qy * rw + qz * rx, qz * rw - qy * rx});
+        viewport->setCameraState(st);
+        prefs->setViewMode(int(core::ViewCategory::Plate), int(core::Visibility::Hidden));
+        prefs->setViewMode(int(core::ViewCategory::Raft), int(core::Visibility::Hidden));
+    };
+    auto viewNormal = [=] {
+        viewport->resetView();
+        prefs->setViewMode(int(core::ViewCategory::Plate), int(core::Visibility::Visible));
+        prefs->setViewMode(int(core::ViewCategory::Raft), int(core::Visibility::Visible));
+    };
+    auto counts = std::make_shared<std::array<int, 4>>();
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    steps->push_back([=] {
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+        // Debug/sanitizer builds are ~20× slower: coarser layers keep the test short (same code paths).
+        resins->setField(QStringLiteral("layerHeightMm"), 0.2);
+        resins->setField(QStringLiteral("antiAliasing"), 2);
+#else
+        (void)resins;
+#endif
+        c->expect(islands && prefs, QStringLiteral("controllers"));
+        c->expect(!islands->enabled(), QStringLiteral("no island check outside the Supports mode"));
+        window->setProperty("mode", QStringLiteral("supports"));
+        c->expect(supports->active() && islands->enabled(), QStringLiteral("Supports mode: island check on"));
+        c->expect(viewport->overhangsShown(), QStringLiteral("overhang tint on in the Supports mode"));
+        // Reference point: the lowest vertex of the model (the sphere bottom; the handle shifts the bounds).
+        const auto& o = scene->scene().objects()[0];
+        const auto w = scene->worldTransform(o);
+        const auto& pos = o.mesh->positions();
+        core::Vec3d lowest{0, 0, 1e30};
+        for (std::size_t k = 0; k + 2 < pos.size(); k += 3) {
+            const core::Vec3d p = w.linear * core::Vec3d{pos[k], pos[k + 1], pos[k + 2]} + w.translation;
+            if (p.z < lowest.z) {
+                lowest = p;
+            }
+        }
+        *center = lowest;
+        waitFor([=] { return !supports->preparing(); }, 20000, QStringLiteral("BVH prepared"));
+    });
+    // A column away from the lowest point: the sphere bottom becomes an island (found automatically).
+    steps->push_back([=] {
+        clickUp(6.0, 3.0);
+        c->expect(supports->supportCount() == 1, QStringLiteral("first column"));
+        checkStart->start();
+        later(100);
+    });
+    steps->push_back([=] {
+        c->expect(islands->checking() && !islands->checked(), QStringLiteral("check pending after a change"));
+        waitFor([=] { return islands->checked() && !islands->checking(); }, 60000,
+                QStringLiteral("automatic island check finished"));
+    });
+    steps->push_back([=] {
+        const qint64 ms = checkStart->elapsed();
+        c->expect(ms >= IslandController::kDebounceMs - 50,
+                  QStringLiteral("check waited for the quiet period (%1 ms)").arg(ms));
+        c->expect(
+            islandNear(0, 0, 2.5),
+            QStringLiteral("island at the unsupported sphere bottom (%1 islands)").arg(islands->count()));
+        qInfo("self-test-support-editing: island check in %lld ms (incl. %d ms debounce), %d islands", ms,
+              IslandController::kDebounceMs, islands->count());
+        for (const auto& i : islands->islands()) {
+            qInfo("self-test-support-editing:   island layer %d at (%.2f, %.2f, %.2f) rel. center, %.2f mm²",
+                  i.layer, i.center.x - center->x, i.center.y - center->y, i.center.z, i.areaMm2);
+        }
+        // Jump to the first island.
+        islands->focus(0);
+        const auto t = viewport->camera().target();
+        const auto i0 = islands->islands()[0].center;
+        c->expect(std::hypot(t.x - i0.x, t.y - i0.y) < 0.01 && std::abs(t.z - i0.z) < 0.01,
+                  QStringLiteral("focus moved the view to the island"));
+        // Markers by pixels (overhang tint off): visible from below, hidden by the model from above.
+        prefs->setViewOverhangs(false);
+        viewFromBelow();
+        later(400);
+    });
+    steps->push_back([=] {
+        (*counts)[0] = countRed();
+        QString f = screenshot;
+        window->grabWindow().save(f.replace(QStringLiteral(".png"), QStringLiteral("-islands.png")));
+        viewNormal();
+        later(400);
+    });
+    steps->push_back([=] {
+        (*counts)[1] = countRed();
+        prefs->setViewIslands(false);
+        later(400);
+    });
+    steps->push_back([=] {
+        (*counts)[2] = countRed();
+        viewFromBelow();
+        later(400);
+    });
+    steps->push_back([=] {
+        (*counts)[3] = countRed();
+        const auto& n = *counts;
+        c->expect(n[0] > n[3] + 10,
+                  QStringLiteral("island marker visible from below (%1 vs %2)").arg(n[0]).arg(n[3]));
+        c->expect(
+            std::abs(n[1] - n[2]) <= 10,
+            QStringLiteral("island marker hidden by the model from above (%1 vs %2)").arg(n[1]).arg(n[2]));
+        viewNormal();
+        prefs->setViewOverhangs(true);
+        prefs->setViewIslands(true);
+        waitFor([=] { return islands->checked() && !islands->checking(); }, 60000,
+                QStringLiteral("check after Islands back on"));
+    });
+    steps->push_back([=] {
+        // Support it: the island goes away.
+        clickUp(0.3, 0.2);
+        waitFor([=] { return islands->checked() && !islands->checking(); }, 60000,
+                QStringLiteral("re-check after supporting"));
+    });
+    steps->push_back([=] {
+        c->expect(!islandNear(0, 0, 2.5), QStringLiteral("supported bottom is no longer an island"));
+        // Minimum size: raising it re-runs the check and never adds islands.
+        const int before = islands->count();
+        prefs->setViewIslandMinPixels(100);
+        c->expect(islands->checking(), QStringLiteral("min size change schedules a check"));
+        waitFor([=] { return islands->checked() && !islands->checking(); }, 60000,
+                QStringLiteral("re-check after the min size change"));
+        // Store the count for the next step.
+        window->setProperty("rfIslandsBefore", before);
+    });
+    steps->push_back([=] {
+        const int before = window->property("rfIslandsBefore").toInt();
+        c->expect(islands->count() <= before,
+                  QStringLiteral("larger min size: %1 ≤ %2 islands").arg(islands->count()).arg(before));
+        prefs->setViewIslandMinPixels(2);
+        // Turning Islands off hides the results.
+        prefs->setViewIslands(false);
+        c->expect(!islands->enabled() && islands->count() == 0 && !viewport->islandMarkersShown(),
+                  QStringLiteral("Islands off: no results, no markers"));
+        prefs->setViewIslands(true);
+        // Overhangs switch.
+        prefs->setViewOverhangs(false);
+        c->expect(!viewport->overhangsShown(), QStringLiteral("overhang tint off"));
+        prefs->setViewOverhangs(true);
+        later(50);
+    });
+    // Apply to selected: profile values onto the selected support, one undo step.
+    steps->push_back([=] {
+        const auto list = supportList();
+        c->expect(list.size() == 2, QStringLiteral("two supports"));
+        supports->setTool(QStringLiteral("edit"));
+        clickUp(6.0, 3.0);
+        c->expect(supports->selectedCount() == 1, QStringLiteral("support selected in Edit"));
+        const double oldStem = list[0].params.stemDiameter;
+        supports->setField(QStringLiteral("stemDiameter"), 1.4);
+        c->expect(supportList()[0].params.stemDiameter == oldStem,
+                  QStringLiteral("profile edit does not change the placed support"));
+        const int changed = supports->applyToSelected();
+        c->expect(changed == 1 && std::abs(supportList()[0].params.stemDiameter - 1.4) < 1e-9 &&
+                      std::abs(supportList()[1].params.stemDiameter - oldStem) < 1e-9,
+                  QStringLiteral("Apply to selected changed only the selected support"));
+        scene->undo();
+        c->expect(std::abs(supportList()[0].params.stemDiameter - oldStem) < 1e-9,
+                  QStringLiteral("one undo restores it"));
+        supports->resetEdits();
+        later(50);
+    });
+    // Tip drag: press on the selected tip (a horizontal ray from the side at the tip height), drag by rays
+    // from below, release: one undo step. Then a cancelled drag.
+    steps->push_back([=] {
+        const core::Support start = supportList()[0];
+        const core::Vec3d tip = worldTip(start.a);
+        const core::Vec3d origin{tip.x + 40, tip.y, tip.z - 0.6 * start.params.tipLength};
+        const bool began = supports->beginTipDrag(origin, {-1, 0, 0});
+        c->expect(began, QStringLiteral("press on the selected tip starts a tip drag"));
+        if (began) {
+            for (int k = 1; k <= 4; ++k) {
+                const auto [o, d] = rayUp(6.0 + 0.5 * k, 3.0);
+                supports->dragTip(o, d);
+            }
+            supports->endTipDrag(false);
+        }
+        const core::Vec3d moved = worldTip(supportList()[0].a);
+        c->expect(std::abs(moved.x - (center->x + 8.0)) < 0.05 &&
+                      std::abs(moved.y - (center->y + 3.0)) < 0.05,
+                  QStringLiteral("tip moved along the surface to (%1, %2)")
+                      .arg(moved.x - center->x)
+                      .arg(moved.y - center->y));
+        scene->undo();
+        c->expect(supportList()[0] == start, QStringLiteral("one undo step for the whole drag"));
+        // Press on the stem (low on it) does not start a drag.
+        c->expect(!supports->beginTipDrag({tip.x + 40, tip.y, 2.0}, {-1, 0, 0}),
+                  QStringLiteral("press on the stem navigates"));
+        // Cancelled drag (Esc): back to the start without a history step.
+        if (supports->beginTipDrag(origin, {-1, 0, 0})) {
+            const auto [o, d] = rayUp(8.0, 3.0);
+            supports->dragTip(o, d);
+            supports->cancel();
+        }
+        c->expect(supportList()[0] == start && !supports->tipDragging(),
+                  QStringLiteral("cancelled drag restores the tip"));
+        later(50);
+    });
+    // G: move both supports together; Enter confirms (one undo), Esc cancels. Through the real shortcuts.
+    steps->push_back([=] {
+        clickUp(0.3, 0.2, true);
+        c->expect(supports->selectedCount() == 2, QStringLiteral("two supports selected"));
+        const auto before = supportList();
+        const core::Vec3d a0 = worldTip(before[0].a), b0 = worldTip(before[1].a);
+        auto [o0, d0] = rayUp(1.0, 1.0);
+        activate();
+        supports->hover(o0, d0);
+        key(Qt::Key_G, QStringLiteral("g"));
+        c->expect(supports->moving(), QStringLiteral("G starts moving"));
+        auto [o1, d1] = rayUp(3.0, 1.0);
+        supports->hover(o1, d1);
+        key(Qt::Key_Return, QString());
+        c->expect(!supports->moving(), QStringLiteral("Enter confirms"));
+        const auto after = supportList();
+        const core::Vec3d a1 = worldTip(after[0].a), b1 = worldTip(after[1].a);
+        c->expect(std::abs(a1.x - a0.x - 2.0) < 0.2 && std::abs(b1.x - b0.x - 2.0) < 0.2 &&
+                      std::abs(a1.y - a0.y) < 0.2 && std::abs(b1.y - b0.y) < 0.2,
+                  QStringLiteral("both tips moved +2 mm in X (%1, %2)").arg(a1.x - a0.x).arg(b1.x - b0.x));
+        scene->undo();
+        c->expect(supportList() == before, QStringLiteral("one undo step for the move"));
+        activate();
+        supports->hover(o0, d0);
+        key(Qt::Key_G, QStringLiteral("g"));
+        supports->hover(o1, d1);
+        key(Qt::Key_Escape, QString());
+        c->expect(!supports->moving() && supportList() == before, QStringLiteral("Esc cancels the move"));
+        c->expect(supports->selectedCount() == 2, QStringLiteral("Esc during G keeps the selection"));
+        later(300);
+    });
+    steps->push_back([=] {
+        const quint64 uploads = viewport->vertexUploads();
+        prefs->setViewOverhangAngle(30);
+        later(200);
+        window->setProperty("rfUploads", QVariant::fromValue(uploads));
+    });
+    steps->push_back([=] {
+        c->expect(viewport->vertexUploads() == window->property("rfUploads").toULongLong(),
+                  QStringLiteral("overhang angle change uploads no vertices"));
+        prefs->setViewOverhangAngle(45);
+        waitFor([=] { return islands->checked() && !islands->checking(); }, 60000,
+                QStringLiteral("final island check"));
+    });
+    // Overhang tint by pixels: view the model from below, compare reddish pixels with the tint on and off.
+    auto reddish = std::make_shared<std::array<int, 2>>();
+    steps->push_back([=] {
+        supports->clearSelection();
+        viewFromBelow();
+        prefs->setViewOverhangs(true);
+        later(400);
+    });
+    steps->push_back([=] {
+        (*reddish)[0] = countRed();
+        QString below = screenshot;
+        below.replace(QStringLiteral(".png"), QStringLiteral("-overhangs.png"));
+        window->grabWindow().save(below);
+        prefs->setViewOverhangs(false);
+        later(400);
+    });
+    steps->push_back([=] {
+        (*reddish)[1] = countRed();
+        c->expect((*reddish)[0] > (*reddish)[1] + 200,
+                  QStringLiteral("overhangs tinted when seen from below (%1 vs %2 red samples)")
+                      .arg((*reddish)[0])
+                      .arg((*reddish)[1]));
+        prefs->setViewOverhangs(true);
+        viewNormal();
+        later(400);
+    });
+    QTimer::singleShot(0, window, [next] { (*next)(); });
 }

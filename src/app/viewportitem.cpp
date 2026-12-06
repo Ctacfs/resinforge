@@ -1,5 +1,6 @@
 #include "viewportitem.h"
 
+#include "islandcontroller.h"
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resinforge/core/navigation.hpp"
@@ -125,6 +126,18 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
         connect(scene, &SceneController::selectionChanged, this, &ViewportItem::onSceneChanged);
         if (SupportController* supports = SupportController::instance()) {
             connect(supports, &SupportController::geometryChanged, this, &ViewportItem::onSceneChanged);
+            connect(supports, &SupportController::activeChanged, this, [this] { update(); });
+        }
+        if (IslandController* islands = IslandController::instance()) {
+            connect(islands, &IslandController::islandsChanged, this, [this] { update(); });
+            connect(islands, &IslandController::stateChanged, this, [this] { update(); });
+            connect(islands, &IslandController::focusRequested, this, [this](QVector3D p) {
+                // Close-range view of the island, keeping the view direction; the orbit center goes there.
+                m_camera.setTarget({p.x(), p.y(), p.z()});
+                m_camera.setDistance(30.0f);
+                touchPivotMarker();
+                update();
+            });
         }
         connect(scene, &SceneController::loadingCountChanged, this, &ViewportItem::loadingChanged);
         connect(scene, &SceneController::firstModelAdded, this, [this] {
@@ -364,6 +377,26 @@ void ViewportItem::resetView()
 void ViewportItem::mousePressEvent(QMouseEvent* event)
 {
     forceActiveFocus(Qt::MouseFocusReason);
+    if (SupportController* supports = SupportController::instance(); supports && supports->active()) {
+        if (supports->tipDragging() || supports->moving()) {
+            if (event->button() == Qt::RightButton) {
+                supports->tipDragging() ? supports->endTipDrag(true) : supports->cancelMove();
+                m_dragButton = Qt::NoButton;
+                event->accept();
+                return;
+            }
+        } else if (event->button() == Qt::LeftButton && m_dragButton == Qt::NoButton) {
+            const core::Ray r = rayAt(event->position());
+            if (supports->beginTipDrag({r.origin.x, r.origin.y, r.origin.z},
+                                       {r.direction.x, r.direction.y, r.direction.z})) {
+                m_dragButton = Qt::LeftButton;
+                m_pressPos = m_lastMousePos = event->position();
+                m_movedSincePress = false;
+                event->accept();
+                return;
+            }
+        }
+    }
     if (gizmoDragging()) {
         if (event->button() == Qt::RightButton) {
             finishGizmoDrag(true); // right button cancels
@@ -400,6 +433,13 @@ void ViewportItem::mousePressEvent(QMouseEvent* event)
 
 void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 {
+    if (SupportController* supports = SupportController::instance(); supports && supports->tipDragging()) {
+        const core::Ray r = rayAt(event->position());
+        supports->dragTip({r.origin.x, r.origin.y, r.origin.z},
+                          {r.direction.x, r.direction.y, r.direction.z});
+        event->accept();
+        return;
+    }
     if (gizmoDragging()) {
         updateGizmoDrag(event->position(), event->modifiers());
         event->accept();
@@ -438,6 +478,13 @@ void ViewportItem::mouseMoveEvent(QMouseEvent* event)
 
 void ViewportItem::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (SupportController* supports = SupportController::instance();
+        supports && supports->tipDragging() && event->button() == Qt::LeftButton) {
+        supports->endTipDrag(false);
+        m_dragButton = Qt::NoButton;
+        event->accept();
+        return;
+    }
     if (gizmoDragging()) {
         if (event->button() == Qt::LeftButton) {
             finishGizmoDrag(false);
@@ -1064,4 +1111,16 @@ void ViewportItem::onFrameSwapped()
         m_frameTimeMs = n > 0 ? sum / n : 0.0;
         emit statsChanged();
     }
+}
+
+bool ViewportItem::overhangsShown() const
+{
+    const SupportController* supports = SupportController::instance();
+    return m_viewSettings.overhangs && supports && supports->active();
+}
+
+bool ViewportItem::islandMarkersShown() const
+{
+    const IslandController* islands = IslandController::instance();
+    return islands && islands->enabled() && islands->checked();
 }

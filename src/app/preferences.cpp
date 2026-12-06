@@ -365,6 +365,34 @@ void Preferences::setPlatesCollapsed(bool value)
     updateView(v);
 }
 
+void Preferences::setViewOverhangs(bool value)
+{
+    auto v = m_view;
+    v.overhangs = value;
+    updateView(v);
+}
+
+void Preferences::setViewOverhangAngle(double value)
+{
+    auto v = m_view;
+    v.overhangAngle = value;
+    updateView(v);
+}
+
+void Preferences::setViewIslands(bool value)
+{
+    auto v = m_view;
+    v.islands = value;
+    updateView(v);
+}
+
+void Preferences::setViewIslandMinPixels(int value)
+{
+    auto v = m_view;
+    v.islandMinPixels = value;
+    updateView(v);
+}
+
 void Preferences::updateView(resinforge::core::ViewSettings next)
 {
     next.clamp();

@@ -22,9 +22,17 @@ struct ViewSettings
     double opacity = 0.35; // of semi-transparent categories
     bool viewCollapsed = false;
     bool platesCollapsed = false;
+    bool overhangs = true;       // tint downward faces in the Supports mode
+    double overhangAngle = 45.0; // degrees from vertical
+    bool islands = true;         // automatic island check
+    int islandMinPixels = 2;     // smaller regions are ignored
 
     static constexpr double kMinOpacity = 0.1;
     static constexpr double kMaxOpacity = 0.9;
+    static constexpr double kMinOverhangAngle = 10.0;
+    static constexpr double kMaxOverhangAngle = 80.0;
+    static constexpr int kMinIslandPixels = 1;
+    static constexpr int kMaxIslandPixels = 100;
 
     [[nodiscard]] Visibility mode(ViewCategory c) const { return modes[static_cast<std::size_t>(c)]; }
     void setMode(ViewCategory c, Visibility v) { modes[static_cast<std::size_t>(c)] = v; }
@@ -42,7 +50,14 @@ struct ViewSettings
         }
         return 0.0f;
     }
-    void clamp() { opacity = std::isfinite(opacity) ? std::clamp(opacity, kMinOpacity, kMaxOpacity) : 0.35; }
+    void clamp()
+    {
+        opacity = std::isfinite(opacity) ? std::clamp(opacity, kMinOpacity, kMaxOpacity) : 0.35;
+        overhangAngle = std::isfinite(overhangAngle)
+                            ? std::clamp(overhangAngle, kMinOverhangAngle, kMaxOverhangAngle)
+                            : 45.0;
+        islandMinPixels = std::clamp(islandMinPixels, kMinIslandPixels, kMaxIslandPixels);
+    }
     bool operator==(const ViewSettings&) const = default;
 };
 

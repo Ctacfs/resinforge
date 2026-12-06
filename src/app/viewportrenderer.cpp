@@ -1,5 +1,6 @@
 #include "viewportrenderer.h"
 
+#include "islandcontroller.h"
 #include "viewportitem.h"
 
 #include <QFile>
@@ -51,7 +52,8 @@ constexpr float kSupportInvalidColor[4] = {0.90f, 0.25f, 0.22f, 1.0f};
 constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};
 
 // Uniform block layouts (std140): mesh = mvp + modelView + color + info; flat = mvp.
-constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16;
+constexpr std::size_t kMaxIslandMarkers = 500;
+constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16 + 16;
 constexpr quint32 kFlatUboSize = 64 + 16; // mvp + params (x: alpha)
 
 std::vector<ColorVertex> buildPlateVertices(const core::BuildVolume& volume, int& fillCount, int& lineCount)
@@ -377,6 +379,7 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         item->m_itemsTakenGeneration = m_itemsGeneration;
     }
     m_viewSettings = item->m_viewSettings;
+    m_overhangs = item->overhangsShown();
     item->m_vertexUploads = m_vertexUploads;
     item->m_idPickSupported = m_pickIdSupported;
 
@@ -394,6 +397,32 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
         m_gizmoVertices = core::buildGizmo(item->m_gizmoShownMode, gv, item->m_gizmoCenter,
                                            item->m_gizmoHighlight, item->m_gizmoZLocked);
+    }
+    // Island markers (Supports mode): small red octahedra of constant screen size after the gizmo vertices,
+    // drawn with the depth test (the model hides them; the island list keeps them findable).
+    m_markerFirst = m_gizmoVertices.size();
+    if (const IslandController* islands = IslandController::instance();
+        islands && item->islandMarkersShown()) {
+        core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
+        const auto& list = islands->islands();
+        const std::size_t n = std::min<std::size_t>(list.size(), kMaxIslandMarkers);
+        m_gizmoVertices.reserve(m_gizmoVertices.size() + n * 24);
+        for (std::size_t k = 0; k < n; ++k) {
+            const core::Vec3 c{static_cast<float>(list[k].center.x), static_cast<float>(list[k].center.y),
+                               static_cast<float>(list[k].center.z)};
+            const float s = gv.worldPerPixel(c) * 6.0f;
+            const core::Vec3 v[6] = {{c.x + s, c.y, c.z}, {c.x - s, c.y, c.z}, {c.x, c.y + s, c.z},
+                                     {c.x, c.y - s, c.z}, {c.x, c.y, c.z + s}, {c.x, c.y, c.z - s}};
+            static constexpr int faces[8][3] = {{0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4},
+                                                {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}};
+            for (int f = 0; f < 8; ++f) {
+                const float shade = f < 4 ? 1.0f : 0.7f;
+                for (int corner : faces[f]) {
+                    m_gizmoVertices.push_back(
+                        {v[corner].x, v[corner].y, v[corner].z, 0.95f * shade, 0.15f * shade, 0.15f * shade});
+                }
+            }
+        }
     }
 
     if (item->m_pickInFlight && item->m_pickId != m_pickRequestedId) {
@@ -470,6 +499,9 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     std::vector<std::size_t> opaque, blended;
     std::vector<std::pair<float, std::size_t>> blendedByDistance;
     const QMatrix4x4 viewInv = m_view.inverted();
+    const QVector3D upView = m_view.mapVector(QVector3D(0, 0, 1)).normalized();
+    const float overhang[4] = {upView.x(), upView.y(), upView.z(),
+                               static_cast<float>(std::cos(m_viewSettings.overhangAngle * M_PI / 180.0))};
     const QVector3D eye = viewInv.map(QVector3D(0, 0, 0));
     for (std::size_t i = 0; i < m_items.size(); ++i) {
         const RenderItem& it = m_items[i];
@@ -514,12 +546,14 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         case RenderItem::Model:
             break;
         }
-        const float info[4] = {static_cast<float>(it.id), 0.0f, 0.0f, 0.0f};
+        const bool tint = m_overhangs && it.style == RenderItem::Model;
+        const float info[4] = {static_cast<float>(it.id), tint ? 1.0f : 0.0f, 0.0f, 0.0f};
         const float rgba[4] = {color[0], color[1], color[2], alphas[i]};
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset, 64, mvp.constData());
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 64, 64, modelView.constData());
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 128, 16, rgba);
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 144, 16, info);
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 160, 16, overhang);
     }
     auto drawModels = [&](QRhiCommandBuffer* cmd, QRhiShaderResourceBindings* srb,
                           const std::vector<std::size_t>& order) {
@@ -616,16 +650,24 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     if (plateAlpha > 0.0f && plateAlpha < 1.0f) {
         drawPlate(true);
     }
+    const auto markerFirst = static_cast<quint32>(m_markerFirst);
+    if (gizmoCount > markerFirst && m_gizmoVbuf) {
+        cb->setGraphicsPipeline(m_fillPipeline.get());
+        cb->setShaderResources(m_flatSrb.get());
+        const QRhiCommandBuffer::VertexInput markerIn(m_gizmoVbuf.get(), 0);
+        cb->setVertexInput(0, 1, &markerIn);
+        cb->draw(gizmoCount - markerFirst, 1, markerFirst);
+    }
     if (!blended.empty()) {
         cb->setGraphicsPipeline(m_meshBlendPipeline.get());
         drawModels(cb, m_meshSrb.get(), blended);
     }
-    if (gizmoCount > 0 && m_gizmoVbuf) {
+    if (markerFirst > 0 && m_gizmoVbuf) {
         cb->setGraphicsPipeline(m_gizmoPipeline.get());
         cb->setShaderResources(m_flatSrb.get());
         const QRhiCommandBuffer::VertexInput gizmoIn(m_gizmoVbuf.get(), 0);
         cb->setVertexInput(0, 1, &gizmoIn);
-        cb->draw(gizmoCount);
+        cb->draw(markerFirst);
     }
     cb->endPass();
 }

@@ -1,0 +1,84 @@
+#pragma once
+
+// Automatic island check (openspec "support-islands"): about a second after the scene, supports, plate,
+// printer or resin change, slices everything in a worker and finds islands. Runs only in the Supports mode
+// while the View setting is on. Created in main(); not default-constructible so QML uses this instance.
+
+#include "resinforge/core/islands.hpp"
+#include "slicecontroller.h"
+
+#include <QObject>
+#include <QTimer>
+#include <QVariantList>
+#include <QVector3D>
+#include <QtQml/qqmlregistration.h>
+#include <memory>
+#include <vector>
+
+class QQmlEngine;
+class QJSEngine;
+class Preferences;
+class SupportController;
+
+class IslandController : public QObject
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Islands)
+    QML_SINGLETON
+
+    Q_PROPERTY(bool enabled READ enabled NOTIFY stateChanged)   // View setting on and Supports mode
+    Q_PROPERTY(bool checking READ checking NOTIFY stateChanged) // a check is pending or running
+    Q_PROPERTY(bool checked READ checked NOTIFY islandsChanged) // results are for the current scene
+    Q_PROPERTY(int count READ count NOTIFY islandsChanged)
+    Q_PROPERTY(QVariantList islands READ islandList NOTIFY islandsChanged) // {layer, z, area, x, y}
+
+public:
+    IslandController(SliceController* slicing, SupportController* supports, Preferences* preferences,
+                     QObject* parent = nullptr);
+    ~IslandController() override;
+    static IslandController* instance();
+    static IslandController* create(QQmlEngine*, QJSEngine*);
+
+    bool enabled() const;
+    bool checking() const { return m_job != nullptr || m_debounce.isActive(); }
+    bool checked() const { return m_checked; }
+    int count() const { return static_cast<int>(m_islands.size()); }
+    QVariantList islandList() const;
+    const std::vector<resinforge::core::Island>& islands() const { return m_islands; }
+
+    // Centers the view on island `index` (the viewport handles focusRequested).
+    Q_INVOKABLE void focus(int index);
+    // Check now (tests; normally debounced).
+    Q_INVOKABLE void checkNow();
+
+    static constexpr int kDebounceMs = 1000;
+
+signals:
+    void stateChanged();
+    void islandsChanged();
+    void focusRequested(QVector3D point);
+    void checkFinished(); // tests
+
+private:
+    struct Job;
+    void schedule();
+    void start();
+    void finish(Job* job, std::vector<resinforge::core::Island> islands,
+                std::shared_ptr<const resinforge::core::SliceResult> slice);
+    void cancel();
+    void clear();
+
+    SliceController* m_slicing;
+    SupportController* m_supports;
+    Preferences* m_preferences;
+    QTimer m_debounce;
+    std::shared_ptr<Job> m_job;
+    std::vector<std::shared_ptr<Job>> m_retired;
+    SliceController::Fingerprint m_resultFingerprint;
+    // The last slice of the scene: a min size change (or Islands off/on) re-runs only the detection.
+    std::shared_ptr<const resinforge::core::SliceResult> m_slice;
+    SliceController::Fingerprint m_sliceFingerprint;
+    int m_resultMinPixels = -1;
+    bool m_checked = false;
+    std::vector<resinforge::core::Island> m_islands;
+};

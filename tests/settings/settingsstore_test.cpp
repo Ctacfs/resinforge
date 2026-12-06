@@ -172,6 +172,10 @@ TEST_F(SettingsStoreTest, View)
         v.setMode(core::ViewCategory::Models, core::Visibility::Transparent);
         v.opacity = 0.5;
         v.viewCollapsed = true;
+        v.overhangs = false;
+        v.overhangAngle = 30;
+        v.islands = false;
+        v.islandMinPixels = 20;
         store.save(v);
     }
     const auto v = SettingsStore(path()).loadView();
@@ -182,8 +186,14 @@ TEST_F(SettingsStoreTest, View)
     EXPECT_FLOAT_EQ(v.alpha(core::ViewCategory::Raft), 0.0f);
     EXPECT_TRUE(v.viewCollapsed);
     EXPECT_FALSE(v.platesCollapsed);
-    writeRaw(QStringLiteral("[view]\nopacity=7\nstems=sideways\n"));
+    EXPECT_FALSE(v.overhangs);
+    EXPECT_DOUBLE_EQ(v.overhangAngle, 30.0);
+    EXPECT_FALSE(v.islands);
+    EXPECT_EQ(v.islandMinPixels, 20);
+    writeRaw(QStringLiteral("[view]\nopacity=7\nstems=sideways\noverhangAngle=95\nislandMinPixels=0\n"));
     const auto c = SettingsStore(path()).loadView();
     EXPECT_DOUBLE_EQ(c.opacity, 0.9);
     EXPECT_EQ(c.mode(core::ViewCategory::Stems), core::Visibility::Visible);
+    EXPECT_DOUBLE_EQ(c.overhangAngle, 80.0);
+    EXPECT_EQ(c.islandMinPixels, 1);
 }

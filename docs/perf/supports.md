@@ -24,3 +24,18 @@ model vertex buffers are never re-uploaded.
   (display refresh rate in both).
 - Changing a category or the opacity: next frame, no vertex upload, no support geometry rebuild (checked by
   `gui.view`).
+
+## Support editing and islands (add-support-editing)
+
+| What | Measured | Budget |
+|---|---|---|
+| Island check, 2 M-triangle sphere + 1,000 supports, Mono 4K, 0.05 mm, AA 4 (1,120 layers) | slice 817 ms + detection 17 ms | ≤ 3 s, detection < 0.5 s |
+| Island detection, 1,000 layers of a 50 mm sphere | 4 ms | — |
+| Island check in the app (50 k-triangle model, after the 1 s quiet period) | ~0.8 s | — |
+
+- Detection works on the RLE runs (lit segments, union-find within a layer, two-pointer overlap with the previous
+  layer), layers in parallel; no image is decoded.
+- Overhang tint is computed in the mesh shader from a per-frame view-space up vector; changing the angle uploads no
+  vertices (checked by `gui.support-editing`).
+- Tip drag and G re-project tips with BVH ray casts against the owner model only and rebuild that model's support
+  geometry (~5 ms for 1,000 supports, see above).

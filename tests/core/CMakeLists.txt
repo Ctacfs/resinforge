@@ -11,6 +11,7 @@ add_executable(resinforge_core_tests
     gizmo_test.cpp
     bvh_test.cpp
     support_test.cpp
+    islands_test.cpp
     printer_test.cpp
     resin_test.cpp
     slicer_test.cpp

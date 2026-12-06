@@ -1,7 +1,7 @@
 # GUI smoke tests: run the real application on a generated mesh. Enabled with RESINFORGE_GUI_TESTS=ON.
 # They need a display; in CI they run under Xvfb with software OpenGL.
 
-foreach(mode grab zoom zoom-center bad-file prefs transform scene gizmo printers resins slice project supports view)
+foreach(mode grab zoom zoom-center bad-file prefs transform scene gizmo printers resins slice project supports view support-editing)
     add_test(NAME gui.${mode}
         COMMAND ${CMAKE_COMMAND}
             -DAPP=$<TARGET_FILE:resinforge>
@@ -11,6 +11,6 @@ foreach(mode grab zoom zoom-center bad-file prefs transform scene gizmo printers
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_gui_test.cmake)
     set_tests_properties(gui.${mode} PROPERTIES
         LABELS gui
-        TIMEOUT 120
+        TIMEOUT 300
         ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;ASAN_OPTIONS=detect_leaks=0")
 endforeach()

@@ -1,5 +1,6 @@
 #include "mesh_generators.hpp"
 #include "resinforge/core/bvh.hpp"
+#include "resinforge/core/islands.hpp"
 #include "resinforge/core/scene.hpp"
 #include "resinforge/core/support.hpp"
 
@@ -125,6 +126,42 @@ TEST(Support, FirstSupportLiftsAndUndoRemoves)
     EXPECT_EQ(f.scene.removeSupports({{id, *sid}}), 1u);
     EXPECT_TRUE(f.scene.objects()[0].supports->supports.empty());
     EXPECT_FALSE(f.scene.objects()[0].placement.keepOnPlate); // stays where it is
+}
+
+TEST(Support, SetSupportsStepAndGesture)
+{
+    Fixture f;
+    const auto id = f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5);
+    const auto a = *f.scene.addSupport(id, f.supportAt({0.3, 0.2, -50}, {0, 0, 1}));
+    const auto b = *f.scene.addSupport(id, f.supportAt({5.0, 0.2, -50}, {0, 0, 1}));
+    const auto original = *f.scene.objects()[0].supports;
+    // Single step: change both, one undo restores both.
+    core::Support sa = *original.find(a), sb = *original.find(b);
+    sa.params.stemDiameter = 1.4;
+    sb.params.stemDiameter = 1.4;
+    EXPECT_TRUE(f.scene.setSupports({{id, sa}, {id, sb}}));
+    EXPECT_DOUBLE_EQ(f.scene.objects()[0].supports->find(b)->params.stemDiameter, 1.4);
+    EXPECT_FALSE(f.scene.setSupports({{id, sa}})); // no change
+    EXPECT_FALSE(f.scene.setSupports({{id + 99, sa}}));
+    f.scene.undo();
+    EXPECT_EQ(*f.scene.objects()[0].supports, original);
+    // Gesture: many updates, one undo step; cancel restores without a step.
+    for (int i = 1; i <= 5; ++i) {
+        core::Support moved = *original.find(a);
+        moved.a.point.x += 0.1 * i;
+        f.scene.setSupports({{id, moved}}, "drag", true);
+    }
+    f.scene.endGesture(0, "drag");
+    EXPECT_NEAR(f.scene.objects()[0].supports->find(a)->a.point.x, original.find(a)->a.point.x + 0.5, 1e-9);
+    f.scene.undo();
+    EXPECT_EQ(*f.scene.objects()[0].supports, original);
+    core::Support moved = *original.find(a);
+    moved.a.point.x += 1.0;
+    f.scene.setSupports({{id, moved}}, "drag", true);
+    EXPECT_TRUE(f.scene.cancelGesture(0, "drag"));
+    EXPECT_EQ(*f.scene.objects()[0].supports, original);
+    f.scene.undo(); // the undo before the gesture: removes the second support
+    EXPECT_EQ(f.scene.objects()[0].supports->supports.size(), 1u);
 }
 
 TEST(Support, TiltMarksZRotationDoesNot)
@@ -373,4 +410,21 @@ TEST(Support, PerfThousandSupports)
     EXPECT_EQ(g.invalidCount, 0u);
     EXPECT_TRUE(hit && pick);
     (void)id;
+
+    // Island check budget (openspec support-islands): slice model + supports at 0.05 mm on the Mono 4K,
+    // detect.
+    core::SliceInput in = core::SliceInput::forPrinter(core::photonMono4K(), 0.05, 4);
+    in.objects.push_back({f.sphere, objects[0].linear, objects[0].translation});
+    in.objects.push_back({std::make_shared<const core::Mesh>(g.validMesh()), core::Mat3d::identity(), {}});
+    const auto s0 = std::chrono::steady_clock::now();
+    const auto sliced = core::slice(in);
+    const auto s1 = std::chrono::steady_clock::now();
+    ASSERT_TRUE(sliced);
+    const auto islands = core::findIslands(*sliced);
+    const auto s2 = std::chrono::steady_clock::now();
+    const double sliceMs = std::chrono::duration<double, std::milli>(s1 - s0).count();
+    const double detectMs = std::chrono::duration<double, std::milli>(s2 - s1).count();
+    std::printf(
+        "[ perf ] island check: %zu layers, slice %.0f ms + detection %.0f ms = %.0f ms (%zu islands)\n",
+        sliced->layers.size(), sliceMs, detectMs, sliceMs + detectMs, islands.size());
 }
