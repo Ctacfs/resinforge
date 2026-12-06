@@ -69,7 +69,7 @@ undo history.
 
 ## Transform mode
 
-The mode bar at the top switches between *Transform*, *Supports* and *Slice*. In Transform mode the right panel moves, rotates and scales the selected model (with
+The mode bar at the top switches between *Transform*, *Supports* and *Slice* (Ctrl+1, Ctrl+2, Ctrl+3; Cmd on macOS). In Transform mode the right panel moves, rotates and scales the selected model (with
 none or several selected it shows a hint):
 
 - **Move**: X/Y are the model's footprint center relative to the plate center, Z its lowest point
