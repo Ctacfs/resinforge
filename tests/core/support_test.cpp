@@ -1,5 +1,6 @@
 #include "mesh_generators.hpp"
 #include "resinforge/core/bvh.hpp"
+#include "resinforge/core/islands.hpp"
 #include "resinforge/core/scene.hpp"
 #include "resinforge/core/support.hpp"
 
@@ -409,4 +410,21 @@ TEST(Support, PerfThousandSupports)
     EXPECT_EQ(g.invalidCount, 0u);
     EXPECT_TRUE(hit && pick);
     (void)id;
+
+    // Island check budget (openspec support-islands): slice model + supports at 0.05 mm on the Mono 4K,
+    // detect.
+    core::SliceInput in = core::SliceInput::forPrinter(core::photonMono4K(), 0.05, 4);
+    in.objects.push_back({f.sphere, objects[0].linear, objects[0].translation});
+    in.objects.push_back({std::make_shared<const core::Mesh>(g.validMesh()), core::Mat3d::identity(), {}});
+    const auto s0 = std::chrono::steady_clock::now();
+    const auto sliced = core::slice(in);
+    const auto s1 = std::chrono::steady_clock::now();
+    ASSERT_TRUE(sliced);
+    const auto islands = core::findIslands(*sliced);
+    const auto s2 = std::chrono::steady_clock::now();
+    const double sliceMs = std::chrono::duration<double, std::milli>(s1 - s0).count();
+    const double detectMs = std::chrono::duration<double, std::milli>(s2 - s1).count();
+    std::printf(
+        "[ perf ] island check: %zu layers, slice %.0f ms + detection %.0f ms = %.0f ms (%zu islands)\n",
+        sliced->layers.size(), sliceMs, detectMs, sliceMs + detectMs, islands.size());
 }

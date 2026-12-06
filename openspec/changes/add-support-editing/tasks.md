@@ -19,6 +19,6 @@
 
 ## 4. Finish
 
-- [ ] 4.1 README, CLAUDE.md, perf notes
-- [ ] 4.2 clang-format; release and dev suites incl. GUI tests
+- [x] 4.1 README, CLAUDE.md, perf notes
+- [x] 4.2 clang-format; release and dev suites incl. GUI tests
 - [ ] 4.3 Manual check by the user
