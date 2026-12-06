@@ -1859,7 +1859,18 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
                   QStringLiteral("click through hidden supports placed one (count %1, selected %2)")
                       .arg(supports->supportCount())
                       .arg(supports->selectedCount()));
+        // Only the tips semi-transparent: Place still goes through; Ctrl+click still selects.
         prefs->setViewMode(int(ViewCategory::Stems), int(Visibility::Visible));
+        prefs->setViewMode(int(ViewCategory::Tips), int(Visibility::Transparent));
+        clickUp(0.5, 0.3);
+        c->expect(supports->supportCount() == 5 && supports->selectedCount() == 0,
+                  QStringLiteral("click through semi-transparent tips placed one (count %1, selected %2)")
+                      .arg(supports->supportCount())
+                      .arg(supports->selectedCount()));
+        supports->click({center->x + 0.4, center->y + 0.3, -50}, {0, 0, 1}, true);
+        c->expect(supports->selectedCount() == 1,
+                  QStringLiteral("Ctrl+click selects a semi-transparent support"));
+        supports->clearSelection();
         prefs->setViewMode(int(ViewCategory::Tips), int(Visibility::Visible));
         clickUp(0.4, 0.3);
         c->expect(supports->selectedCount() == 1,

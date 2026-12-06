@@ -29,12 +29,22 @@ and the slice result SHALL NOT change when a category is hidden or semi-transpar
 
 ### Requirement: Clicks and hidden objects
 Hidden categories SHALL NOT be clickable: clicks, hover previews, double-click orbit centers and zoom-to-cursor SHALL
-pass through them to what is behind. Semi-transparent categories SHALL stay clickable. The ghost tip of the Place
-tool and the orbit center marker SHALL always be drawn.
+pass through them to what is behind. In the Place tool, supports SHALL NOT catch clicks while support stems or tips
+are semi-transparent or hidden: the click places a support on the model behind them, as with "Model only".
+Semi-transparent supports SHALL stay selectable with the Edit tool and Ctrl+click; semi-transparent models SHALL stay
+clickable. The ghost tip of the Place tool and the orbit center marker SHALL always be drawn.
 
 #### Scenario: Placing behind hidden supports
 - **WHEN** stems and tips are hidden and the user clicks where a support would cover the model
 - **THEN** the click reaches the model and places a support (in Place, without "Model only")
+
+#### Scenario: Placing through semi-transparent supports
+- **WHEN** only the support tips are semi-transparent and the user clicks (Place, no Ctrl) on an existing support in front of the model
+- **THEN** a new support is placed on the model and no support is selected
+
+#### Scenario: Selecting a semi-transparent support
+- **WHEN** support stems are semi-transparent and the user Ctrl+clicks a support
+- **THEN** the support is selected
 
 #### Scenario: Hidden models
 - **WHEN** models are hidden

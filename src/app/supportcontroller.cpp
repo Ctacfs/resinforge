@@ -406,6 +406,16 @@ bool viewHidden(core::ViewCategory c)
     return prefs && prefs->view().hidden(c);
 }
 
+// Place tool: supports that are not fully visible (stems or tips semi-transparent or hidden) let clicks
+// through to the model, as with "Model only". Selection (Edit, Ctrl+click) still reaches semi-transparent
+// supports.
+bool supportsFaded()
+{
+    const Preferences* prefs = Preferences::instance();
+    return prefs && (prefs->view().mode(core::ViewCategory::Stems) != core::Visibility::Visible ||
+                     prefs->view().mode(core::ViewCategory::Tips) != core::Visibility::Visible);
+}
+
 std::optional<core::SurfaceHit> castVisible(const std::vector<core::PlacedObject>& objects,
                                             core::Vec3d origin, core::Vec3d dir)
 {
@@ -467,7 +477,7 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
         }
         return;
     }
-    if (!m_modelOnly && supportFirst) {
+    if (!m_modelOnly && !supportsFaded() && supportFirst) {
         setSelection({{support->first, support->second.id}});
         return;
     }
@@ -546,7 +556,8 @@ void SupportController::hover(core::Vec3d origin, core::Vec3d dir)
     std::shared_ptr<const core::Mesh> ghost;
     if (const auto all = placed()) {
         const auto surface = castVisible(*all, origin, core::normalize(dir));
-        const auto support = m_modelOnly ? std::nullopt : pickAny(origin, core::normalize(dir));
+        const auto support =
+            m_modelOnly || supportsFaded() ? std::nullopt : pickAny(origin, core::normalize(dir));
         if (surface && !(support && support->second.t <= surface->t)) {
             ghost = std::make_shared<const core::Mesh>(
                 core::buildTipPreview(surface->world, surface->worldNormal, m_effective.params));
