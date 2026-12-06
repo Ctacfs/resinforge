@@ -74,3 +74,9 @@ set_target_properties(resinforge PROPERTIES
     OUTPUT_NAME resinforge)
 
 target_compile_definitions(resinforge PRIVATE RESINFORGE_VERSION="${PROJECT_VERSION}")
+
+if(MSVC)
+    # C4702 (unreachable code) is reported inside Qt 6.8 headers (qmetatype.h, qvariant.h) when compiling the
+    # C++ that qmlcachegen generates; /external:W0 does not cover this back-end warning.
+    target_compile_options(resinforge PRIVATE /wd4702)
+endif()

@@ -38,6 +38,17 @@ struct Checker
             failures << what;
         }
     }
+    // Timing budgets are enforced in optimized builds only; debug/sanitizer builds (CI GUI job) just log them.
+    void timing(bool ok, const QString& what)
+    {
+#if defined(NDEBUG) && !defined(RESINFORGE_SANITIZERS_BUILD)
+        expect(ok, what);
+#else
+        if (!ok) {
+            qInfo("self-test: timing not enforced in this build: %s", qPrintable(what));
+        }
+#endif
+    }
     void near(double actual, double expected, const QString& what, double eps = 1e-3)
     {
         expect(std::abs(actual - expected) <= eps,
@@ -380,7 +391,7 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         scene->duplicateSelected();
         const double ms = static_cast<double>(timer.nsecsElapsed()) / 1e6;
         qInfo("self-test-scene: duplicate took %.3f ms", ms);
-        c->expect(ms < 16.0, QStringLiteral("duplicate within one frame (%1 ms)").arg(ms));
+        c->timing(ms < 16.0, QStringLiteral("duplicate within one frame (%1 ms)").arg(ms));
         c->expect(scene->count() == 3, QStringLiteral("three models after duplicate"));
         const auto& objs = scene->scene().objects();
         c->expect(objs.size() == 3 && objs[2].mesh == objs[1].mesh, QStringLiteral("copy shares the mesh"));
@@ -717,7 +728,7 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         printers->select(*tinyId);
         const double ms = static_cast<double>(t.nsecsElapsed()) / 1e6;
         qInfo("self-test-printers: switch took %.3f ms", ms);
-        c->expect(ms < 16.0, QStringLiteral("switch within a frame (%1 ms)").arg(ms));
+        c->timing(ms < 16.0, QStringLiteral("switch within a frame (%1 ms)").arg(ms));
         c->near(scene->scene().volume().width, 60, QStringLiteral("scene volume width"));
         c->near(scene->scene().volume().depth, 40.5, QStringLiteral("scene volume depth"));
         c->near(viewport->plateVolume().height, 50, QStringLiteral("viewport plate height"));
