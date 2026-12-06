@@ -1,5 +1,6 @@
 #include "hollowcontroller.h"
 
+#include "backgroundwork.h"
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resinforge/core/slicer.hpp"
@@ -585,7 +586,24 @@ void HollowController::drag(core::Vec3d origin, core::Vec3d dir)
         edit(m_drag->object, std::move(s), kDragKey, true);
         return;
     }
-    const auto hit = core::castRay({*owner}, origin, dir);
+    // Of all surface points under the cursor, the one nearest to the hole's current position: a hole on the
+    // bottom or on the far side keeps sliding there even when the ray enters the model elsewhere first.
+    std::optional<core::SurfaceHit> hit;
+    const core::Vec3d current = owner->linear * h->at.point + owner->translation;
+    double bestDist = 0;
+    core::Vec3d o = origin;
+    for (int k = 0; k < 16; ++k) {
+        const auto next = core::castRay({*owner}, o, dir);
+        if (!next) {
+            break;
+        }
+        const double d = core::length(next->world - current);
+        if (!hit || d < bestDist) {
+            hit = next;
+            bestDist = d;
+        }
+        o = next->world + dir * 1e-3;
+    }
     if (!hit) {
         return; // off the model: keep the last position
     }
@@ -803,7 +821,7 @@ void HollowController::startCheck()
     job->thread = std::jthread([raw, input = std::move(input), self] {
         const auto t0 = std::chrono::steady_clock::now();
         const std::stop_token stop = raw->stop.get_token();
-        auto result = core::slice(input, nullptr, stop);
+        auto result = core::slice(input, nullptr, stop, backgroundThreads());
         raw->done = true;
         if (!result || stop.stop_requested() || !self) {
             return;

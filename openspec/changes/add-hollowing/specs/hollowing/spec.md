@@ -25,7 +25,10 @@ selected holes back along the normal); X or Delete SHALL remove the selected hol
 panel's diameter and depth on them; Esc SHALL clear the hole selection. Holes SHALL be stored in model coordinates,
 follow moves, rotations and scaling, and be drawn as semi-transparent cylinders in every mode (active and selected
 holes highlighted). Every placement, drag, removal or apply SHALL be one undo step. Holes on a model without Hollow
-SHALL be kept but not cut, and the panel SHALL say so.
+SHALL be kept but not cut, and the panel SHALL say so. Dragging a hole SHALL keep it on the part of the surface it is
+on (the surface point under the cursor nearest to the hole), so a hole on the bottom can be dragged from any view. A
+support or branch whose whole contact patch falls inside a drain hole of a hollowed model SHALL NOT be placed (with a
+message); a patch that touches the model anywhere SHALL be placed.
 
 #### Scenario: Place and remove
 - **WHEN** the user clicks the side of a hollowed model, then presses X
@@ -55,7 +58,8 @@ Slicing SHALL hollow every model with Hollow on: a pixel inside the model SHALL 
 (across layers, using the layer height) to the outside of the model is larger than the wall thickness, within one
 cavity grid cell (at most 0.1 mm). Drain holes and channels SHALL clear the pixels inside their cylinders in that
 model's layers only. Supports, rafts and other models SHALL NOT be hollowed or cut; where they overlap a hollowed
-model the union is printed. Resin volume and print time SHALL follow the hollowed layers.
+model the union is printed. Resin volume and print time SHALL follow the hollowed layers. When holes cut away the
+top of a model, the print SHALL end at the last lit layer (no empty layers at the end).
 
 #### Scenario: Supports stay solid
 - **WHEN** a hollowed model with supports is sliced
@@ -70,7 +74,8 @@ The application SHALL find closed cavities: empty regions inside hollowed models
 the layers (holes and channels open such paths; below the first layer the plate counts as closed for a model standing
 on it and as open for a lifted model). Cavities smaller than 1 mm³ SHALL be ignored. While "Trapped resin" is on in
 the View block and the Hollow mode is active, the check SHALL run in the background on a coarse slice about one
-second after the last change, cancel and restart on further changes and never block the UI; the Hollow panel SHALL
+second after the last change, cancel and restart on further changes, use at most half of the hardware threads (navigation, including the
+SpaceMouse, keeps its frame rate) and never block the UI; the Hollow panel SHALL
 list closed cavities (model, volume) and a click on one SHALL frame it. Every real slice SHALL run the check and the
 Slice panel SHALL show the number of closed cavities as a warning (export stays possible).
 

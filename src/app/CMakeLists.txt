@@ -57,6 +57,7 @@ qt_add_qml_module(resinforge
         supportcontroller.h supportcontroller.cpp
         islandcontroller.h islandcontroller.cpp
         hollowcontroller.h hollowcontroller.cpp
+        backgroundwork.h
         layerpreviewitem.h layerpreviewitem.cpp
         selftest.h selftest.cpp
 )

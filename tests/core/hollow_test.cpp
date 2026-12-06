@@ -257,6 +257,40 @@ TEST(Hollow, TiltedHoleAxisAndHandle)
     EXPECT_FALSE(st.validate().empty());
 }
 
+TEST(Hollow, HoleThroughTheTopLeavesNoEmptyLayers)
+{
+    // A 2 mm pin whose top 3 mm are inside a wide hole from above: the print ends where the pin does.
+    auto pin = share(test::makeBox({-1, -1, 0}, {1, 1, 10}));
+    core::HollowState st;
+    st.enabled = true;
+    st.wall = 2;
+    core::DrainHole h;
+    h.at = {{0, 0, 10}, {0, 0, 1}};
+    h.diameter = 6;
+    h.depth = 3;
+    st.holes.push_back(h);
+    SliceInput in = screen();
+    in.objects.push_back(object(pin, {}, st.wall, core::holeCylinders(st, Mat3d::identity(), {})));
+    const auto r = core::slice(in);
+    ASSERT_TRUE(r);
+    EXPECT_GT(r->layers.back().litPixels(), 0.0);
+    EXPECT_NEAR(double(r->layers.size()) * r->layerHeightMm, 7.0, r->layerHeightMm * 1.5);
+}
+
+TEST(Hollow, SupportPatchInsideHoles)
+{
+    core::DrainHole h;
+    h.at = {{0, 0, 0}, {0, 0, -1}};
+    h.diameter = 3;
+    const auto holes = core::holeCylinders(h, Mat3d::identity(), {});
+    const core::Vec3d down{0, 0, -1};
+    EXPECT_TRUE(core::patchInsideHoles(holes, {0, 0, 0}, down, 0.2));    // whole patch in the hole
+    EXPECT_TRUE(core::patchInsideHoles(holes, {1.2, 0, 0}, down, 0.2));  // still inside (r 1.5)
+    EXPECT_FALSE(core::patchInsideHoles(holes, {1.4, 0, 0}, down, 0.2)); // touches the rim: needed
+    EXPECT_FALSE(core::patchInsideHoles(holes, {5, 0, 0}, down, 0.2));
+    EXPECT_FALSE(core::patchInsideHoles({}, {0, 0, 0}, down, 0.2));
+}
+
 TEST(Hollow, CancelStops)
 {
     SliceInput in = screen();

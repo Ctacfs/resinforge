@@ -127,6 +127,31 @@ std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& l
     return out;
 }
 
+bool patchInsideHoles(const std::vector<HoleCylinder>& holes, Vec3d point, Vec3d normal, double radius)
+{
+    if (holes.empty()) {
+        return false;
+    }
+    normal = normalize(normal);
+    const Vec3d u = normalize(cross(normal, std::abs(normal.z) < 0.9 ? Vec3d{0, 0, 1} : Vec3d{1, 0, 0}));
+    const Vec3d v = cross(normal, u);
+    auto covered = [&](Vec3d p) {
+        return std::any_of(holes.begin(), holes.end(),
+                           [&](const HoleCylinder& c) { return insideCylinder(c, p); });
+    };
+    if (!covered(point)) {
+        return false;
+    }
+    constexpr int kSamples = 12;
+    for (int k = 0; k < kSamples; ++k) {
+        const double a = 2.0 * kPiD * k / kSamples;
+        if (!covered(point + (u * std::cos(a) + v * std::sin(a)) * radius)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool insideCylinder(const HoleCylinder& c, Vec3d p)
 {
     const Vec3d d = c.b - c.a;

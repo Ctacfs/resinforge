@@ -2911,6 +2911,27 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     steps->push_back([=] {
         clickFrom({0, 0, 1}, 0);
         c->expect(holes().size() == 1 && worldOf(holes()[0].at).z < 1.0, QStringLiteral("bottom hole"));
+        {
+            // Drag the bottom hole from below (through the plate) and back: it slides along the bottom.
+            const core::DrainHole before = holes()[0];
+            const core::Vec3d o0 = *center - core::Vec3d{0, 0, 100};
+            c->expect(hollow->beginDrag(o0, {0, 0, 1}), QStringLiteral("bottom hole drag starts from below"));
+            hollow->drag(o0 + core::Vec3d{3, 0, 0}, {0, 0, 1});
+            hollow->endDrag(false);
+            c->expect(std::abs(worldOf(holes()[0].at).x - (center->x + 3)) < 0.3,
+                      QStringLiteral("bottom hole dragged (x %1)").arg(worldOf(holes()[0].at).x - center->x));
+            // From above, through the model: the bottom hole stays on the bottom.
+            c->expect(hollow->beginDrag(o0 + core::Vec3d{3, 0, 0}, {0, 0, 1}),
+                      QStringLiteral("bottom hole drag again"));
+            hollow->drag(*center + core::Vec3d{-3, 0, 100}, {0, 0, -1});
+            hollow->endDrag(false);
+            c->expect(worldOf(holes()[0].at).z < 1.0 &&
+                          std::abs(worldOf(holes()[0].at).x - (center->x - 3)) < 0.3,
+                      QStringLiteral("dragged from above, the bottom hole stays on the bottom"));
+            scene->undo();
+            scene->undo();
+            c->expect(!holes().empty() && holes()[0] == before, QStringLiteral("bottom hole drags undone"));
+        }
         later(100);
     });
     steps->push_back([=] { waitFor(checked(1), 30000, QStringLiteral("bottom hole alone stays closed")); });
@@ -2953,6 +2974,15 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     });
     steps->push_back([=] {
         c->expect(*object().hollow == *saved, QStringLiteral("hollow settings and holes round trip"));
+        // Supports: none where the whole contact patch falls into the bottom hole, one just beside it.
+        window->setProperty("mode", QStringLiteral("supports"));
+        waitFor([=] { return supports->placed().has_value(); }, 20000, QStringLiteral("BVH prepared again"));
+    });
+    steps->push_back([=] {
+        supports->click(*center - core::Vec3d{0, 0, 100}, {0, 0, 1}, false);
+        c->expect(supports->supportCount() == 0, QStringLiteral("no support inside the drain hole"));
+        supports->click(*center + core::Vec3d{5, 0, -100}, {0, 0, 1}, false);
+        c->expect(supports->supportCount() == 1, QStringLiteral("support beside the drain hole"));
         later(300);
     });
     (*next)();

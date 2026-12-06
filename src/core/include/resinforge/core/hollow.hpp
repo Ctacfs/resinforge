@@ -70,6 +70,9 @@ double holeTailLength(const DrainHole& hole);
 Vec3d holeHandle(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation);
 // `dir` limited to at most `maxDeg` from `normal` (returns a unit vector).
 Vec3d clampTilt(Vec3d dir, Vec3d normal, double maxDeg);
+// True when a support contact patch (disc of `radius` around `point`, facing `normal`, world) lies entirely
+// inside the drain holes of the object: there is no model under it.
+bool patchInsideHoles(const std::vector<HoleCylinder>& holes, Vec3d point, Vec3d normal, double radius);
 // True when the world point is inside the cylinder.
 bool insideCylinder(const HoleCylinder& c, Vec3d p);
 

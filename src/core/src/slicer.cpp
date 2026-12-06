@@ -472,6 +472,15 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
         }
         result.hollowSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - th).count();
     }
+    if (!hollowed.empty()) {
+        // A drain hole can cut away the top of a model: no empty layers at the end of the print.
+        while (!result.layers.empty() && result.layers.back().litPixels() <= 0.0) {
+            result.layers.pop_back();
+        }
+        if (result.layers.empty()) {
+            return std::nullopt;
+        }
+    }
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return result;
 }
