@@ -15,4 +15,4 @@
 
 - [x] 3.1 GUI self-test `--self-test-slice`: slice a generated model, check layer count and a layer's lit area against the analytic value, outdated after a move, cancel, preview shows a layer; screenshot; CTest `gui.slice`
 - [x] 3.2 Docs: README (slicing, preview, statistics), CLAUDE.md
-- [ ] 3.3 Manual check with the user (together with PR #11)
+- [x] 3.3 Manual check with the user (together with PR #11)
