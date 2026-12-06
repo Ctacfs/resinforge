@@ -6,7 +6,8 @@ outline), Raft, Support stems (stems, joints, bases and model-to-model ends) and
 three-state switch: visible, semi-transparent or hidden. The block SHALL provide one transparency slider (opacity
 of semi-transparent categories, 10–90 %, default 35 %), an Overhangs switch with an angle (highlight model faces
 that face down more steeply than the angle from vertical in the Supports mode; on by default, 45°, 10–80°), an
-Islands switch (automatic island check; on by default), the Fit and Reset view commands and the SpaceMouse status.
+Islands switch (automatic island check; on by default) with the minimum island size in pixels (smaller regions are
+ignored as anti-aliasing specks; default 2, 1–100), the Fit and Reset view commands and the SpaceMouse status.
 The settings SHALL apply immediately and persist between runs; they SHALL NOT be stored in project files.
 
 #### Scenario: Hide the raft
@@ -24,6 +25,10 @@ The settings SHALL apply immediately and persist between runs; they SHALL NOT be
 #### Scenario: Overhang highlight
 - **WHEN** Overhangs is on with 45° in the Supports mode
 - **THEN** the bottom of a sphere is tinted, its sides above the 45° line and its top are not, and no vertex buffer is uploaded
+
+#### Scenario: Minimum island size
+- **WHEN** the user raises the minimum island size from 2 to 20 pixels
+- **THEN** the island check reruns and islands smaller than 20 pixels are no longer listed
 
 #### Scenario: Overhang angle
 - **WHEN** the user lowers the angle to 30°

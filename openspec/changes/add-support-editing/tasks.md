@@ -2,7 +2,7 @@
 
 - [ ] 1.1 `Scene::setSupports` (by id, gesture-aware); unit tests incl. undo of a gesture
 - [ ] 1.2 `findIslands` (run components, previous-layer overlap, tiny regions ignored, world centers); unit tests (sphere lifted without/with a support, two islands, layer 0 not an island) and a benchmark
-- [ ] 1.3 `ViewSettings` overhangs/angle/islands + settings store; tests
+- [ ] 1.3 `ViewSettings` overhangs/angle/islands/min island pixels + settings store; tests
 
 ## 2. Editing
 

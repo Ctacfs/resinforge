@@ -52,11 +52,13 @@ Islands are drawn as small red octahedra (constant screen size like the orbit ma
 (gizmo pipeline, no depth test) in the Supports mode; at most 500 markers, the list shows the count beyond.
 
 ### D8. Settings
-`ViewSettings` gains `overhangs` (true), `overhangAngle` (45, 10–80) and `islands` (true); View block rows.
+`ViewSettings` gains `overhangs` (true), `overhangAngle` (45, 10–80), `islands` (true) and `islandMinPixels`
+(2, 1–100); View block rows.
 
 ## Risks / Trade-offs
 
 - A face seen from inside a semi-transparent model gets the viewer-facing normal and may be tinted wrong; acceptable
   for a hint.
 - Island check reslices everything on each change (~0.5–2 s in the background); incremental slicing is out of scope.
-- Islands at the pixel level can flag tiny AA specks; regions under 2 pixels are ignored.
+- Islands at the pixel level can flag tiny AA specks; regions under the minimum size (View block, default 2 px) are
+  ignored.

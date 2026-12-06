@@ -3,7 +3,8 @@
 ### Requirement: Island detection
 The application SHALL find islands: connected lit regions of a layer (pixels at least half lit) that do not overlap
 any lit pixel of the previous layer, on a slice of all models with their valid supports and rafts at the current
-printer and resin layer height. Regions of the first layer (on the plate) SHALL NOT count as islands. For each island
+printer and resin layer height. Regions of the first layer (on the plate) and regions smaller than the minimum island
+size from the View block SHALL NOT count as islands. For each island
 the layer, height, area and center SHALL be known.
 
 #### Scenario: Unsupported sphere bottom
@@ -16,7 +17,7 @@ the layer, height, area and center SHALL be known.
 
 ### Requirement: Automatic check
 While Islands is on in the View block, the check SHALL run in the background about one second after the last change
-of models, supports, raft/lift, printer or layer height, cancel and restart on further changes, and never block the
+of models, supports, raft/lift, printer, layer height or the minimum island size, cancel and restart on further changes, and never block the
 UI. While a check runs the panel SHALL show it; turning Islands off SHALL cancel it and hide the results.
 
 #### Scenario: Re-check after a change
