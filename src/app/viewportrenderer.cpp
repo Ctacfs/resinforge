@@ -51,7 +51,7 @@ constexpr float kSupportColor[4] = {0.62f, 0.66f, 0.58f, 1.0f};
 // Selected and active as in Blender: orange, and a brighter yellow-orange for the active support.
 constexpr float kSupportSelectedColor[4] = {0.93f, 0.50f, 0.15f, 1.0f};
 constexpr float kSupportActiveColor[4] = {1.00f, 0.82f, 0.38f, 1.0f};
-// Steep connectors/branches: printed, but a warning (magenta: orange is taken by the selection).
+// Steep tips/branches: printed, but a warning (magenta: orange is taken by the selection).
 constexpr float kSupportSteepColor[4] = {0.85f, 0.30f, 0.80f, 1.0f};
 constexpr float kSupportInvalidColor[4] = {0.90f, 0.25f, 0.22f, 1.0f};
 constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};

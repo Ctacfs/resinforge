@@ -487,14 +487,14 @@ TEST(TreeSupport, ProfileFields)
     EXPECT_FALSE(prof.validate().empty());
 }
 
-TEST(TreeSupport, TrunkTopAndConnector)
+TEST(TreeSupport, TrunkTopIsTheConeEnd)
 {
     Tree t;
     const auto plain = t.geometry().built[0];
-    EXPECT_FALSE(plain.connector);
+    EXPECT_FALSE(plain.tipSteep);
     EXPECT_NEAR(core::length(plain.trunkTop - plain.tipA), 0, 1e-9);
     // Trunk top 0.5 mm sideways and 1.5 mm down from the tip end (mesh coordinates = world here, no
-    // rotation).
+    // rotation): the cone runs from the contact straight to it.
     core::Support s = t.support();
     const auto w = core::solvePlacement(t.f.scene.objects()[0].placement, t.f.sphere->positions());
     const Vec3d endMesh = w.linear.inverse() * (plain.tipA - w.translation);
@@ -503,8 +503,8 @@ TEST(TreeSupport, TrunkTopAndConnector)
     auto g = t.geometry();
     auto b = g.built[0];
     EXPECT_EQ(b.problem, core::SupportProblem::None);
-    EXPECT_TRUE(b.connector);
-    EXPECT_FALSE(b.connectorSteep); // atan(0.5/1.5) = 18°
+    EXPECT_NEAR(core::length(b.tipA - b.trunkTop), 0, 1e-9);
+    EXPECT_FALSE(b.tipSteep);
     EXPECT_NEAR(b.foot.x, plain.tipA.x + 0.5, 1e-6);
     EXPECT_NEAR(b.contactA.x, plain.contactA.x, 1e-9); // the contact point did not move
     EXPECT_TRUE(closedAndOriented(g.validMesh()));
@@ -512,11 +512,16 @@ TEST(TreeSupport, TrunkTopAndConnector)
     s.trunkTop = endMesh + Vec3d{5, 0, -0.5};
     t.set(s);
     g = t.geometry();
-    EXPECT_TRUE(g.built[0].connectorSteep && g.built[0].steep());
+    EXPECT_TRUE(g.built[0].tipSteep && g.built[0].steep());
     EXPECT_EQ(g.invalidCount, 0u);
     EXPECT_GT(g.steep.triangleCount(), 0u);
     EXPECT_EQ(g.validMesh().triangleCount(), g.tips.triangleCount() + g.stems.triangleCount() +
                                                  g.raft.triangleCount() + g.steep.triangleCount());
+    // Above the contact: invalid.
+    const Vec3d contactMesh = w.linear.inverse() * (plain.contactA - w.translation);
+    s.trunkTop = contactMesh + Vec3d{0, 0, 0.2};
+    t.set(s);
+    EXPECT_EQ(t.geometry().built[0].problem, core::SupportProblem::TrunkAboveTip);
 }
 
 TEST(TreeSupport, PlanBranchAtMaxAngle)

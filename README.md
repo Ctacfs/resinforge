@@ -153,14 +153,14 @@ supports. Keys work the Blender way:
 - **E** grows **branches** from the active support: each click on the model adds a tip joined by a branch to the
   trunk, at the highest point where the branch is no steeper than the profile's maximum angle (45°). Esc or the
   right button stops. One undo step per branch.
-- **Drag by part** in Edit: drag a tip to move only that contact point (the trunk stays, a connector joins them);
+- **Drag by part** in Edit: drag a tip to move only that contact point (the trunk stays, the tip cone re-aims at it);
   drag the trunk to move only the trunk (the contact points stay).
 - **G** moves whole supports — trunks, branches and tips — along the surface (click or Enter confirms, Esc or the
   right button cancels).
 - **Free edit**: handles at the trunk top and the branch nodes of the selected supports slide up and down the
   trunk; click a branch tip to select the branch, X removes just that branch.
 
-Connectors and branches steeper than the maximum angle are drawn magenta and counted in the panel: they are still
+Tip cones and branches steeper than the maximum angle are drawn magenta and counted in the panel: they are still
 printed. **Apply to selected** puts the current profile values on the selected supports. Each drag, move or apply is
 one undo step. Kinds:
 

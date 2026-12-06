@@ -1227,7 +1227,7 @@ bool SupportController::beginTipDrag(core::Vec3d origin, core::Vec3d dir, int ha
         m_tipDrag = TipDrag{TipDrag::Trunk, obj->id, *support, -1, built->trunkTop, hit};
         return true;
     }
-    return false; // connector, branch or bridge span: navigate as usual
+    return false; // branch or bridge span: navigate as usual
 }
 
 void SupportController::dragTip(core::Vec3d origin, core::Vec3d dir)
@@ -1305,8 +1305,8 @@ void SupportController::dragTip(core::Vec3d origin, core::Vec3d dir)
             for (const core::SupportBranch& sb : d.start.branches) {
                 highestNode = std::max(highestNode, d.startTrunkTop.z - sb.nodeDepth);
             }
-            // Not above the end of the main tip's cone: the trunk would stick out above its joint.
-            z = std::min(z, std::max(built->tipA.z, highestNode + 0.5));
+            // Free between the highest node and just below the contact (the main tip's cone ends at the trunk top).
+            z = std::min(z, built->contactA.z - core::kMinTipDrop);
             z = std::max(z, highestNode + 0.5);
             const double dz = z - d.startTrunkTop.z;
             s.trunkTop = toLocal(*owner, d.startTrunkTop + core::Vec3d{0, 0, dz});

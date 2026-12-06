@@ -207,28 +207,24 @@ void emitSupport(Builder& tips, Builder& b, Builder& steep, const BuiltSupport& 
 {
     const double rs = s.stemRadius;
     const double rc = s.contactRadius;
-    auto tip = [&](Vec3d contact, Vec3d end, double r) {
+    auto tip = [&](Vec3d contact, Vec3d end, double r, Builder& to) {
         const Vec3d d = normalize(end - contact);
-        tips.frustum(contact - d * p.penetration, rc, end, r);
-        tips.sphere(end, r);
+        to.frustum(contact - d * p.penetration, rc, end, r);
+        to.sphere(end, r);
     };
-    tip(s.contactA, s.tipA, rs);
+    tip(s.contactA, s.tipA, rs, s.tipSteep ? steep : tips);
     if (kind == SupportKind::Bridge) {
-        tip(s.contactB, s.tipB, rs);
+        tip(s.contactB, s.tipB, rs, tips);
         b.frustum(s.tipA, rs, s.tipB, rs);
         return;
     }
-    if (s.connector) {
-        (s.connectorSteep ? steep : b).frustum(s.tipA, rs, s.trunkTop, rs);
-        b.sphere(s.trunkTop, rs);
-    }
     for (const BuiltSupport::Branch& br : s.branches) {
-        tip(br.contact, br.end, s.branchRadius);
+        tip(br.contact, br.end, s.branchRadius, tips);
         (br.steep ? steep : b).frustum(br.end, s.branchRadius, br.node, s.branchRadius);
     }
     if (s.onModel) {
         b.frustum(s.trunkTop, rs, s.tipB, rs);
-        tip(s.contactB, s.tipB, rs);
+        tip(s.contactB, s.tipB, rs, tips);
         return;
     }
     const double raftTop = plate.raftTop();
@@ -388,6 +384,8 @@ std::string supportProblemText(SupportProblem p)
         return "a branch node is below the bottom of the trunk";
     case SupportProblem::BranchBlocked:
         return "a branch passes through the model";
+    case SupportProblem::TrunkAboveTip:
+        return "the trunk top is not below the contact point";
     }
     return {};
 }
@@ -449,9 +447,13 @@ BuiltSupport resolveSupport(const Support& s, const PlacedObject& self,
     }
     const double raftTop = plate.raftTop();
     out.branchRadius = s.params.branchDiameter * 0.5;
-    out.trunkTop = s.trunkTop ? self.linear * *s.trunkTop + self.translation : out.tipA;
-    out.connector = s.trunkTop.has_value() && length(out.trunkTop - out.tipA) > 1e-6;
-    out.connectorSteep = out.connector && isSteep(out.trunkTop, out.tipA, s.params.maxBranchAngle);
+    if (s.trunkTop) {
+        out.trunkTop = self.linear * *s.trunkTop + self.translation;
+        out.tipA = out.trunkTop; // the cone runs from the contact straight to the trunk top
+        out.tipSteep = isSteep(out.trunkTop, out.contactA, s.params.maxBranchAngle);
+    } else {
+        out.trunkTop = out.tipA;
+    }
     for (const SupportBranch& sb : s.branches) {
         BuiltSupport::Branch br;
         const Vec3d n = world(sb.tip, br.contact, br.end);
@@ -471,6 +473,9 @@ BuiltSupport resolveSupport(const Support& s, const PlacedObject& self,
     if (na.z > kMaxColumnNormalZ) {
         out.problem = SupportProblem::FacesUp;
         return out;
+    }
+    if (s.trunkTop && out.trunkTop.z > out.contactA.z - kMinTipDrop + 1e-9) {
+        return fail(SupportProblem::TrunkAboveTip);
     }
     if (out.tipA.z < raftTop + s.params.baseHeight || out.trunkTop.z < raftTop + s.params.baseHeight) {
         return fail(SupportProblem::BelowRaft);
@@ -517,7 +522,7 @@ bool isSteep(Vec3d lower, Vec3d upper, double maxAngleDeg)
 
 bool BuiltSupport::steep() const
 {
-    if (connectorSteep) {
+    if (tipSteep) {
         return true;
     }
     return std::any_of(branches.begin(), branches.end(), [](const Branch& b) { return b.steep; });
@@ -753,9 +758,6 @@ std::optional<SupportPick> pickSupport(const std::vector<BuiltSupport>& built, V
             take(capsule(s.tipA, s.tipB, r), Part::Trunk, -1);
             take(capsule(s.tipB, s.contactB, r), Part::Tip, -2);
         } else {
-            if (s.connector) {
-                take(capsule(s.tipA, s.trunkTop, r), Part::Connector, -1);
-            }
             for (std::size_t i = 0; i < s.branches.size(); ++i) {
                 const auto& b = s.branches[i];
                 take(capsule(b.contact, b.end, rb), Part::Tip, static_cast<int>(i));

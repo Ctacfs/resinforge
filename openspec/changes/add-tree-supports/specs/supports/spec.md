@@ -3,9 +3,9 @@
 ### Requirement: Support types
 The system SHALL offer three kinds of supports, each attached to a model:
 - **column**: a tip on the model surface (contact disc penetrating the model, cone along the surface normal), a
-  vertical **trunk** down to the raft ending in a widened base, and, when the trunk top is not at the end of the tip
-  cone, a straight **connector** joining them. The trunk top position SHALL be stored separately from the contact
-  point; a new column has its trunk top at the end of the tip cone (no connector);
+  vertical **trunk** down to the raft ending in a widened base. The end of the tip cone and the trunk top SHALL be one
+  point, stored separately from the contact point: a new column has it on the surface normal at the tip length; once
+  moved, the cone runs from the contact straight to it (there is no separate connector);
 - **model-to-model**: placed automatically instead of a column when the vertical path from the trunk top down is
   blocked by the same or another model; the trunk ends on the model surface below with a small tip;
 - **bridge**: created by picking two points on the model; each end has a tip along its surface normal and the tips
@@ -37,7 +37,7 @@ active tool SHALL be shown in the panel. In Place, a click on a model SHALL add 
 the current profile at the clicked surface point, and a ghost tip SHALL preview it under the cursor; the new support
 SHALL become the only selected support and the active one. In Edit, a click on a support SHALL select it (making it
 active). Pressing on a tip of a selected support and dragging SHALL slide only that contact point along the surface
-of its model while the trunk stays (the connector or branch tilts; the other end of a bridge stays); pressing on the
+of its model while the trunk stays (the tip cone or branch tilts; the other end of a bridge stays); pressing on the
 trunk of a selected support and dragging SHALL move the trunk horizontally (with its nodes and base) while all
 contact points stay. Supports are rebuilt live; drags that start elsewhere SHALL orbit/pan as usual. In all tools
 Ctrl+click on a support SHALL toggle it in the selection (a support added this way becomes active), Delete or X (as
@@ -55,12 +55,12 @@ select. Models are selected through the model list in this mode.
 
 #### Scenario: Drag a tip
 - **WHEN** a column is selected in the Edit tool and the user drags its tip 3 mm along the model
-- **THEN** the contact point follows the cursor on the surface, the trunk stays where it was, a connector joins the
-  tip cone to the trunk top, and one Ctrl+Z puts it back
+- **THEN** the contact point follows the cursor on the surface, the trunk stays where it was, the tip cone runs
+  from the new contact to the trunk top, and one Ctrl+Z puts it back
 
 #### Scenario: Drag a trunk
 - **WHEN** a support with two branches is selected and the user drags its trunk 4 mm sideways
-- **THEN** the trunk, its nodes and its base move 4 mm, all three contact points stay, and the connector and branches
+- **THEN** the trunk, its nodes and its base move 4 mm, all three contact points stay, and the tip cones and branches
   are rebuilt
 
 #### Scenario: Cancel a drag
@@ -196,7 +196,7 @@ support SHALL do nothing but explain why.
 The Free edit tool SHALL show handles at the trunk top and at every branch node of the selected supports. Dragging a
 handle SHALL move it up or down along the trunk (live rebuild, one undo step per drag, Esc or right button cancels);
 a node SHALL stay below the start of its branch and above the base, and the trunk top SHALL stay above every node
-and not rise above the end of the main tip's cone. Handles SHALL be large enough to grab easily (about 16 px).
+and stay at least 0.5 mm below the contact point of the main tip (whose cone ends at the trunk top). Handles SHALL be large enough to grab easily (about 16 px).
 Clicking a branch tip SHALL select that branch, and X or Delete SHALL then remove the branch instead of the support.
 Clicking elsewhere on a support SHALL select the support as in Edit.
 
@@ -209,18 +209,19 @@ Clicking elsewhere on a support SHALL select the support as in Edit.
 - **THEN** the node stops just below it
 
 #### Scenario: Trunk top of a plain column
-- **WHEN** the user drags the trunk top of a column without branches upward in Free edit
-- **THEN** it stops at the end of the tip cone; no trunk part grows above the tip
+- **WHEN** the user drags the trunk top of a column without branches up or down in Free edit
+- **THEN** the trunk top and the end of the tip cone move together (the cone gets shorter or longer); going up, it
+  stops 0.5 mm below the contact point
 
 #### Scenario: Remove a branch
 - **WHEN** the user clicks a branch tip in Free edit and presses X
 - **THEN** only that branch is removed and the support stays
 
 ### Requirement: Steep warning
-A connector or branch steeper than the support's maximum branch angle SHALL be drawn in a warning color distinct
+A main tip cone (with a moved trunk top) or branch steeper than the support's maximum branch angle SHALL be drawn in a warning color distinct
 from invalid (red) supports, and the panel SHALL show how many supports have steep parts. Steep supports SHALL still
 be sliced and exported.
 
 #### Scenario: Tip dragged far
-- **WHEN** the user drags a column tip 5 mm sideways while the tip cone ends 1 mm above the trunk top
-- **THEN** the connector is drawn in the warning color, the panel counts one steep support, and slicing includes it
+- **WHEN** the user drags a column tip 5 mm sideways while the trunk top is 1 mm below the contact
+- **THEN** the tip cone is drawn in the warning color, the panel counts one steep support, and slicing includes it

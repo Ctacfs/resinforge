@@ -123,7 +123,7 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   machine table); layout notes in `docs/formats/anycubic.md`. Export job: `SliceController::exportFile`.
 - `src/core/bvh.hpp` — BVH ray casts (cache per mesh, built in workers); `support.hpp` — supports (tips in mesh
   coordinates on `SceneObject::supports`, plate raft/lift in `SceneState::plate`), geometry (columns,
-  model-to-model, bridges, raft; trees: trunk top stored apart from the contact point, branches with node depths,
+  model-to-model, bridges, raft; trees: trunk top stored apart from the contact point and shared with the main tip's cone end, branches with node depths,
   `planBranch` for E, steep flags), validity and picking by part; `buildSupportChunk` + `buildRaft` for incremental
   rebuilds. `src/settings/supportprofilestore.hpp` — support profiles.
   App: `SupportController` (QML `Supports`: Place/Edit tools, selection, profiles, geometry cache, CPU picking via

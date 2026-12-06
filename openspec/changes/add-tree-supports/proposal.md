@@ -11,17 +11,17 @@ stem, and G keeps moving the whole support. Both need the stem position stored s
 ## What Changes
 
 - A support gets a **trunk**: a straight vertical stem whose top position is stored on the model separately from
-  the contact point. A short connector joins the tip cone to the trunk top when they are not aligned.
+  the contact point. The tip cone ends at the trunk top: moving the trunk top re-aims the cone from the contact.
 - **Branches**: extra tips joined to the trunk at a node by a straight branch. **E** with an active support, then
   clicks on the model, adds branches; the node height is chosen automatically (highest point where the branch is
   not steeper than the profile's maximum angle). E stays active until Esc.
 - **Active support** (as in Blender): the last selected or last placed support, drawn in its own highlight color;
   E grows branches from it. Placing a support makes it the selected and active one.
-- **Drag by part** in Edit: dragging a tip moves only that contact point (the trunk stays; the connector/branch
+- **Drag by part** in Edit: dragging a tip moves only that contact point (the trunk stays; the tip cone/branch
   tilts); dragging a trunk moves the trunk horizontally (contact points stay). G still moves whole supports.
 - **Free edit tool** (third tool next to Place and Edit): branch nodes and trunk tops are shown as handles and can
   be dragged up and down along the trunk; a branch end can be selected and removed with X.
-- **Steep warning**: a connector or branch steeper than the maximum angle is drawn in a warning color but still
+- **Steep warning**: a tip cone or branch steeper than the maximum angle is drawn in a warning color but still
   printed (unlike invalid supports, which are red and excluded).
 - **Support profiles**: new fields branch diameter (Light 0.6 / Medium 0.7 / Heavy 1.0 mm) and maximum branch
   angle (45° from vertical).
@@ -33,7 +33,7 @@ stem, and G keeps moving the whole support. Both need the stem position stored s
 - None.
 
 ### Modified Capabilities
-- `supports`: support types (trunk, connector, branches), Place/Edit tools (drag by part, active support), new
+- `supports`: support types (trunk, branches), Place/Edit tools (drag by part, active support), new
   requirements for branches with E, the Free edit tool and the steep warning; profiles, G move, following the
   model, history and performance cover branches.
 - `project-files`: supports in projects include trunk tops and branches.

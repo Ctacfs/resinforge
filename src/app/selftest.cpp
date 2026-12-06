@@ -2541,8 +2541,9 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
         }
         auto b1 = built(*trunkId);
         c->expect(std::abs(b1.contactA.x - (center->x + 2.3)) < 0.05 &&
-                      core::length(b1.trunkTop - b0.trunkTop) < 1e-6 && b1.connector,
-                  QStringLiteral("tip moved to %1, trunk stayed (%2 mm), connector")
+                      core::length(b1.trunkTop - b0.trunkTop) < 1e-6 &&
+                      core::length(b1.tipA - b1.trunkTop) < 1e-6,
+                  QStringLiteral("tip moved to %1, trunk stayed (%2 mm), cone to the trunk top")
                       .arg(b1.contactA.x - center->x)
                       .arg(core::length(b1.trunkTop - b0.trunkTop)));
         scene->undo();
@@ -2568,7 +2569,7 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
             QStringLiteral("trunk moved %1 mm, contact points stayed").arg(b1.trunkTop.x - b0.trunkTop.x));
         c->expect(std::abs(b1.branches[0].node.x - b1.trunkTop.x) < 1e-6,
                   QStringLiteral("nodes moved with the trunk"));
-        // A far trunk makes the connector steep: warning color, counted, still sliced.
+        // A far trunk makes the main tip steep: warning color, counted, still sliced.
         supports->displayItems();
         QCoreApplication::processEvents();
         c->expect(supports->steepCount() >= 1 && hasStyle(Style::Steep),
@@ -2611,19 +2612,25 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
                       b1.problem == core::SupportProblem::None,
                   QStringLiteral("node stops below its branch start"));
         scene->undo();
-        // The trunk top does not rise above the end of the main tip's cone.
+        // The trunk top (one point with the end of the main tip's cone) moves up and down; it stops just below
+        // the contact point.
         began = supports->beginTipDrag({}, {0, 0, -1}, 0);
+        if (began) {
+            supports->dragTip({b0.trunkTop.x + 40, b0.trunkTop.y, b0.trunkTop.z + 1.0}, {-1, 0, 0});
+        }
+        auto b2 = built(*trunkId);
+        c->expect(began && std::abs(b2.trunkTop.z - b0.trunkTop.z - 1.0) < 0.01 &&
+                      core::length(b2.tipA - b2.trunkTop) < 1e-6 && b2.problem == core::SupportProblem::None,
+                  QStringLiteral("trunk top up 1 mm (%1), the cone ends there").arg(b2.trunkTop.z - b0.trunkTop.z));
         if (began) {
             supports->dragTip({b0.trunkTop.x + 40, b0.trunkTop.y, b0.trunkTop.z + 30.0}, {-1, 0, 0});
             supports->endTipDrag(false);
         }
-        const auto b2 = built(*trunkId);
-        double highestNode = -1e9;
-        for (const auto& b : b2.branches) {
-            highestNode = std::max(highestNode, b.node.z);
-        }
-        c->expect(began && b2.trunkTop.z <= std::max(b2.tipA.z, highestNode + 0.5) + 1e-6,
-                  QStringLiteral("trunk top stops at the tip cone (%1 vs %2)").arg(b2.trunkTop.z).arg(b2.tipA.z));
+        b2 = built(*trunkId);
+        c->expect(began && std::abs(b2.trunkTop.z - (b2.contactA.z - core::kMinTipDrop)) < 1e-6,
+                  QStringLiteral("trunk top stops below the contact (%1 vs %2)")
+                      .arg(b2.trunkTop.z)
+                      .arg(b2.contactA.z));
         scene->undo();
         c->expect(findSupport(*trunkId) == start, QStringLiteral("one undo step for the trunk top drag"));
         // Select a branch by its tip and remove it with X.

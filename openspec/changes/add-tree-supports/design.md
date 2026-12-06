@@ -31,16 +31,17 @@ point. Node depths are measured along the world vertical from the trunk top, so 
 Alternative (nodes as model points) rejected: after a tilt they would leave the vertical trunk.
 
 ### D2. Geometry
-`BuiltSupport` gains the world trunk top, an optional connector (tip end of `a` → trunk top) and a list of built
+`BuiltSupport` gains the world trunk top, the end of tip `a`'s cone at the trunk top (one point; a moved trunk top
+re-aims the cone from the contact, `tipSteep` when steeper than the maximum angle; a trunk top less than 0.5 mm below
+the contact is invalid) and a list of built
 branches (tip contact, tip end, node, radius, steep flag). The trunk runs from the trunk top down to the foot (raft,
-or the model below for model-to-model, found from the trunk top as today). Branch radius = branchDiameter / 2;
-connectors use the stem radius. A segment is **steep** when its angle from the vertical exceeds
+or the model below for model-to-model, found from the trunk top as today). Branch radius = branchDiameter / 2. A segment is **steep** when its angle from the vertical exceeds
 `maxBranchAngle` (+0.5° tolerance so automatically placed nodes are never flagged).
 
-`SupportGeometry` gets `activeTips`/`activeStems` (the active support) and `steep` (steep connectors and branches
+`SupportGeometry` gets `activeTips`/`activeStems` (the active support) and `steep` (steep main tips and branches
 of valid supports). All of them except `invalid` are sliced. The renderer gives each its color: normal, selected,
-active (brighter yellow-orange, as in Blender), steep (magenta: orange is the selection color), invalid (red). Branch tips go to the tips mesh; branches and
-connectors to the stems mesh, so the View block's tip/stem visibility applies to them.
+active (brighter yellow-orange, as in Blender), steep (magenta: orange is the selection color), invalid (red). Branch tips go to the tips mesh; branches to
+the stems mesh, so the View block's tip/stem visibility applies to them.
 
 Validity: a support is invalid as today, plus when a node lies below the foot (model-to-model trunk shortened by a
 tilt) or a branch starts below its node. Branches take part in the existing model-intersection check.
@@ -52,9 +53,9 @@ height (+ a 1 mm margin), with the message "too far from the trunk". `d < stem r
 puts the node at `min(trunkTopZ, P.z)`. Stored as `nodeDepth = trunkTopZ − nodeZ`.
 
 ### D4. Picking by part
-`SupportPick` gains `part` (`Tip`, `Trunk`, `Connector`, `Branch`, `Base`) and `branch` (−1 for tip `a`, index for
+`SupportPick` gains `part` (`Tip`, `Trunk`, `Branch`; the base counts as the trunk) and `branch` (−1 for tip `a`, index for
 branches; bridge end `b` keeps today's handling). Edit maps `Tip` → contact drag of that tip, `Trunk`/`Base` →
-trunk drag, `Connector`/`Branch` → select only. Free edit handles are picked first, in screen space (nearest handle
+trunk drag, `Branch` → select only. Free edit handles are picked first, in screen space (nearest handle
 within 8 px), like the gizmo.
 
 ### D5. Drag by part
