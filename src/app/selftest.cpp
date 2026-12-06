@@ -1135,3 +1135,325 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
     };
     QTimer::singleShot(200, window, [start] { (*start)(); });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Project files
+
+#include "projectcontroller.h"
+
+namespace {
+struct Sequence
+{
+    std::shared_ptr<Checker> c = std::make_shared<Checker>();
+    std::shared_ptr<std::vector<std::function<void()>>> steps =
+        std::make_shared<std::vector<std::function<void()>>>();
+    std::shared_ptr<std::function<void()>> next = std::make_shared<std::function<void()>>();
+};
+} // namespace
+
+void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinController* resins,
+                        ProjectController* project, const QString& screenshot)
+{
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    const QString dir = QFileInfo(screenshot).absolutePath();
+    const QString projDir = dir + QStringLiteral("/proj");
+    QDir().mkpath(projDir);
+    const QString projectA = projDir + QStringLiteral("/a.rfproj");
+    const QString projectB = projDir + QStringLiteral("/b.rfproj");
+    const QString bundle = dir + QStringLiteral("/bundle.rfproj");
+    auto modelPath = std::make_shared<QString>();
+    auto finish = [=](bool crash) {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-project: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-project:   %s", qPrintable(f));
+        }
+        if (crash && ok) {
+            fflush(stdout);
+            fflush(stderr);
+            std::_Exit(EXIT_SUCCESS); // simulated crash: no cleanup, the recovery copy stays
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish(false);
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    // Runs `start`, then continues once `signal` fired (or fails after a timeout).
+    auto await = [=](auto signal, std::function<void()> start, std::function<void(bool)> check) {
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        auto done = std::make_shared<bool>(false);
+        *conn = QObject::connect(project, signal, window, [=](bool ok) {
+            QObject::disconnect(*conn);
+            *done = true;
+            check(ok);
+            later(50);
+        });
+        QTimer::singleShot(30000, window, [=] {
+            if (!*done) {
+                QObject::disconnect(*conn);
+                c->expect(false, QStringLiteral("project operation finished within 30 s"));
+                finish(false);
+            }
+        });
+        start();
+    };
+    auto placementOf = [=](int i) { return scene->scene().objects()[static_cast<std::size_t>(i)].placement; };
+
+    // 1. Wait for the model, change it and the resin, save.
+    steps->push_back([=] {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (scene->scene().objects().size() == 1 && !project->busy()) {
+                *modelPath = QString::fromStdString(scene->scene().objects()[0].source->path);
+                (*next)();
+            } else if (timer->elapsed() > 20000) {
+                c->expect(false, QStringLiteral("model loaded"));
+                finish(false);
+            } else {
+                QTimer::singleShot(50, window, *poll);
+            }
+        };
+        (*poll)();
+    });
+    steps->push_back([=] {
+        const auto& o = scene->scene().objects()[0];
+        c->expect(o.source && !o.source->sha256.empty() && o.source->size > 0,
+                  QStringLiteral("model source hashed"));
+        c->expect(project->modified(), QStringLiteral("a loaded model makes the untitled project modified"));
+        resinforge::core::Placement p = o.placement;
+        p.position = {12.5, -7.0};
+        p.rotationDeg = {0, 0, 30};
+        scene->setPlacement(o.id, p, {});
+        c->expect(resins->setField(QStringLiteral("normalExposureS"), 3.3), QStringLiteral("resin edit"));
+        c->expect(!project->save(), QStringLiteral("save without a file asks for one"));
+        await(
+            &ProjectController::saved, [=] { project->saveAs(QUrl::fromLocalFile(projectA)); },
+            [=](bool ok) {
+                c->expect(ok, QStringLiteral("saved a.rfproj: %1").arg(project->message()));
+                c->expect(!project->modified(), QStringLiteral("not modified after saving"));
+                c->expect(project->filePath() == projectA, QStringLiteral("file path set"));
+                c->expect(
+                    QFileInfo(projectA).size() < 20000,
+                    QStringLiteral("linked project is small (%1 bytes)").arg(QFileInfo(projectA).size()));
+                c->expect(project->recentProjects().value(0) == projectA, QStringLiteral("recent projects"));
+            });
+    });
+    // 2. Modified marker and undo back to the saved state.
+    steps->push_back([=] {
+        const auto& o = scene->scene().objects()[0];
+        resinforge::core::Placement p = o.placement;
+        p.position.x += 10;
+        scene->setPlacement(o.id, p, {});
+        c->expect(project->modified(), QStringLiteral("moving makes the project modified"));
+        scene->undo();
+        c->expect(!project->modified(), QStringLiteral("undo back to the saved state clears the marker"));
+        later(10);
+    });
+    // 3. Bundle.
+    steps->push_back([=] {
+        await(
+            &ProjectController::saved, [=] { project->saveBundle(QUrl::fromLocalFile(bundle)); },
+            [=](bool ok) {
+                c->expect(ok, QStringLiteral("bundle saved: %1").arg(project->message()));
+                c->expect(QFileInfo(bundle).size() > 100000,
+                          QStringLiteral("bundle holds the model (%1 bytes)").arg(QFileInfo(bundle).size()));
+                c->expect(project->filePath() == projectA, QStringLiteral("bundle keeps the project's file"));
+            });
+    });
+    // 4. Reopen: placement and resin edits restored.
+    steps->push_back([=] {
+        resins->reset();
+        scene->clear();
+        c->expect(project->modified(), QStringLiteral("clearing makes it modified"));
+        await(
+            &ProjectController::opened, [=] { project->open(QUrl::fromLocalFile(projectA)); },
+            [=](bool ok) {
+                c->expect(ok, QStringLiteral("reopened a.rfproj: %1").arg(project->message()));
+                c->expect(scene->scene().objects().size() == 1, QStringLiteral("one model after reopening"));
+                if (!scene->scene().objects().empty()) {
+                    c->near(placementOf(0).position.x, 12.5, QStringLiteral("x restored"));
+                    c->near(placementOf(0).rotationDeg.z, 30, QStringLiteral("rotation restored"));
+                }
+                c->near(resins->effective().normalExposureS, 3.3, QStringLiteral("resin edit restored"));
+                c->expect(resins->modified(), QStringLiteral("resin edit restored as an unsaved edit"));
+                c->expect(project->profileWarnings().isEmpty(), QStringLiteral("no profile warning"));
+                c->expect(!project->modified(), QStringLiteral("not modified after opening"));
+            });
+    });
+    // 5. Missing linked file: placeholder; the bundle still opens.
+    steps->push_back([=] {
+        c->expect(QFile::rename(*modelPath, *modelPath + QStringLiteral(".away")),
+                  QStringLiteral("model moved away"));
+        await(
+            &ProjectController::opened, [=] { project->open(QUrl::fromLocalFile(projectA)); },
+            [=](bool ok) {
+                c->expect(ok, QStringLiteral("project opens with a missing model"));
+                c->expect(scene->scene().objects().empty() && scene->missing().size() == 1,
+                          QStringLiteral("missing model kept as a placeholder"));
+                c->expect(scene->count() == 1 && scene->isMissingRow(0),
+                          QStringLiteral("listed in the model list"));
+                c->expect(project->message().contains(QStringLiteral("Not found")),
+                          QStringLiteral("missing model reported: %1").arg(project->message()));
+            });
+    });
+    steps->push_back([=] {
+        await(
+            &ProjectController::opened, [=] { project->open(QUrl::fromLocalFile(bundle)); },
+            [=](bool ok) {
+                c->expect(ok && scene->scene().objects().size() == 1 && scene->missing().empty(),
+                          QStringLiteral("bundle opens without the STL file"));
+                if (!scene->scene().objects().empty()) {
+                    c->expect(scene->scene().objects()[0].source->embedded(),
+                              QStringLiteral("bundle model embedded"));
+                }
+            });
+    });
+    // 6. Locate the missing file, then a changed file.
+    steps->push_back([=] {
+        await(
+            &ProjectController::opened, [=] { project->open(QUrl::fromLocalFile(projectA)); },
+            [=](bool) {
+                project->locate(0, QUrl::fromLocalFile(*modelPath + QStringLiteral(".away")));
+                c->expect(scene->scene().objects().size() == 1 && scene->missing().empty(),
+                          QStringLiteral("located model loaded"));
+                if (!scene->scene().objects().empty()) {
+                    c->near(placementOf(0).position.x, 12.5,
+                            QStringLiteral("located model keeps its placement"));
+                }
+                QFile::rename(*modelPath + QStringLiteral(".away"), *modelPath);
+                QFile f(*modelPath);
+                if (f.open(QIODevice::ReadWrite)) {
+                    f.seek(10); // header bytes: still a valid STL, different checksum
+                    f.write("changed!");
+                }
+            });
+    });
+    steps->push_back([=] {
+        await(
+            &ProjectController::opened, [=] { project->open(QUrl::fromLocalFile(projectA)); },
+            [=](bool ok) {
+                c->expect(ok && scene->scene().objects().size() == 1, QStringLiteral("changed model loads"));
+                if (!scene->scene().objects().empty()) {
+                    c->expect(scene->isChanged(scene->scene().objects()[0].source.get()),
+                              QStringLiteral("changed model flagged"));
+                    c->near(placementOf(0).position.x, 12.5,
+                            QStringLiteral("changed model keeps its placement"));
+                }
+                c->expect(project->message().contains(QStringLiteral("Changed")),
+                          QStringLiteral("changed model reported: %1").arg(project->message()));
+            });
+    });
+    // 7. Resin checksum warning.
+    steps->push_back([=] {
+        project->clearMessage();
+        const QVariantMap r = resins->saveAs(QStringLiteral("Project test resin"));
+        c->expect(r.value(QStringLiteral("ok")).toBool() ||
+                      r.value(QStringLiteral("error")).toString().isEmpty(),
+                  QStringLiteral("resin saved as a user profile"));
+        resins->setField(QStringLiteral("bottomExposureS"), 33.0);
+        await(
+            &ProjectController::saved, [=] { project->saveAs(QUrl::fromLocalFile(projectB)); },
+            [=](bool ok) { c->expect(ok, QStringLiteral("saved b.rfproj")); });
+    });
+    steps->push_back([=] {
+        resins->setField(QStringLiteral("bottomExposureS"), 44.0);
+        resins->save(); // the profile itself changes after the project was saved
+        c->near(resins->stored().bottomExposureS, 44, QStringLiteral("profile saved with 44 s"));
+        await(
+            &ProjectController::opened, [=] { project->open(QUrl::fromLocalFile(projectB)); },
+            [=](bool ok) {
+                c->expect(ok, QStringLiteral("reopened b.rfproj"));
+                const QVariantList w = project->profileWarnings();
+                c->expect(w.size() == 1, QStringLiteral("one profile warning (got %1)").arg(w.size()));
+                if (w.size() == 1) {
+                    const QVariantMap m = w[0].toMap();
+                    const QVariantList diffs = m.value(QStringLiteral("diffs")).toList();
+                    c->expect(m.value(QStringLiteral("kind")).toString() == QLatin1String("resin") &&
+                                  diffs.size() == 1 &&
+                                  diffs[0].toMap().value(QStringLiteral("field")).toString() ==
+                                      QLatin1String("bottomExposureS"),
+                              QStringLiteral("warning lists the bottom exposure"));
+                }
+                c->near(resins->effective().bottomExposureS, 44,
+                        QStringLiteral("local profile kept until the choice"));
+                project->useProjectProfiles();
+                c->near(resins->effective().bottomExposureS, 33, QStringLiteral("project value used"));
+                c->expect(project->profileWarnings().isEmpty(), QStringLiteral("warning cleared"));
+                c->expect(!project->modified(), QStringLiteral("project values are not a change"));
+            });
+    });
+    // 8. Recovery copy, then a simulated crash.
+    steps->push_back([=] {
+        const auto& o = scene->scene().objects()[0];
+        resinforge::core::Placement p = o.placement;
+        p.position = {-20, 15};
+        scene->setPlacement(o.id, p, {});
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(project, &ProjectController::recoveryWritten, window, [=](bool ok) {
+            QObject::disconnect(*conn);
+            c->expect(ok && QFileInfo::exists(project->recoveryFile()),
+                      QStringLiteral("recovery copy written"));
+            finish(true);
+        });
+        project->writeRecoveryNow();
+        QTimer::singleShot(20000, window, [=] {
+            c->expect(false, QStringLiteral("recovery copy within 20 s"));
+            finish(false);
+        });
+    });
+    (*next)();
+}
+
+void runRecoverySelfTest(QQuickWindow* window, SceneController* scene, ProjectController* project,
+                         const QString& screenshot)
+{
+    auto c = std::make_shared<Checker>();
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-recovery: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-recovery:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    QTimer::singleShot(300, window, [=] {
+        c->expect(project->recoveryAvailable(), QStringLiteral("restore offered after the crash"));
+        const QImage offer = window->grabWindow();
+        Q_UNUSED(offer);
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(project, &ProjectController::opened, window, [=](bool ok) {
+            QObject::disconnect(*conn);
+            c->expect(ok && scene->scene().objects().size() == 1, QStringLiteral("recovery restored"));
+            if (!scene->scene().objects().empty()) {
+                c->near(scene->scene().objects()[0].placement.position.x, -20,
+                        QStringLiteral("unsaved move restored"));
+            }
+            c->expect(project->modified(), QStringLiteral("restored work is unsaved"));
+            c->expect(project->filePath().endsWith(QStringLiteral("b.rfproj")),
+                      QStringLiteral("Save points at the original project (%1)").arg(project->filePath()));
+            c->expect(!project->recoveryAvailable(), QStringLiteral("offer gone"));
+            QTimer::singleShot(200, window, finish);
+        });
+        project->restoreRecovery();
+        QTimer::singleShot(20000, window, [=] {
+            c->expect(false, QStringLiteral("restore within 20 s"));
+            finish();
+        });
+    });
+}

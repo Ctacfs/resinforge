@@ -447,3 +447,11 @@ QVariantMap ResinController::exportPrusa(const QUrl& file) const
     }
     return {{QStringLiteral("ok"), true}};
 }
+
+const core::ResinProfile& ResinController::stored() const
+{
+    if (const auto* e = m_store.find(m_currentId)) {
+        return e->profile;
+    }
+    return m_effective;
+}

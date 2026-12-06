@@ -54,3 +54,15 @@ class TransformController;
 // cancellation; screenshot of the layer preview; exit 0/1.
 void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformController* transform,
                       ResinController* resins, SliceController* slicing, const QString& screenshot);
+
+class ProjectController;
+
+// --self-test-project: needs one model on the command line (in a scratch directory) plus isolated
+// --profiles-dir and --recovery-dir. Save/reopen round trip (placement, resin edits, modified marker, undo
+// back to the saved state), bundle, missing and changed linked files, resin checksum warning and "use
+// project values", then writes a recovery copy and exits without cleanup (simulated crash, exit code 0/1).
+// --self-test-recovery: the next start; checks the restore offer and restores it; exit 0/1.
+void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinController* resins,
+                        ProjectController* project, const QString& screenshot);
+void runRecoverySelfTest(QQuickWindow* window, SceneController* scene, ProjectController* project,
+                         const QString& screenshot);

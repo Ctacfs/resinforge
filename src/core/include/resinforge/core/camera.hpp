@@ -47,7 +47,10 @@ public:
     // closer than it pushes the target forward ("dolly through").
     void setCloseRange(float mm) { m_closeRange = mm; }
     [[nodiscard]] float closeRange() const { return m_closeRange; }
-    [[nodiscard]] float speedDistance() const { return m_distance > m_closeRange ? m_distance : m_closeRange; }
+    [[nodiscard]] float speedDistance() const
+    {
+        return m_distance > m_closeRange ? m_distance : m_closeRange;
+    }
     [[nodiscard]] Quat orientation() const { return m_orientation; }
 
     [[nodiscard]] Vec3 right() const { return m_orientation.rotate({1, 0, 0}); }

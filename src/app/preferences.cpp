@@ -10,10 +10,13 @@ Preferences* s_instance = nullptr;
 }
 
 Preferences::Preferences(std::unique_ptr<settings::SettingsStore> store, QObject* parent)
-    : QObject(parent), m_store(std::move(store)), m_sm(m_store->loadSpaceMouse()), m_mouse(m_store->loadMouse()),
-      m_appliedSm(m_sm), m_appliedMouse(m_mouse), m_models(m_store->loadModels()), m_appliedModels(m_models),
-      m_nav(m_store->loadNavigation()), m_appliedNav(m_nav)
+    : QObject(parent), m_store(std::move(store)), m_sm(m_store->loadSpaceMouse()),
+      m_mouse(m_store->loadMouse()), m_appliedSm(m_sm), m_appliedMouse(m_mouse),
+      m_models(m_store->loadModels()), m_appliedModels(m_models), m_nav(m_store->loadNavigation()),
+      m_appliedNav(m_nav)
 {
+    m_project = m_store->loadProject();
+    m_appliedProject = m_project;
     Q_ASSERT(!s_instance);
     s_instance = this;
 }
@@ -119,10 +122,39 @@ void Preferences::updateModels(core::ModelSettings next)
     }
 }
 
+void Preferences::updateProject(core::ProjectSettings next)
+{
+    next.clamp();
+    if (next == m_project) {
+        return;
+    }
+    const bool wasDirty = dirty();
+    m_project = next;
+    emit projectChanged();
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
+}
+
+void Preferences::setProjectAutosave(bool v)
+{
+    auto s = m_project;
+    s.autosave = v;
+    updateProject(s);
+}
+
+void Preferences::setProjectAutosaveMinutes(int v)
+{
+    auto s = m_project;
+    s.autosaveMinutes = v;
+    updateProject(s);
+}
+
 void Preferences::setImportDefaultUnit(int v)
 {
     auto s = m_models;
-    s.defaultUnit = (v == 1) ? core::ModelUnit::Centimeter : (v == 2 ? core::ModelUnit::Inch : core::ModelUnit::Millimeter);
+    s.defaultUnit = (v == 1) ? core::ModelUnit::Centimeter
+                             : (v == 2 ? core::ModelUnit::Inch : core::ModelUnit::Millimeter);
     updateModels(s);
 }
 
@@ -221,6 +253,8 @@ void Preferences::restoreDefaults(const QString& section)
         updateMouse({});
     } else if (section == QLatin1String("models") || section == QLatin1String("import")) {
         updateModels({});
+    } else if (section == QLatin1String("project")) {
+        updateProject({});
     }
 }
 
@@ -233,7 +267,9 @@ void Preferences::apply()
     m_store->save(m_mouse);
     m_store->save(m_models);
     m_store->save(m_nav);
+    m_store->save(m_project);
     m_store->sync();
+    m_appliedProject = m_project;
     m_appliedNav = m_nav;
     m_appliedSm = m_sm;
     m_appliedMouse = m_mouse;
@@ -247,6 +283,7 @@ void Preferences::revert()
     updateMouse(m_appliedMouse);
     updateModels(m_appliedModels);
     updateNavigation(m_appliedNav);
+    updateProject(m_appliedProject);
 }
 
 void Preferences::saveModelSpacing(double mm)

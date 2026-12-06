@@ -175,9 +175,8 @@ std::vector<ObjectId> Scene::duplicate(const std::vector<ObjectId>& ids, double 
 void Scene::remove(const std::vector<ObjectId>& ids)
 {
     SceneState next = m_history.current();
-    std::erase_if(next.objects, [&](const SceneObject& o) {
-        return std::find(ids.begin(), ids.end(), o.id) != ids.end();
-    });
+    std::erase_if(next.objects,
+                  [&](const SceneObject& o) { return std::find(ids.begin(), ids.end(), o.id) != ids.end(); });
     commit(std::move(next));
 }
 
@@ -187,7 +186,10 @@ void Scene::clear()
 }
 
 namespace {
-std::string objectKey(const std::string& key, ObjectId id) { return key.empty() ? key : key + "#" + std::to_string(id); }
+std::string objectKey(const std::string& key, ObjectId id)
+{
+    return key.empty() ? key : key + "#" + std::to_string(id);
+}
 } // namespace
 
 bool Scene::setPlacement(ObjectId id, Placement placement, const std::string& mergeKey, bool gesture)

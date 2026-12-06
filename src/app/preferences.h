@@ -5,7 +5,6 @@
 
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
-
 #include <memory>
 
 class QQmlEngine;
@@ -30,11 +29,13 @@ class Preferences : public QObject
     Q_PROPERTY(bool smInvertRy READ smInvertRy WRITE setSmInvertRy NOTIFY spaceMouseChanged)
     Q_PROPERTY(bool smInvertRz READ smInvertRz WRITE setSmInvertRz NOTIFY spaceMouseChanged)
     Q_PROPERTY(double smSensitivity READ smSensitivity WRITE setSmSensitivity NOTIFY spaceMouseChanged)
-    Q_PROPERTY(double smTranslationSpeed READ smTranslationSpeed WRITE setSmTranslationSpeed NOTIFY spaceMouseChanged)
+    Q_PROPERTY(double smTranslationSpeed READ smTranslationSpeed WRITE setSmTranslationSpeed NOTIFY
+                   spaceMouseChanged)
     Q_PROPERTY(double smRotationSpeed READ smRotationSpeed WRITE setSmRotationSpeed NOTIFY spaceMouseChanged)
     Q_PROPERTY(double smDeadZone READ smDeadZone WRITE setSmDeadZone NOTIFY spaceMouseChanged)
     // Navigation (mouse and SpaceMouse)
-    Q_PROPERTY(bool navDoubleClickPivot READ navDoubleClickPivot WRITE setNavDoubleClickPivot NOTIFY navigationChanged)
+    Q_PROPERTY(bool navDoubleClickPivot READ navDoubleClickPivot WRITE setNavDoubleClickPivot NOTIFY
+                   navigationChanged)
     Q_PROPERTY(bool navShowPivot READ navShowPivot WRITE setNavShowPivot NOTIFY navigationChanged)
     Q_PROPERTY(double navCloseRange READ navCloseRange WRITE setNavCloseRange NOTIFY navigationChanged)
     Q_PROPERTY(double minCloseRange READ minCloseRange CONSTANT)
@@ -48,6 +49,9 @@ class Preferences : public QObject
     Q_PROPERTY(int importDefaultUnit READ importDefaultUnit WRITE setImportDefaultUnit NOTIFY modelsChanged)
     Q_PROPERTY(double modelSpacing READ modelSpacing WRITE setModelSpacing NOTIFY modelsChanged)
     Q_PROPERTY(double maxModelSpacing READ maxModelSpacing CONSTANT)
+    Q_PROPERTY(bool projectAutosave READ projectAutosave WRITE setProjectAutosave NOTIFY projectChanged)
+    Q_PROPERTY(int projectAutosaveMinutes READ projectAutosaveMinutes WRITE setProjectAutosaveMinutes NOTIFY
+                   projectChanged)
     // Limits for the UI.
     Q_PROPERTY(double minFactor READ minFactor CONSTANT)
     Q_PROPERTY(double maxFactor READ maxFactor CONSTANT)
@@ -57,7 +61,8 @@ class Preferences : public QObject
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
 
 public:
-    explicit Preferences(std::unique_ptr<resinforge::settings::SettingsStore> store, QObject* parent = nullptr);
+    explicit Preferences(std::unique_ptr<resinforge::settings::SettingsStore> store,
+                         QObject* parent = nullptr);
     // Current printer profile id (application state, saved immediately; not part of OK/Cancel).
     QString currentPrinter() const;
     void saveCurrentPrinter(const QString& id);
@@ -81,6 +86,11 @@ public:
     void setNavShowPivot(bool v);
     void setNavCloseRange(double v);
     const resinforge::core::ModelSettings& models() const { return m_models; }
+    const resinforge::core::ProjectSettings& project() const { return m_project; }
+    bool projectAutosave() const { return m_project.autosave; }
+    int projectAutosaveMinutes() const { return m_project.autosaveMinutes; }
+    void setProjectAutosave(bool v);
+    void setProjectAutosaveMinutes(int v);
 
     bool smCameraMode() const { return m_sm.mode == resinforge::core::SpaceMouseMode::Camera; }
     bool smRoll() const { return m_sm.roll; }
@@ -108,7 +118,7 @@ public:
     bool dirty() const
     {
         return m_sm != m_appliedSm || m_mouse != m_appliedMouse || m_models != m_appliedModels ||
-               m_nav != m_appliedNav;
+               m_nav != m_appliedNav || m_project != m_appliedProject;
     }
 
     void setSmCameraMode(bool v);
@@ -130,7 +140,8 @@ public:
     void setImportDefaultUnit(int v);
     void setModelSpacing(double v);
 
-    // section: "navigation", "spacemouse", "mouse" or "models". Like any edit, it needs apply() to be saved.
+    // section: "navigation", "spacemouse", "mouse", "models" or "project". Like any edit, it needs apply() to
+    // be saved.
     Q_INVOKABLE void restoreDefaults(const QString& section);
     // Saves the current values.
     Q_INVOKABLE void apply();
@@ -146,6 +157,7 @@ signals:
     void mouseChanged();
     void navigationChanged();
     void modelsChanged();
+    void projectChanged();
     void dirtyChanged();
 
 private:
@@ -154,6 +166,7 @@ private:
     void updateMouse(resinforge::core::MouseSettings next);
     void updateNavigation(resinforge::core::NavigationSettings next);
     void updateModels(resinforge::core::ModelSettings next);
+    void updateProject(resinforge::core::ProjectSettings next);
 
     std::unique_ptr<resinforge::settings::SettingsStore> m_store;
     resinforge::core::SpaceMouseSettings m_sm;
@@ -164,4 +177,6 @@ private:
     resinforge::core::ModelSettings m_appliedModels;
     resinforge::core::NavigationSettings m_nav;
     resinforge::core::NavigationSettings m_appliedNav;
+    resinforge::core::ProjectSettings m_project;
+    resinforge::core::ProjectSettings m_appliedProject;
 };

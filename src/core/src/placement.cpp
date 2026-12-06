@@ -11,11 +11,19 @@ namespace resinforge::core {
 double unitFactor(ModelUnit unit)
 {
     switch (unit) {
-    case ModelUnit::Centimeter: return 10.0;
-    case ModelUnit::Inch: return 25.4;
-    case ModelUnit::Millimeter: break;
+    case ModelUnit::Centimeter:
+        return 10.0;
+    case ModelUnit::Inch:
+        return 25.4;
+    case ModelUnit::Millimeter:
+        break;
     }
     return 1.0;
+}
+
+void ProjectSettings::clamp()
+{
+    autosaveMinutes = std::clamp(autosaveMinutes, kMinMinutes, kMaxMinutes);
 }
 
 void ModelSettings::clamp()
@@ -125,7 +133,8 @@ Vec3d eulerFromRotation(const Mat3d& r)
 
 Mat3d linearPart(const Placement& p)
 {
-    return Mat3d::scale(p.scale) * rotationFromEuler(p.rotationDeg) * p.base * Mat3d::uniform(unitFactor(p.unit));
+    return Mat3d::scale(p.scale) * rotationFromEuler(p.rotationDeg) * p.base *
+           Mat3d::uniform(unitFactor(p.unit));
 }
 
 namespace {
@@ -140,9 +149,12 @@ Boundsd boundsRange(const float* pos, std::size_t vertexBegin, std::size_t verte
         const double wx = m[0][0] * x + m[0][1] * y + m[0][2] * z;
         const double wy = m[1][0] * x + m[1][1] * y + m[1][2] * z;
         const double wz = m[2][0] * x + m[2][1] * y + m[2][2] * z;
-        mnx = std::min(mnx, wx); mxx = std::max(mxx, wx);
-        mny = std::min(mny, wy); mxy = std::max(mxy, wy);
-        mnz = std::min(mnz, wz); mxz = std::max(mxz, wz);
+        mnx = std::min(mnx, wx);
+        mxx = std::max(mxx, wx);
+        mny = std::min(mny, wy);
+        mxy = std::max(mxy, wy);
+        mnz = std::min(mnz, wz);
+        mxz = std::max(mxz, wz);
     }
     Boundsd b;
     b.valid = vertexEnd > vertexBegin;
@@ -185,7 +197,8 @@ Boundsd transformedBounds(std::span<const float> positions, const Mat3d& linear)
         for (std::size_t c = 1; c < chunks; ++c) {
             const std::size_t begin = c * per;
             const std::size_t end = std::min(vertices, begin + per);
-            threads.emplace_back([&, c, begin, end] { partial[c] = boundsRange(positions.data(), begin, end, linear); });
+            threads.emplace_back(
+                [&, c, begin, end] { partial[c] = boundsRange(positions.data(), begin, end, linear); });
         }
         partial[0] = boundsRange(positions.data(), 0, std::min(vertices, per), linear);
         for (auto& t : threads) {
@@ -227,12 +240,18 @@ unsigned volumeViolations(const Boundsd& world, const BuildVolume& volume)
     }
     constexpr double tol = 1e-3;
     unsigned v = kInsideVolume;
-    if (world.min.x < -volume.width / 2 - tol) v |= kBeyondXMin;
-    if (world.max.x > volume.width / 2 + tol) v |= kBeyondXMax;
-    if (world.min.y < -volume.depth / 2 - tol) v |= kBeyondYMin;
-    if (world.max.y > volume.depth / 2 + tol) v |= kBeyondYMax;
-    if (world.min.z < -tol) v |= kBelowPlate;
-    if (world.max.z > volume.height + tol) v |= kAboveTop;
+    if (world.min.x < -volume.width / 2 - tol)
+        v |= kBeyondXMin;
+    if (world.max.x > volume.width / 2 + tol)
+        v |= kBeyondXMax;
+    if (world.min.y < -volume.depth / 2 - tol)
+        v |= kBeyondYMin;
+    if (world.max.y > volume.depth / 2 + tol)
+        v |= kBeyondYMax;
+    if (world.min.z < -tol)
+        v |= kBelowPlate;
+    if (world.max.z > volume.height + tol)
+        v |= kAboveTop;
     return v;
 }
 

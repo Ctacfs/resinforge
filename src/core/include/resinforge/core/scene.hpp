@@ -21,8 +21,8 @@ using ObjectId = std::uint64_t;
 // Where a mesh came from (for project files). Shared by all objects using the same mesh.
 struct ModelSource
 {
-    std::string path;      // absolute path of the file it was loaded from (empty when unknown)
-    std::string sha256;    // lowercase hex of the file bytes
+    std::string path;   // absolute path of the file it was loaded from (empty when unknown)
+    std::string sha256; // lowercase hex of the file bytes
     std::uint64_t size = 0;
     std::string extension; // lowercase, without the dot ("stl")
     // The original file bytes when the model is embedded in the project; null when linked to `path`.
@@ -42,7 +42,8 @@ struct SceneObject
 
     bool operator==(const SceneObject& o) const
     {
-        return id == o.id && mesh == o.mesh && name == o.name && placement == o.placement && source == o.source;
+        return id == o.id && mesh == o.mesh && name == o.name && placement == o.placement &&
+               source == o.source;
     }
 };
 
@@ -110,7 +111,8 @@ public:
     void clear();
     // Records a new placement for one object; mergeKey merges consecutive edits (see History).
     // gesture: part of one interactive gesture (gizmo drag): all pushes with the key form one undo step.
-    bool setPlacement(ObjectId id, Placement placement, const std::string& mergeKey = {}, bool gesture = false);
+    bool setPlacement(ObjectId id, Placement placement, const std::string& mergeKey = {},
+                      bool gesture = false);
     // End / cancel a gesture started with setPlacement(id, ..., key, true).
     void endGesture(ObjectId id, const std::string& key);
     bool cancelGesture(ObjectId id, const std::string& key);
@@ -125,7 +127,7 @@ public:
     // Selection (not part of the history).
     [[nodiscard]] const std::vector<ObjectId>& selection() const { return m_selection; }
     [[nodiscard]] bool isSelected(ObjectId id) const;
-    void select(ObjectId id);         // only this one (0 clears)
+    void select(ObjectId id); // only this one (0 clears)
     void toggle(ObjectId id);
     void setSelection(std::vector<ObjectId> ids);
     void selectAll();

@@ -30,6 +30,7 @@ qt_add_qml_module(resinforge
         qml/SpaceMousePage.qml
         qml/MousePage.qml
         qml/ModelsPage.qml
+        qml/ProjectPage.qml
         qml/FactorSlider.qml
         qml/AxisIndicator.qml
         qml/NumberField.qml
@@ -49,6 +50,7 @@ qt_add_qml_module(resinforge
         printercontroller.h printercontroller.cpp
         resincontroller.h resincontroller.cpp
         slicecontroller.h slicecontroller.cpp
+        projectcontroller.h projectcontroller.cpp
         layerpreviewitem.h layerpreviewitem.cpp
         selftest.h selftest.cpp
 )
@@ -66,7 +68,7 @@ qt_add_shaders(resinforge "resinforge_shaders"
 
 target_link_libraries(resinforge PRIVATE
     Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent
-    resinforge::core resinforge::input resinforge::settings_store resinforge::settings)
+    resinforge::core resinforge::input resinforge::settings_store resinforge::project resinforge::settings)
 
 set_target_properties(resinforge PROPERTIES
     WIN32_EXECUTABLE ON

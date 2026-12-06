@@ -2,6 +2,7 @@
 #include "printercontroller.h"
 #include "resincontroller.h"
 #include "slicecontroller.h"
+#include "projectcontroller.h"
 #include "scenecontroller.h"
 #include "selftest.h"
 #include "transformcontroller.h"
@@ -11,6 +12,7 @@
 
 #include <QCommandLineParser>
 #include <QDir>
+#include <QStandardPaths>
 #include <QElapsedTimer>
 #include <QApplication>
 #include <QLoggingCategory>
@@ -128,7 +130,23 @@ int main(int argc, char* argv[])
                                                         "location."),
                                          QStringLiteral("dir"));
     parser.addOption(profilesDirOption);
-    parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Model to open (STL)."), QStringLiteral("[file]"));
+    QCommandLineOption recoveryDirOption(QStringLiteral("recovery-dir"),
+                                         QStringLiteral("Use <dir> for crash-recovery copies instead of the default "
+                                                        "location."),
+                                         QStringLiteral("dir"));
+    parser.addOption(recoveryDirOption);
+    QCommandLineOption projectTestOption(QStringLiteral("self-test-project"),
+                                         QStringLiteral("Development: project save/open/bundle/missing model/profile "
+                                                        "warning/recovery checks (use with --profiles-dir and "
+                                                        "--recovery-dir), screenshot, exit 0/1."),
+                                         QStringLiteral("png"));
+    parser.addOption(projectTestOption);
+    QCommandLineOption recoveryTestOption(QStringLiteral("self-test-recovery"),
+                                          QStringLiteral("Development: the start after --self-test-project; checks "
+                                                         "the restore offer, screenshot, exit 0/1."),
+                                          QStringLiteral("png"));
+    parser.addOption(recoveryTestOption);
+    parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Model (STL) or project (.rfproj) to open."), QStringLiteral("[file]"));
     parser.process(app);
 
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
@@ -159,6 +177,11 @@ int main(int argc, char* argv[])
                      [&] { scene.setBuildVolume(printers.current().buildVolume()); });
     TransformController transform(&scene);
     SliceController slicing(&scene, &printers, &resins);
+    const QString recoveryDir =
+        parser.isSet(recoveryDirOption)
+            ? parser.value(recoveryDirOption)
+            : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/recovery");
+    ProjectController project(&scene, &printers, &resins, recoveryDir);
 
     QQmlApplicationEngine engine;
     QUrl initialFile;
@@ -329,6 +352,16 @@ int main(int argc, char* argv[])
     if (parser.isSet(sliceTestOption) && !engine.rootObjects().isEmpty()) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runSliceSelfTest(window, &scene, &transform, &resins, &slicing, parser.value(sliceTestOption));
+        }
+    }
+    if (parser.isSet(projectTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runProjectSelfTest(window, &scene, &resins, &project, parser.value(projectTestOption));
+        }
+    }
+    if (parser.isSet(recoveryTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runRecoverySelfTest(window, &scene, &project, parser.value(recoveryTestOption));
         }
     }
     if (parser.isSet(copiesOption)) {

@@ -1,10 +1,8 @@
 #include "resinforge/project/zip.hpp"
 
 #include <QIODevice>
-
-#include <miniz.h>
-
 #include <cstring>
+#include <miniz.h>
 
 namespace resinforge::project {
 

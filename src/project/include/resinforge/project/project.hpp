@@ -11,7 +11,6 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QString>
-
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -60,10 +59,10 @@ struct ProjectDoc
     std::vector<SourceRecord> sources;
     std::vector<ModelRecord> models;
     ProfileRecord printer;
-    ProfileRecord resin;          // the effective values (stored profile + unsaved edits)
-    QString resinStoredChecksum;  // checksum of the resin profile as stored, without the unsaved edits
-    QJsonObject camera;           // opaque to this library
-    QString originalPath;         // recovery copies: the project file the session belongs to
+    ProfileRecord resin;         // the effective values (stored profile + unsaved edits)
+    QString resinStoredChecksum; // checksum of the resin profile as stored, without the unsaved edits
+    QJsonObject camera;          // opaque to this library
+    QString originalPath;        // recovery copies: the project file the session belongs to
     QString appVersion;
     int checksumVersion = kChecksumVersion;
 };
@@ -90,7 +89,10 @@ class Container
 public:
     bool open(QByteArray data, QString* error);
     [[nodiscard]] const ProjectDoc& doc() const { return m_doc; }
-    std::optional<std::vector<char>> read(const QString& entry, QString* error) const { return m_zip.read(entry, error); }
+    std::optional<std::vector<char>> read(const QString& entry, QString* error) const
+    {
+        return m_zip.read(entry, error);
+    }
 
 private:
     ZipReader m_zip;

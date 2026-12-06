@@ -8,7 +8,6 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-
 #include <cmath>
 #include <set>
 
@@ -17,7 +16,10 @@ namespace resinforge::project {
 namespace {
 const QString kFormatName = QStringLiteral("resinforge-project");
 
-QJsonArray vec3(const core::Vec3d& v) { return {v.x, v.y, v.z}; }
+QJsonArray vec3(const core::Vec3d& v)
+{
+    return {v.x, v.y, v.z};
+}
 bool readVec3(const QJsonValue& v, core::Vec3d& out)
 {
     const QJsonArray a = v.toArray();
@@ -31,9 +33,12 @@ bool readVec3(const QJsonValue& v, core::Vec3d& out)
 QString unitName(core::ModelUnit u)
 {
     switch (u) {
-    case core::ModelUnit::Centimeter: return QStringLiteral("cm");
-    case core::ModelUnit::Inch: return QStringLiteral("inch");
-    case core::ModelUnit::Millimeter: break;
+    case core::ModelUnit::Centimeter:
+        return QStringLiteral("cm");
+    case core::ModelUnit::Inch:
+        return QStringLiteral("inch");
+    case core::ModelUnit::Millimeter:
+        break;
     }
     return QStringLiteral("mm");
 }
@@ -74,8 +79,14 @@ QString checksumOf(const QJsonObject& o)
     return QString::fromLatin1(QCryptographicHash::hash(canonical, QCryptographicHash::Sha256).toHex());
 }
 
-QString number(double v) { return QString::number(v, 'g', 10); }
-QString yesNo(bool b) { return b ? QStringLiteral("yes") : QStringLiteral("no"); }
+QString number(double v)
+{
+    return QString::number(v, 'g', 10);
+}
+QString yesNo(bool b)
+{
+    return b ? QStringLiteral("yes") : QStringLiteral("no");
+}
 } // namespace
 
 QJsonObject placementToJson(const core::Placement& p)
@@ -125,10 +136,11 @@ QByteArray toJson(const ProjectDoc& doc)
 {
     QJsonObject sources;
     for (const SourceRecord& s : doc.sources) {
-        QJsonObject o{{QStringLiteral("kind"), s.embedded ? QStringLiteral("embedded") : QStringLiteral("linked")},
-                      {QStringLiteral("sha256"), s.sha256},
-                      {QStringLiteral("size"), static_cast<double>(s.size)},
-                      {QStringLiteral("extension"), s.extension}};
+        QJsonObject o{
+            {QStringLiteral("kind"), s.embedded ? QStringLiteral("embedded") : QStringLiteral("linked")},
+            {QStringLiteral("sha256"), s.sha256},
+            {QStringLiteral("size"), static_cast<double>(s.size)},
+            {QStringLiteral("extension"), s.extension}};
         if (s.embedded) {
             o.insert(QStringLiteral("entry"), s.entry);
         } else {
@@ -189,10 +201,11 @@ bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error)
         return fail(QStringLiteral("project.json has no valid format version"));
     }
     if (version > kFormatVersion) {
-        return fail(QStringLiteral("the project was saved by a newer ResinForge (format version %1; this version "
-                                   "reads up to %2)")
-                        .arg(version)
-                        .arg(kFormatVersion));
+        return fail(
+            QStringLiteral("the project was saved by a newer ResinForge (format version %1; this version "
+                           "reads up to %2)")
+                .arg(version)
+                .arg(kFormatVersion));
     }
     doc = ProjectDoc{};
     doc.appVersion = root.value(QStringLiteral("app")).toString();
@@ -301,7 +314,8 @@ QString relativePath(const QString& projectDir, const QString& file)
 
 QString embeddedEntry(const QString& sha256, const QString& extension)
 {
-    return QStringLiteral("models/%1.%2").arg(sha256, extension.isEmpty() ? QStringLiteral("stl") : extension);
+    return QStringLiteral("models/%1.%2")
+        .arg(sha256, extension.isEmpty() ? QStringLiteral("stl") : extension);
 }
 
 QString sha256Hex(std::span<const char> data)
@@ -377,11 +391,15 @@ std::vector<FieldDiff> printerDiff(const core::PrinterProfile& a, const core::Pr
         QStringLiteral("%1 × %2").arg(b.resolutionX).arg(b.resolutionY));
     add("screen size", QStringLiteral("%1 × %2 mm").arg(number(a.screenWidthMm), number(a.screenDepthMm)),
         QStringLiteral("%1 × %2 mm").arg(number(b.screenWidthMm), number(b.screenDepthMm)));
-    add("build height", number(a.buildHeightMm) + QStringLiteral(" mm"), number(b.buildHeightMm) + QStringLiteral(" mm"));
+    add("build height", number(a.buildHeightMm) + QStringLiteral(" mm"),
+        number(b.buildHeightMm) + QStringLiteral(" mm"));
     add("mirror X", yesNo(a.mirrorX), yesNo(b.mirrorX));
     add("mirror Y", yesNo(a.mirrorY), yesNo(b.mirrorY));
-    add("orientation", a.orientation == core::ImageOrientation::Portrait ? QStringLiteral("portrait") : QStringLiteral("landscape"),
-        b.orientation == core::ImageOrientation::Portrait ? QStringLiteral("portrait") : QStringLiteral("landscape"));
+    add("orientation",
+        a.orientation == core::ImageOrientation::Portrait ? QStringLiteral("portrait")
+                                                          : QStringLiteral("landscape"),
+        b.orientation == core::ImageOrientation::Portrait ? QStringLiteral("portrait")
+                                                          : QStringLiteral("landscape"));
     add("output format", QString::fromStdString(a.outputFormat), QString::fromStdString(b.outputFormat));
     return out;
 }

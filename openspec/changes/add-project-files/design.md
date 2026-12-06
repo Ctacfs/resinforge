@@ -23,10 +23,11 @@ since STL compresses ~2–3× and speed matters more than size.
 Alternative considered: plain JSON for linked projects and a ZIP for bundles — two readers/writers, two
 extensions, conversions between them; the single container is less code overall.
 
-ZIP library: **miniz** (MIT, single C file, used by many projects), fetched with `FetchContent` and compiled
-into a small internal static target. Qt has no public ZIP API, and the core must not depend on Qt GUI.
-`core/zip.hpp` wraps it (write entries from memory, read entries by name, list entries) so miniz stays out of
-the rest of the code.
+ZIP library: **miniz** (MIT, single C file, used by many projects), fetched with `FetchContent` (pinned by
+SHA-256) and compiled into a small internal static target. Qt has no public ZIP API.
+The format lives in a new library `src/project` (Qt Core only, like `src/settings`, which already owns the
+profile JSON): `project/zip.hpp` wraps miniz (write entries to a QIODevice, read entries by name), so miniz stays
+out of the rest of the code; SHA-256 comes from `QCryptographicHash`.
 
 ### D2. `project.json` layout
 ```json
@@ -49,15 +50,17 @@ Sources are separate from models because duplicates share a mesh (and a file). U
 read; `version` bumps only for incompatible changes. Supports and hollowing will add their own top-level keys.
 
 ### D3. Mesh sources
-A new `core::ModelSource` (path, sha256, size, embedded flag, embedded bytes when embedded, local bounds) is
-attached to each mesh alongside it (`SceneObject` gains a `std::shared_ptr<const ModelSource>` shared by
-duplicates, like the mesh). STL loading computes SHA-256 while reading the file (core, Qt-free implementation
-with test vectors; ~0.1 s for a 50 MB file, done in the loader worker in parallel with parsing).
+A new `core::ModelSource` (path, sha256, size, extension, embedded bytes when embedded) is attached to each
+object (`SceneObject` gains a `std::shared_ptr<const ModelSource>` shared by duplicates, like the mesh). The
+loader worker reads the file once, hashes the bytes (`QCryptographicHash`) and parses them; a 2 M-triangle
+file still loads in ~130 ms.
 Embedded models keep their original bytes in memory (they are needed to save again and there is no file to
 re-read). For a linked model, Save As Bundle re-reads the file and checks the hash; if the file is gone or
 changed, the mesh is written as binary STL instead and the user is told which models were re-serialized.
-A missing linked model is a scene object with no mesh (a placeholder): listed with ⚠, kept on save, ignored by
-rendering, picking, slicing and Arrange; its stored local bounds keep the placement math working.
+A missing linked model is kept **outside** the scene, in `SceneController` (name, placement, source record):
+listed after the scene objects with ⚠ and "Locate file…", saved back unchanged, and never seen by rendering,
+picking, slicing or Arrange — no code path has to handle a mesh-less object. Locating loads the file and adds
+it with the stored placement (duplicates of the same file are resolved together).
 
 ### D4. Profile checksums
 The checksum is SHA-256 over a canonical JSON (sorted keys, fixed number formatting) of the **print-relevant**
@@ -83,9 +86,10 @@ old file. Open reads `project.json` first, then loads the models in parallel wit
 is replaced in one step when everything is loaded (one undo history reset). Progress and cancel as for slicing.
 
 ### D7. Crash recovery
-Recovery copies go to `<data dir>/recovery/` (Linux: `~/.local/share/ResinForge/recovery/`; dev option
-`--recovery-dir <dir>`, always passed by GUI tests). A lock file with the PID marks a running session; at start,
-a recovery copy whose lock is stale (process gone) triggers the restore offer. Recovery copies are ordinary
+Recovery copies go to `<app data dir>/recovery/` (Linux: `~/.local/share/ResinForge/recovery/`; dev option
+`--recovery-dir <dir>`, always passed by GUI tests). A `QLockFile` marks a running session (a lock left by a dead process is stale and taken over; a second
+running instance does not write recovery copies). A recovery copy present at start means the previous
+session did not exit normally (a normal exit deletes it) and triggers the restore offer. Recovery copies are ordinary
 `.rfproj` files that embed only models without a source file (linked models stay linked), plus the original
 project path, so restoring keeps "Save" pointing at the original file. Written by the same background writer
 only when there are changes since the last recovery copy.

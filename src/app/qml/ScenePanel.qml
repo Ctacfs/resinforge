@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import ResinForge
 
@@ -48,6 +49,10 @@ Pane {
                 required property bool outOfVolume
                 required property bool selected
                 required property var triangles
+                required property bool missing
+                required property bool changed
+                required property bool embedded
+                required property bool linked
 
                 width: ListView.view.width
                 highlighted: selected
@@ -61,10 +66,12 @@ Pane {
                     spacing: 4
                     Label {
                         text: "⚠"
-                        color: "#ff8a80"
-                        visible: row.outOfVolume
+                        color: row.missing || row.changed ? "#ffcc80" : "#ff8a80"
+                        visible: row.outOfVolume || row.missing || row.changed
                         ToolTip.visible: warnHover.hovered
-                        ToolTip.text: qsTr("Outside the build volume")
+                        ToolTip.text: row.missing ? qsTr("File not found — right-click to locate it")
+                                    : row.changed ? qsTr("The file changed since the project was saved")
+                                    : qsTr("Outside the build volume")
                         HoverHandler { id: warnHover }
                     }
                     Label {
@@ -73,6 +80,16 @@ Pane {
                         elide: Text.ElideMiddle
                         Layout.fillWidth: true
                         font.bold: row.selected
+                        font.italic: row.missing
+                        opacity: row.missing ? 0.6 : 1
+                    }
+                    Label {
+                        text: "📦"
+                        visible: row.embedded
+                        font.pixelSize: 11
+                        ToolTip.visible: embHover.hovered
+                        ToolTip.text: qsTr("Embedded in the project file")
+                        HoverHandler { id: embHover }
                     }
                     ToolButton {
                         text: "✕"
@@ -86,7 +103,45 @@ Pane {
 
                 onClicked: {
                     list.forceActiveFocus()
-                    Scene.selectRow(index, Qt.application.keyboardModifiers)
+                    if (!missing)
+                        Scene.selectRow(index, Qt.application.keyboardModifiers)
+                }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: {
+                        if (!row.missing && !row.selected)
+                            Scene.selectRow(row.index, 0)
+                        rowMenu.popup()
+                    }
+                }
+                Menu {
+                    id: rowMenu
+                    MenuItem {
+                        text: qsTr("Locate file…")
+                        visible: row.missing
+                        height: visible ? implicitHeight : 0
+                        onTriggered: {
+                            locateDialog.row = row.index
+                            locateDialog.open()
+                        }
+                    }
+                    MenuItem {
+                        objectName: "embedMenuItem"
+                        text: qsTr("Embed in project")
+                        visible: !row.missing && !row.embedded
+                        height: visible ? implicitHeight : 0
+                        onTriggered: Project.setEmbedded(row.index, true)
+                    }
+                    MenuItem {
+                        text: qsTr("Link to file")
+                        visible: !row.missing && row.embedded && row.linked
+                        height: visible ? implicitHeight : 0
+                        onTriggered: Project.setEmbedded(row.index, false)
+                    }
+                    MenuItem {
+                        text: qsTr("Delete")
+                        onTriggered: Scene.removeAt(row.index)
+                    }
                 }
             }
 
@@ -100,6 +155,14 @@ Pane {
                 verticalAlignment: Text.AlignVCenter
                 opacity: 0.55
             }
+        }
+
+        FileDialog {
+            id: locateDialog
+            property int row: -1
+            title: qsTr("Locate model file")
+            nameFilters: [qsTr("STL files (*.stl *.STL)"), qsTr("All files (*)")]
+            onAccepted: Project.locate(row, selectedFile)
         }
 
         RowLayout {

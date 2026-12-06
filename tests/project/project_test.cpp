@@ -1,28 +1,42 @@
 #include "resinforge/project/project.hpp"
 #include "resinforge/project/zip.hpp"
 
-#include <gtest/gtest.h>
-
 #include <QBuffer>
 #include <QDir>
 #include <QFile>
-#include <QTemporaryDir>
 #include <QJsonDocument>
+#include <QTemporaryDir>
+#include <gtest/gtest.h>
 
 using namespace resinforge;
 using namespace resinforge::project;
 
 namespace {
-std::vector<char> bytesOf(const std::string& s) { return {s.begin(), s.end()}; }
+std::vector<char> bytesOf(const std::string& s)
+{
+    return {s.begin(), s.end()};
+}
 
 ProjectDoc sampleDoc()
 {
     ProjectDoc doc;
     doc.appVersion = QStringLiteral("test");
-    doc.sources.push_back({QStringLiteral("m1"), false, QStringLiteral("models/a.stl"), QStringLiteral("/abs/a.stl"),
-                           {}, QStringLiteral("aa11"), 100, QStringLiteral("stl")});
-    doc.sources.push_back({QStringLiteral("m2"), true, {}, {}, embeddedEntry(QStringLiteral("bb22"), QStringLiteral("stl")),
-                           QStringLiteral("bb22"), 5, QStringLiteral("stl")});
+    doc.sources.push_back({QStringLiteral("m1"),
+                           false,
+                           QStringLiteral("models/a.stl"),
+                           QStringLiteral("/abs/a.stl"),
+                           {},
+                           QStringLiteral("aa11"),
+                           100,
+                           QStringLiteral("stl")});
+    doc.sources.push_back({QStringLiteral("m2"),
+                           true,
+                           {},
+                           {},
+                           embeddedEntry(QStringLiteral("bb22"), QStringLiteral("stl")),
+                           QStringLiteral("bb22"),
+                           5,
+                           QStringLiteral("stl")});
     core::Placement p;
     p.unit = core::ModelUnit::Inch;
     p.base.m[0][1] = 0.25;
@@ -34,8 +48,8 @@ ProjectDoc sampleDoc()
     doc.models.push_back({QStringLiteral("m1"), QStringLiteral("a.stl"), p});
     doc.models.push_back({QStringLiteral("m2"), QStringLiteral("b.stl"), core::Placement{}});
     const core::PrinterProfile printer = core::photonMono4K();
-    doc.printer = {QStringLiteral("builtin:mono4k"), QString::fromStdString(printer.name), printerChecksum(printer),
-                   printerValues(printer)};
+    doc.printer = {QStringLiteral("builtin:mono4k"), QString::fromStdString(printer.name),
+                   printerChecksum(printer), printerValues(printer)};
     core::ResinProfile resin = core::genericMono4KResin();
     const QString stored = resinChecksum(resin);
     resin.normalExposureS = 3.1;
@@ -146,7 +160,8 @@ TEST(Project, ContainerStoresEmbeddedFilesOnce)
     ASSERT_TRUE(buffer.open(QIODevice::WriteOnly));
     QString error;
     std::atomic<qint64> done{0};
-    ASSERT_TRUE(writeContainer(&buffer, doc, {{entry, bytes}, {entry, bytes}, {entry, bytes}}, &error, {}, &done))
+    ASSERT_TRUE(
+        writeContainer(&buffer, doc, {{entry, bytes}, {entry, bytes}, {entry, bytes}}, &error, {}, &done))
         << error.toStdString();
     EXPECT_EQ(done.load(), 20000);
 
@@ -169,7 +184,8 @@ TEST(Project, CancelStopsWriting)
     ASSERT_TRUE(buffer.open(QIODevice::WriteOnly));
     QString error;
     auto bytes = std::make_shared<const std::vector<char>>(bytesOf("abc"));
-    EXPECT_FALSE(writeContainer(&buffer, sampleDoc(), {{QStringLiteral("models/x.stl"), bytes}}, &error, stop.get_token()));
+    EXPECT_FALSE(writeContainer(&buffer, sampleDoc(), {{QStringLiteral("models/x.stl"), bytes}}, &error,
+                                stop.get_token()));
     EXPECT_EQ(error, QStringLiteral("cancelled"));
 }
 

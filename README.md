@@ -131,6 +131,19 @@ SLA printers (for example PrusaSlicer's own `AnycubicSLA.ini`) and tells you whi
 *Export PrusaSlicer…* writes a profile PrusaSlicer can load as an SLA printer. Fields PrusaSlicer has no
 place for travel as `; resinforge.…` comment lines, so a round trip keeps everything.
 
+## Projects
+
+*File → Save* (Ctrl+S) stores the plate as a `.rfproj` project: models and their placement, the printer and
+resin values in use (including unsaved resin edits) and the camera view. Models opened from files stay
+**linked** (the project refers to the file, so several projects can use one model); right-click a model and
+choose *Embed in project* to store it inside the project, or use *Save As Bundle…* for a self-contained copy
+with every model embedded. Linked files are found next to the project first (move the folder as a whole),
+then by their original path; a missing file keeps its place in the list (⚠, *Locate file…*), a changed one is
+reported. If the printer or resin profile changed since the project was saved (or is not installed), you
+choose between the project's values and your own. The title shows `•` while there are unsaved changes; after
+an unexpected exit ResinForge offers to restore the last recovery copy (*Preferences → Project*). Format:
+`docs/formats/project.md`.
+
 ## Settings
 
 Changes are previewed immediately; OK or Apply saves them (Cancel reverts) to the platform's standard location

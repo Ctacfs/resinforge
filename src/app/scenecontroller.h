@@ -3,6 +3,7 @@
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/result.hpp"
 #include "resinforge/core/scene.hpp"
+#include "resinforge/project/project.hpp"
 
 #include <QAbstractListModel>
 #include <QElapsedTimer>
@@ -10,6 +11,7 @@
 #include <QObject>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
+#include <set>
 
 class QQmlEngine;
 class QJSEngine;
@@ -24,7 +26,17 @@ class ModelListModel : public QAbstractListModel
     QML_ANONYMOUS
 
 public:
-    enum Role { NameRole = Qt::UserRole + 1, TrianglesRole, OutOfVolumeRole, SelectedRole, ObjectIdRole };
+    enum Role {
+        NameRole = Qt::UserRole + 1,
+        TrianglesRole,
+        OutOfVolumeRole,
+        SelectedRole,
+        ObjectIdRole,
+        MissingRole,  // a project model whose linked file was not found (row after the scene objects)
+        ChangedRole,  // the linked file changed since the project was saved
+        EmbeddedRole, // stored inside the project file
+        LinkedRole    // has a source file it can be linked to
+    };
 
     explicit ModelListModel(SceneController* scene);
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -38,6 +50,26 @@ private:
     SceneController* m_scene;
     int m_rows = 0;
 };
+
+// A model of an opened project whose linked file was not found: kept (with its placement) until located,
+// removed or the project is closed; saved back unchanged.
+struct MissingModel
+{
+    QString name;
+    resinforge::core::Placement placement;
+    resinforge::project::SourceRecord source;
+};
+
+// A loaded model file: the mesh (vertices centered once) and where it came from.
+struct LoadedModel
+{
+    resinforge::core::Result<resinforge::core::Mesh> mesh = resinforge::core::Error{"not loaded"};
+    std::shared_ptr<const resinforge::core::ModelSource> source;
+};
+// Reads, hashes and parses a model file (any thread). `embeddedBytes` keeps the bytes in the source.
+LoadedModel loadModelFile(const QString& path, bool embed);
+LoadedModel loadModelBytes(std::vector<char> bytes, const QString& path, const QString& extension,
+                           bool embed);
 
 // The models on the plate (QML singleton `Scene`): loading, list, selection, delete, duplicate,
 // arrange, scene-wide undo/redo and the inch hint. GUI thread only. See openspec design
@@ -70,7 +102,7 @@ public:
     resinforge::core::Scene& scene() { return m_scene; }
     const resinforge::core::Scene& scene() const { return m_scene; }
 
-    int count() const { return static_cast<int>(m_scene.objects().size()); }
+    int count() const { return static_cast<int>(m_scene.objects().size() + m_missing.size()); }
     int loadingCount() const { return m_loadingCount; }
     bool canUndo() const { return m_scene.canUndo(); }
     bool canRedo() const { return m_scene.canRedo(); }
@@ -110,6 +142,24 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void acceptInchHint();
+    // Rows of the model list.
+    bool isMissingRow(int row) const;
+    const resinforge::core::SceneObject* objectAtRow(int row) const;
+
+    // Project support.
+    const std::vector<MissingModel>& missing() const { return m_missing; }
+    // Replaces everything (project opened / new project).
+    void replaceAll(std::vector<resinforge::core::SceneObject> objects, std::vector<MissingModel> missing,
+                    std::set<const resinforge::core::ModelSource*> changed);
+    bool isChanged(const resinforge::core::ModelSource* source) const { return m_changed.contains(source); }
+    // Turns a missing row into a model loaded from `model` (keeps its placement).
+    void resolveMissing(int row, LoadedModel model);
+    void replaceSource(const resinforge::core::ModelSource* from,
+                       std::shared_ptr<const resinforge::core::ModelSource> to);
+signals:
+    void missingChanged();
+
+public:
     Q_INVOKABLE void dismissInchHint();
 
 signals:
@@ -125,12 +175,14 @@ signals:
     void modelLoaded(double ms);
 
 private:
-    void onLoaded(const QString& fileName, resinforge::core::Result<resinforge::core::Mesh> result, qint64 startNs);
+    void onLoaded(const QString& fileName, LoadedModel result, qint64 startNs);
     void sceneChanged(bool structure);
     void setInchHint(resinforge::core::ObjectId id);
     double spacing() const;
 
     resinforge::core::Scene m_scene;
+    std::vector<MissingModel> m_missing;
+    std::set<const resinforge::core::ModelSource*> m_changed;
     ModelListModel m_list;
     int m_loadingCount = 0;
     QElapsedTimer m_clock;

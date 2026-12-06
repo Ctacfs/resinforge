@@ -26,6 +26,18 @@ struct ModelSettings
     bool operator==(const ModelSettings&) const = default;
 };
 
+// Project files: crash-recovery autosave.
+struct ProjectSettings
+{
+    bool autosave = true;
+    int autosaveMinutes = 2;
+
+    static constexpr int kMinMinutes = 1;
+    static constexpr int kMaxMinutes = 30;
+    void clamp();
+    bool operator==(const ProjectSettings&) const = default;
+};
+
 struct Placement
 {
     ModelUnit unit = ModelUnit::Millimeter;
