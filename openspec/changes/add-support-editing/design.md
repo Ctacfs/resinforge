@@ -24,7 +24,7 @@ At G: remember the surface point under the cursor (any visible model; if none, t
 selection centroid facing the camera) and the selected supports. Each move: offset = current point − start point
 (same surface/plane rule); each tip end: world = start world + offset, then ray from the camera through that point
 against the owner object; the nearest hit within 10 mm of the target becomes the new tip, else the support keeps
-its start position and is marked. Click/Enter → `endGesture`; Esc/right → `cancelGesture`. Keys while moving go to
+its start position and the panel message counts it. Click/Enter → `endGesture`; Esc/right → `cancelGesture`. Keys while moving go to
 the move (Esc/Enter), the rest is ignored.
 
 ### D4. Apply to selected
@@ -33,7 +33,8 @@ the move (Esc/Enter), the rest is ignored.
 ### D5. Overhang tint
 The mesh fragment shader already computes a face normal facing the viewer; for visible faces of closed models this
 is the outward normal. A per-frame `vec4 overhang` in the mesh uniforms carries the world up direction in view space
-and cos(angle from vertical); faces with dot(n, up) < −cos(threshold) get mixed toward red. Only model items in the
+and cos(threshold); a face's slope from the horizontal equals the angle between its normal and straight down, so
+faces with dot(n, −up) > cos(threshold) get mixed toward red. Only model items in the
 Supports mode (flag in `info.y`). No vertex upload, no CPU work.
 
 ### D6. Islands

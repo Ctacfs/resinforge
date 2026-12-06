@@ -51,7 +51,7 @@ constexpr float kSupportInvalidColor[4] = {0.90f, 0.25f, 0.22f, 1.0f};
 constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};
 
 // Uniform block layouts (std140): mesh = mvp + modelView + color + info; flat = mvp.
-constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16;
+constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16 + 16;
 constexpr quint32 kFlatUboSize = 64 + 16; // mvp + params (x: alpha)
 
 std::vector<ColorVertex> buildPlateVertices(const core::BuildVolume& volume, int& fillCount, int& lineCount)
@@ -377,6 +377,7 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         item->m_itemsTakenGeneration = m_itemsGeneration;
     }
     m_viewSettings = item->m_viewSettings;
+    m_overhangs = item->overhangsShown();
     item->m_vertexUploads = m_vertexUploads;
     item->m_idPickSupported = m_pickIdSupported;
 
@@ -470,6 +471,9 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     std::vector<std::size_t> opaque, blended;
     std::vector<std::pair<float, std::size_t>> blendedByDistance;
     const QMatrix4x4 viewInv = m_view.inverted();
+    const QVector3D upView = m_view.mapVector(QVector3D(0, 0, 1)).normalized();
+    const float overhang[4] = {upView.x(), upView.y(), upView.z(),
+                               static_cast<float>(std::cos(m_viewSettings.overhangAngle * M_PI / 180.0))};
     const QVector3D eye = viewInv.map(QVector3D(0, 0, 0));
     for (std::size_t i = 0; i < m_items.size(); ++i) {
         const RenderItem& it = m_items[i];
@@ -514,12 +518,14 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         case RenderItem::Model:
             break;
         }
-        const float info[4] = {static_cast<float>(it.id), 0.0f, 0.0f, 0.0f};
+        const bool tint = m_overhangs && it.style == RenderItem::Model;
+        const float info[4] = {static_cast<float>(it.id), tint ? 1.0f : 0.0f, 0.0f, 0.0f};
         const float rgba[4] = {color[0], color[1], color[2], alphas[i]};
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset, 64, mvp.constData());
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 64, 64, modelView.constData());
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 128, 16, rgba);
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 144, 16, info);
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 160, 16, overhang);
     }
     auto drawModels = [&](QRhiCommandBuffer* cmd, QRhiShaderResourceBindings* srb,
                           const std::vector<std::size_t>& order) {

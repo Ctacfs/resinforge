@@ -27,6 +27,8 @@
 class ViewportRenderer;
 
 // One model as the renderer needs it (copied in synchronize()).
+class SupportController;
+
 struct RenderItem
 {
     resinforge::core::ObjectId id = 0;
@@ -78,6 +80,8 @@ public:
 
     bool loading() const;
     bool hasModel() const { return !m_items.empty(); }
+    // Overhang tint is drawn (Supports mode and the View setting).
+    bool overhangsShown() const;
     qint64 triangleCount() const;
     bool clickSelectionAvailable() const { return m_idPickSupported; }
     double lastLoadMs() const { return m_lastLoadMs; }

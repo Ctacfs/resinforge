@@ -36,8 +36,8 @@ Adding, deleting, bridging, dragging, moving (G) and applying a profile to suppo
 With supports selected, pressing G SHALL start a move: the selected supports follow the cursor by a common offset
 (the movement of the surface point under the cursor since G), each tip end projected back onto the surface of its
 model along the view direction. A click or Enter SHALL confirm, Esc or the right button SHALL cancel and restore the
-supports. A support whose new position has no surface under it SHALL stay where it was and be highlighted while
-moving. Navigation (SpaceMouse) SHALL keep working during the move.
+supports. A support whose new position has no surface under it SHALL stay where it was, and the panel SHALL say how
+many supports could not move. Navigation (SpaceMouse) SHALL keep working during the move.
 
 #### Scenario: Move a group
 - **WHEN** three supports are selected, the user presses G, moves the mouse by 5 mm on the model and clicks

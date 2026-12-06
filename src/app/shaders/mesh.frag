@@ -10,7 +10,8 @@ layout(std140, binding = 0) uniform Uniforms {
     mat4 mvp;
     mat4 modelView;
     vec4 color;
-    vec4 info; // x: object id (for the pick pass)
+    vec4 info;     // x: object id (for the pick pass), y: 1 = tint overhangs of this item
+    vec4 overhang; // xyz: world up in view space, w: cos(threshold)
 } u;
 
 layout(location = 0) out vec4 fragColor;
@@ -27,6 +28,12 @@ void main()
     vec3 fill = normalize(vec3(0.6, -0.3, 0.7));
     float diffuse = max(dot(n, key), 0.0) * 0.75 + max(dot(n, fill), 0.0) * 0.2;
     float spec = pow(max(dot(n, normalize(key + v)), 0.0), 64.0) * 0.12;
-    vec3 c = u.color.rgb * (0.18 + diffuse) + vec3(spec);
+    vec3 base = u.color.rgb;
+    // Overhangs (Supports mode): the face slope from the horizontal is the angle between its normal and straight
+    // down; flatter than the threshold -> tinted. The normal faces the viewer, which is the outer side for opaque
+    // models seen from below.
+    if (u.info.y > 0.5 && dot(n, -u.overhang.xyz) > u.overhang.w)
+        base = mix(base, vec3(0.95, 0.25, 0.2), 0.65);
+    vec3 c = base * (0.18 + diffuse) + vec3(spec);
     fragColor = vec4(c, u.color.a); // alpha < 1: semi-transparent (blended pipeline)
 }

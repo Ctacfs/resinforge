@@ -16,8 +16,8 @@ and feedback on what still needs support: overhangs on the model and islands —
   only (no axis constraints yet).
 - **Apply to selected**: a button in the profile section applies the current (effective) profile values to the
   selected supports, one undo step. Profile fields keep editing the profile for new supports.
-- **Overhang highlight**: model faces facing down more steeply than a threshold (default 45° from vertical) are
-  tinted in the Supports mode. On/off and the threshold are in the View block. Computed in the shader.
+- **Overhang highlight**: downward model faces whose slope from the horizontal is below a threshold (default 45°,
+  like PrusaSlicer's support threshold) are tinted in the Supports mode. On/off and the threshold are in the View block. Computed in the shader.
 - **Island detection**: islands (connected regions of a layer that do not touch the previous layer) are found on a
   background slice of models + supports, automatically about 1 s after a change (on/off in the View block). Islands
   are shown as markers in the viewport and listed in the Supports panel; clicking a row centers the view on it.

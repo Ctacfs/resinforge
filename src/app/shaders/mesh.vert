@@ -6,7 +6,8 @@ layout(std140, binding = 0) uniform Uniforms {
     mat4 mvp;
     mat4 modelView;
     vec4 color;
-    vec4 info; // x: object id (for the pick pass)
+    vec4 info;     // x: object id (for the pick pass), y: 1 = tint overhangs of this item
+    vec4 overhang; // xyz: world up in view space, w: cos(threshold)
 } u;
 
 layout(location = 0) out vec3 vViewPos;

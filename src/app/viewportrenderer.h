@@ -60,6 +60,7 @@ private:
     std::unique_ptr<QRhiBuffer> m_plateUbuf;
     std::unique_ptr<QRhiShaderResourceBindings> m_plateSrb;
     resinforge::core::ViewSettings m_viewSettings;
+    bool m_overhangs = false;
 
     // Models.
     struct GpuMesh

@@ -34,6 +34,7 @@ class SupportController : public QObject
     Q_PROPERTY(QString kind READ kind WRITE setKind NOTIFY toolChanged) // "column" | "bridge"
     Q_PROPERTY(bool modelOnly READ modelOnly WRITE setModelOnly NOTIFY toolChanged)
     Q_PROPERTY(bool bridgePending READ bridgePending NOTIFY toolChanged)
+    Q_PROPERTY(bool moving READ moving NOTIFY toolChanged) // G move in progress
     Q_PROPERTY(bool preparing READ preparing NOTIFY preparingChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(int supportCount READ supportCount NOTIFY countsChanged)
@@ -112,6 +113,20 @@ public:
     Q_INVOKABLE void setRaftMerged(bool merged);
     Q_INVOKABLE void setPlateValue(const QString& key, double value);
     Q_INVOKABLE void clearMessage() { setMessage({}); }
+
+    // G move of the selected supports (follows hover rays; click/Enter confirms, Esc/right button cancels).
+    Q_INVOKABLE void startMove();
+    Q_INVOKABLE void confirmMove();
+    Q_INVOKABLE void cancelMove();
+    bool moving() const { return m_move.has_value(); }
+    // Current profile values onto the selected supports (one undo step). Returns how many changed.
+    Q_INVOKABLE int applyToSelected();
+
+    // Tip drag in the Edit tool: begin returns true when the press is on a tip end of a selected support.
+    bool beginTipDrag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    void dragTip(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    void endTipDrag(bool cancel);
+    bool tipDragging() const { return m_tipDrag.has_value(); }
 
     // Viewport (world rays, Supports mode).
     void click(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir, bool ctrl);
@@ -193,6 +208,27 @@ private:
         resinforge::core::SupportTip tip;
     };
     std::optional<Pending> m_pending;
+    struct TipDrag
+    {
+        resinforge::core::ObjectId object = 0;
+        resinforge::core::Support start;
+        bool endB = false;
+    };
+    std::optional<TipDrag> m_tipDrag;
+    struct Move
+    {
+        std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::Support>> start;
+        resinforge::core::Vec3d startPoint, planePoint, planeNormal;
+        bool onSurface = false;
+    };
+    std::optional<Move> m_move;
+    resinforge::core::Vec3d m_hoverOrigin, m_hoverDir{0, 0, -1};
+    bool m_hasHover = false;
+    void updateMove(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    std::optional<resinforge::core::Vec3d> movePoint(const std::vector<resinforge::core::PlacedObject>& all,
+                                                     resinforge::core::Vec3d origin, resinforge::core::Vec3d dir,
+                                                     bool onSurface, resinforge::core::Vec3d planePoint,
+                                                     resinforge::core::Vec3d planeNormal) const;
     std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>> m_selection;
     std::unordered_map<resinforge::core::ObjectId, Cache> m_display;
     std::unordered_map<resinforge::core::ObjectId, Cache> m_slice;
