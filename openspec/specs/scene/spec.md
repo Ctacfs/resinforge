@@ -23,7 +23,10 @@ A newly added model SHALL be placed resting on the plate at a free spot: the pos
 - **THEN** the model is placed at the plate center and the user can move or arrange it
 
 ### Requirement: Model list
-The left panel SHALL list all models on the plate in the order they were added. Each row SHALL show the model name, a warning marker when the model is outside the build volume, and a delete button. Below the list the panel SHALL provide a "Clear plate" button. The list SHALL show a hint when the plate is empty.
+The Plates block of the left panel SHALL show the plate as a row ("Plate 1") with all models on it listed below in
+the order they were added. Each model row SHALL show the model name, a warning marker when the model is outside the
+build volume, the supports marker, and a delete button. The block SHALL provide a "Clear plate" button. The list
+SHALL show a hint when the plate is empty.
 
 #### Scenario: Out-of-volume marker
 - **WHEN** a model is moved partly off the plate
