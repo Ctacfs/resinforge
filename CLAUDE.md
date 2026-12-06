@@ -68,6 +68,9 @@ Development options of the app (also usable for automated checks):
 - `--self-test-support-editing <png>`: automatic island check (quiet period, sphere bottom island, supported, jump,
   min size, off), Apply to selected + undo, tip drag (one undo step, cancel), G move with Enter/Esc, overhang tint
   by pixels from below; exit 0/1.
+- `--self-test-tree-supports <png>`: active support, E (too far, bridge, branch angles, one undo step per branch),
+  contact drag keeps the trunk, trunk drag keeps the contacts, steep warning, Free edit node drag with clamp, branch
+  removal with X, G moves a tree, slicing includes branches; exit 0/1.
 - `--profiles-dir <dir>`: profiles root with `printers/`, `resins/` and `supports/` (GUI tests always pass an isolated one).
 - `--recovery-dir <dir>`: crash-recovery copies and the session lock (GUI tests always pass an isolated one).
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
@@ -120,9 +123,13 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   machine table); layout notes in `docs/formats/anycubic.md`. Export job: `SliceController::exportFile`.
 - `src/core/bvh.hpp` — BVH ray casts (cache per mesh, built in workers); `support.hpp` — supports (tips in mesh
   coordinates on `SceneObject::supports`, plate raft/lift in `SceneState::plate`), geometry (columns,
-  model-to-model, bridges, raft), validity and picking. `src/settings/supportprofilestore.hpp` — support profiles.
+  model-to-model, bridges, raft; trees: trunk top stored apart from the contact point, branches with node depths,
+  `planBranch` for E, steep flags), validity and picking by part; `buildSupportChunk` + `buildRaft` for incremental
+  rebuilds. `src/settings/supportprofilestore.hpp` — support profiles.
   App: `SupportController` (QML `Supports`: Place/Edit tools, selection, profiles, geometry cache, CPU picking via
-  `ViewportItem::rayAt`; tip drag, G move, Apply to selected through `Scene::setSupports` gestures),
+  `ViewportItem::rayAt`; geometry cached in 64-support chunks; ordered selection whose last element is active; Place/
+  Edit/Free edit tools; drag by part (tip, trunk, Free edit handles), E, G move, Apply to selected through
+  `Scene::setSupports` gestures; Free edit handles drawn by the renderer like the gizmo),
   `qml/SupportPanel.qml`; `src/core/islands.hpp` — island detection on a slice result; App: `IslandController`
   (QML `Islands`: debounced background slice + detection in the Supports mode, the last slice reused when only
   the minimum size changes, markers drawn with the depth test

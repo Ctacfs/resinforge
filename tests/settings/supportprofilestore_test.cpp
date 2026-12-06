@@ -41,3 +41,22 @@ TEST(SupportProfileStore, BuiltinsExportImportAndValidation)
     EXPECT_FALSE(SupportProfileStore::fromJson(QByteArray("{\"format\":1,\"kind\":\"resin\",\"name\":\"x\"}"),
                                                wrongKind, &error));
 }
+
+TEST(SupportProfileStore, MissingTreeFieldsGetMediumValues)
+{
+    // A profile exported before branch diameter and maximum angle existed.
+    const QByteArray json("{\"format\":1,\"kind\":\"support\",\"name\":\"Old\",\"contactDiameter\":0.3,"
+                          "\"stemDiameter\":0.9,\"baseDiameter\":2.5}");
+    core::SupportProfile p;
+    QString error;
+    ASSERT_TRUE(SupportProfileStore::fromJson(json, p, &error)) << error.toStdString();
+    EXPECT_DOUBLE_EQ(p.params.stemDiameter, 0.9);
+    EXPECT_DOUBLE_EQ(p.params.branchDiameter, core::mediumSupports().params.branchDiameter);
+    EXPECT_DOUBLE_EQ(p.params.maxBranchAngle, core::mediumSupports().params.maxBranchAngle);
+    // Round trip keeps the new fields.
+    p.params.branchDiameter = 0.55;
+    p.params.maxBranchAngle = 35;
+    core::SupportProfile back;
+    ASSERT_TRUE(SupportProfileStore::fromJson(SupportProfileStore::toJson(p), back, &error));
+    EXPECT_EQ(back.params, p.params);
+}

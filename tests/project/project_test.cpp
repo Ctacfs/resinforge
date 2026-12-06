@@ -282,6 +282,13 @@ TEST(Project, SupportsRoundTrip)
                                                   : core::SupportTip{};
         s.params = core::lightSupports().params;
         s.params.tipLength = 1.0 + i * 0.001;
+        if (s.kind == core::SupportKind::Column && i % 3 == 0) { // dragged tip: explicit trunk top
+            s.trunkTop = core::Vec3d{i * 0.1 + 0.5, -i * 0.2, 0.5};
+        }
+        if (s.kind == core::SupportKind::Column && i % 4 == 1) { // tree
+            s.branches.push_back({{{i * 0.1 + 3, -i * 0.2, 2.0}, {0.4, 0, -1}}, 2.5});
+            s.branches.push_back({{{i * 0.1 - 3, -i * 0.2, 2.2}, {-0.4, 0, -1}}, 3.25});
+        }
         set->supports.push_back(s);
     }
     set->changedAfterSupports = true;

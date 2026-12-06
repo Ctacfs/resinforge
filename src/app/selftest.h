@@ -87,6 +87,13 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
                                SupportController* supports, ResinController* resins,
                                const QString& screenshot);
 
+// --self-test-tree-supports: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/
+// --recovery-dir. Active support, E (too far, bridge, angles, undo per branch), contact drag keeps the trunk,
+// trunk drag keeps the contacts, steep warning, Free edit node drag with clamp, branch removal, G moves a
+// tree, slicing includes branches; exit 0/1.
+void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                             SupportController* supports, const QString& screenshot);
+
 // --self-test-view: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
 // View block: hide / fade each category (pixel checks), buttons in the panel, persistence, clicks through
 // hidden supports, hidden models not clickable, slicing unaffected, no vertex upload on toggles; exit 0/1.

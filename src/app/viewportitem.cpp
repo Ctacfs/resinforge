@@ -202,10 +202,26 @@ void ViewportItem::onSceneChanged()
             RenderItem item;
             item.id = shown.owner; // clicking a support in the Transform mode selects its model
             item.mesh = std::move(shown.mesh);
-            item.style = shown.style == SupportController::DisplayItem::Selected ? RenderItem::SupportSelected
-                         : shown.style == SupportController::DisplayItem::Invalid ? RenderItem::SupportInvalid
-                         : shown.style == SupportController::DisplayItem::Ghost   ? RenderItem::SupportGhost
-                                                                                  : RenderItem::Support;
+            switch (shown.style) {
+            case SupportController::DisplayItem::Selected:
+                item.style = RenderItem::SupportSelected;
+                break;
+            case SupportController::DisplayItem::Active:
+                item.style = RenderItem::SupportActive;
+                break;
+            case SupportController::DisplayItem::Steep:
+                item.style = RenderItem::SupportSteep;
+                break;
+            case SupportController::DisplayItem::Invalid:
+                item.style = RenderItem::SupportInvalid;
+                break;
+            case SupportController::DisplayItem::Ghost:
+                item.style = RenderItem::SupportGhost;
+                break;
+            case SupportController::DisplayItem::Normal:
+                item.style = RenderItem::Support;
+                break;
+            }
             item.overlay = item.style == RenderItem::SupportGhost;
             item.category = shown.part == SupportController::DisplayItem::Raft    ? core::ViewCategory::Raft
                             : shown.part == SupportController::DisplayItem::Stems ? core::ViewCategory::Stems
@@ -385,10 +401,33 @@ void ViewportItem::mousePressEvent(QMouseEvent* event)
                 event->accept();
                 return;
             }
+        } else if (supports->growing() && event->button() == Qt::RightButton) {
+            supports->stopGrow(); // right button leaves E
+            event->accept();
+            return;
         } else if (event->button() == Qt::LeftButton && m_dragButton == Qt::NoButton) {
             const core::Ray r = rayAt(event->position());
+            // Free edit: the nearest handle within a few pixels (screen space, like the gizmo).
+            int handle = -1;
+            if (supports->toolKind() == SupportController::Tool::Free) {
+                const core::GizmoView gv = gizmoView();
+                const auto hs = supports->handles();
+                float best = 9.0f;
+                for (std::size_t k = 0; k < hs.size(); ++k) {
+                    const auto px =
+                        gv.project({float(hs[k].world.x), float(hs[k].world.y), float(hs[k].world.z)});
+                    if (px) {
+                        const float dist = std::hypot(px->x - float(event->position().x()),
+                                                      px->y - float(event->position().y()));
+                        if (dist < best) {
+                            best = dist;
+                            handle = static_cast<int>(k);
+                        }
+                    }
+                }
+            }
             if (supports->beginTipDrag({r.origin.x, r.origin.y, r.origin.z},
-                                       {r.direction.x, r.direction.y, r.direction.z})) {
+                                       {r.direction.x, r.direction.y, r.direction.z}, handle)) {
                 m_dragButton = Qt::LeftButton;
                 m_pressPos = m_lastMousePos = event->position();
                 m_movedSincePress = false;

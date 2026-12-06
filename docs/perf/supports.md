@@ -39,3 +39,17 @@ model vertex buffers are never re-uploaded.
   vertices (checked by `gui.support-editing`).
 - Tip drag and G re-project tips with BVH ray casts against the owner model only and rebuild that model's support
   geometry (~5 ms for 1,000 supports, see above).
+
+## Tree supports (add-tree-supports)
+
+| What | Measured | Budget |
+|---|---|---|
+| 1,000 supports with 2,677 branches on a 2 M-triangle sphere: full build | 12.6–16.5 ms | — |
+| One edit: plan a branch + resolve the support | 0.007 ms | — |
+| One edit in the app: rebuild one 64-support chunk + the raft | 1.0 ms | < 5 ms |
+
+- The app caches support geometry per 64-support chunk; an edit (drag, E, apply, selection change) rebuilds only the
+  chunks whose supports or selection changed, and the renderer re-uploads only their meshes (GPU buffers are keyed
+  by mesh). Moving the model, the plate settings or another model still rebuild everything (model-to-model checks).
+- This also brings plain columns under the old ~5 ms full rebuild noted above.
+- Branches add one BVH ray per branch (blocked-branch check) when a support is resolved.

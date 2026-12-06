@@ -179,6 +179,12 @@ int main(int argc, char* argv[])
                        "overhangs; screenshot, exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(supportEditingTestOption);
+    QCommandLineOption treeSupportsTestOption(
+        QStringLiteral("self-test-tree-supports"),
+        QStringLiteral("Development: tree supports (E, drag by part, Free edit, active support); screenshot, "
+                       "exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(treeSupportsTestOption);
     parser.addPositionalArgument(QStringLiteral("file"),
                                  QStringLiteral("Model (STL) or project (.rfproj) to open."),
                                  QStringLiteral("[file]"));
@@ -424,6 +430,12 @@ int main(int argc, char* argv[])
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runSupportEditingSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")),
                                       &scene, &supports, &resins, parser.value(supportEditingTestOption));
+        }
+    }
+    if (parser.isSet(treeSupportsTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runTreeSupportsSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")),
+                                    &scene, &supports, parser.value(treeSupportsTestOption));
         }
     }
     if (parser.isSet(recoveryTestOption) && !engine.rootObjects().isEmpty()) {

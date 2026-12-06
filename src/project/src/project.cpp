@@ -135,6 +135,18 @@ QJsonObject supportsToJson(const core::SupportSet& set)
         if (s.kind == core::SupportKind::Bridge) {
             o.insert(QStringLiteral("b"), tipToJson(s.b));
         }
+        if (s.trunkTop) {
+            o.insert(QStringLiteral("trunkTop"), vec3(*s.trunkTop));
+        }
+        if (!s.branches.empty()) {
+            QJsonArray branches;
+            for (const core::SupportBranch& b : s.branches) {
+                QJsonObject bo = tipToJson(b.tip);
+                bo.insert(QStringLiteral("depth"), b.nodeDepth);
+                branches.push_back(bo);
+            }
+            o.insert(QStringLiteral("branches"), branches);
+        }
         items.push_back(o);
     }
     return {{QStringLiteral("items"), items},
@@ -173,6 +185,24 @@ bool supportsFromJson(const QJsonObject& o, core::SupportSet& set)
         }
         if (!s.params.validate().empty()) {
             return false;
+        }
+        if (const QJsonValue tt = so.value(QStringLiteral("trunkTop")); !tt.isUndefined()) {
+            core::Vec3d top;
+            if (!readVec3(tt, top)) {
+                return false;
+            }
+            s.trunkTop = top;
+        }
+        for (const QJsonValue& bv : so.value(QStringLiteral("branches")).toArray()) {
+            const QJsonObject bo = bv.toObject();
+            core::SupportBranch b;
+            const QJsonValue depth = bo.value(QStringLiteral("depth"));
+            if (s.kind == core::SupportKind::Bridge || !tipFromJson(bo, b.tip) || !depth.isDouble() ||
+                !std::isfinite(depth.toDouble()) || depth.toDouble() < 0) {
+                return false;
+            }
+            b.nodeDepth = depth.toDouble();
+            s.branches.push_back(b);
         }
         maxId = std::max(maxId, s.id);
         set.supports.push_back(s);

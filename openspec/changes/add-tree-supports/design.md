@@ -39,7 +39,7 @@ connectors use the stem radius. A segment is **steep** when its angle from the v
 
 `SupportGeometry` gets `activeTips`/`activeStems` (the active support) and `steep` (steep connectors and branches
 of valid supports). All of them except `invalid` are sliced. The renderer gives each its color: normal, selected,
-active (brighter, as in Blender), steep (orange), invalid (red). Branch tips go to the tips mesh; branches and
+active (brighter yellow-orange, as in Blender), steep (magenta: orange is the selection color), invalid (red). Branch tips go to the tips mesh; branches and
 connectors to the stems mesh, so the View block's tip/stem visibility applies to them.
 
 Validity: a support is invalid as today, plus when a node lies below the foot (model-to-model trunk shortened by a
@@ -83,7 +83,7 @@ removes the branch.
 
 ### D8. Files
 - Project JSON per support: optional `"trunkTop": [x, y, z]` and `"branches": [{"point": [...], "normal": [...],
-  "depth": d}]`. Readers of this build ignore neither; there are no older projects with supports to migrate.
+  "depth": d}]`. There are no older projects with supports to migrate.
 - Profiles: `branchDiameter` and `maxBranchAngle` join the support field table (validation 0.05–20 mm and
   10–80°), so JSON, the panel and "Apply to selected" pick them up; missing keys get the Medium values.
 

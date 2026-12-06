@@ -69,7 +69,7 @@ undo history.
 
 ## Transform mode
 
-The mode bar at the top switches between *Transform*, *Supports* (not available yet) and *Slice*. In Transform mode the right panel moves, rotates and scales the selected model (with
+The mode bar at the top switches between *Transform*, *Supports* and *Slice*. In Transform mode the right panel moves, rotates and scales the selected model (with
 none or several selected it shows a hint):
 
 - **Move**: X/Y are the model's footprint center relative to the plate center, Z its lowest point
@@ -144,15 +144,28 @@ between runs.
 
 ## Supports mode
 
-Supports are placed by hand. Two tools, switched with **Tab** (like ChituBox): **Place** — click the model to add a
-support (a ghost tip previews it); **Edit** — click a support to select it. In both, **Ctrl+click** toggles a
-support in the selection and **Delete** or **X** removes the selected supports. In Edit, drag the tip of a selected
-support to slide it over the surface (the stem follows; for a bridge, the end you grabbed). **G** moves all selected
-supports together along the surface (click or Enter confirms, Esc or the right button cancels). **Apply to selected**
-puts the current profile values on the selected supports. Each drag, move or apply is one undo step. Kinds:
+Supports are placed by hand. Three tools, switched with **Tab** (like ChituBox): **Place** — click the model to add a
+support (a ghost tip previews it; the new support becomes the selected, active one); **Edit** — click a support to
+select it; **Free edit** — drag handles. In all of them, **Ctrl+click** toggles a support in the selection (the last
+selected or placed support is **active**, drawn brighter, as in Blender) and **Delete** or **X** removes the selected
+supports. Keys work the Blender way:
 
-- **Column**: from the clicked point down to the raft; when the way down hits the model, it ends on the model
-  (model-to-model) automatically.
+- **E** grows **branches** from the active support: each click on the model adds a tip joined by a branch to the
+  trunk, at the highest point where the branch is no steeper than the profile's maximum angle (45°). Esc or the
+  right button stops. One undo step per branch.
+- **Drag by part** in Edit: drag a tip to move only that contact point (the trunk stays, a connector joins them);
+  drag the trunk to move only the trunk (the contact points stay).
+- **G** moves whole supports — trunks, branches and tips — along the surface (click or Enter confirms, Esc or the
+  right button cancels).
+- **Free edit**: handles at the trunk top and the branch nodes of the selected supports slide up and down the
+  trunk; click a branch tip to select the branch, X removes just that branch.
+
+Connectors and branches steeper than the maximum angle are drawn magenta and counted in the panel: they are still
+printed. **Apply to selected** puts the current profile values on the selected supports. Each drag, move or apply is
+one undo step. Kinds:
+
+- **Column**: from the clicked point down to the raft (a straight vertical trunk, with branches if you add them);
+  when the way down hits the model, it ends on the model (model-to-model) automatically.
 - **Bridge (2 points)**: click two points on the model to join them (Esc cancels the first point).
 
 *Model only* lets clicks pass through existing supports to the model behind them (adding supports among many).

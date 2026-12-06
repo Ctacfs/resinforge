@@ -31,6 +31,17 @@
 #include <vector>
 
 namespace {
+// Shortcuts need the active window; activation is asynchronous under X11/Xvfb: wait for it (max 2 s).
+void activateAndWait(QQuickWindow* window)
+{
+    window->requestActivate();
+    QElapsedTimer t;
+    t.start();
+    while (!window->isActive() && t.elapsed() < 2000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    QCoreApplication::processEvents();
+}
 
 struct Checker
 {
@@ -1595,13 +1606,14 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         c->expect(!supports->bridgePending() && supports->supportCount() == 5,
                   QStringLiteral("bridge placed (%1)").arg(supports->supportCount()));
         supports->setKind(QStringLiteral("column"));
+        c->expect(supports->selectedCount() == 1, QStringLiteral("the placed bridge is selected (active)"));
+        supports->clearSelection();
         // Ctrl+click selection, Delete and undo.
         clickUp(6.0, 3.0, true);
         clickUp(-5.0, -4.0, true);
         c->expect(supports->selectedCount() == 2, QStringLiteral("Ctrl+click selected two supports"));
         // X (Blender-style) through the real shortcut path (shortcuts need the active window).
-        window->requestActivate();
-        QCoreApplication::processEvents();
+        activateAndWait(window);
         QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
             window, QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, QStringLiteral("x"));
         QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
@@ -1852,11 +1864,13 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
         c->expect(scene->selectionCount() == 0, QStringLiteral("hidden model: click does not select"));
         prefs->setViewMode(int(ViewCategory::Models), int(Visibility::Visible));
         window->setProperty("mode", QStringLiteral("supports"));
-        // Hidden stems and tips: a click along an existing support reaches the model (adds, does not select).
+        // Hidden stems and tips: a click along an existing support reaches the model (adds a support, which
+        // becomes the only selected one).
+        supports->clearSelection();
         prefs->setViewMode(int(ViewCategory::Stems), int(Visibility::Hidden));
         prefs->setViewMode(int(ViewCategory::Tips), int(Visibility::Hidden));
         clickUp(0.4, 0.3);
-        c->expect(supports->supportCount() == 4 && supports->selectedCount() == 0,
+        c->expect(supports->supportCount() == 4 && supports->selectedCount() == 1,
                   QStringLiteral("click through hidden supports placed one (count %1, selected %2)")
                       .arg(supports->supportCount())
                       .arg(supports->selectedCount()));
@@ -1864,10 +1878,11 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
         prefs->setViewMode(int(ViewCategory::Stems), int(Visibility::Visible));
         prefs->setViewMode(int(ViewCategory::Tips), int(Visibility::Transparent));
         clickUp(0.5, 0.3);
-        c->expect(supports->supportCount() == 5 && supports->selectedCount() == 0,
+        c->expect(supports->supportCount() == 5 && supports->selectedCount() == 1,
                   QStringLiteral("click through semi-transparent tips placed one (count %1, selected %2)")
                       .arg(supports->supportCount())
                       .arg(supports->selectedCount()));
+        supports->clearSelection();
         supports->click({center->x + 0.4, center->y + 0.3, -50}, {0, 0, 1}, true);
         c->expect(supports->selectedCount() == 1,
                   QStringLiteral("Ctrl+click selects a semi-transparent support"));
@@ -2010,11 +2025,7 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
     auto checkStart = std::make_shared<QElapsedTimer>();
     // Activate first (activation can deliver a hover event from the real pointer), then send keys
     // synchronously.
-    auto activate = [=] {
-        window->requestActivate();
-        QCoreApplication::processEvents();
-        QCoreApplication::processEvents();
-    };
+    auto activate = [=] { activateAndWait(window); };
     auto key = [=](Qt::Key k, const QString& text) {
         QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
             window, QEvent::KeyPress, k, Qt::NoModifier, text);
@@ -2231,9 +2242,11 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
                       .arg(moved.y - center->y));
         scene->undo();
         c->expect(supportList()[0] == start, QStringLiteral("one undo step for the whole drag"));
-        // Press on the stem (low on it) does not start a drag.
-        c->expect(!supports->beginTipDrag({tip.x + 40, tip.y, 2.0}, {-1, 0, 0}),
-                  QStringLiteral("press on the stem navigates"));
+        // Press on the trunk (low on it) starts a trunk drag (add-tree-supports); cancelled here.
+        c->expect(supports->beginTipDrag({tip.x + 40, tip.y, 2.0}, {-1, 0, 0}),
+                  QStringLiteral("press on the trunk starts a trunk drag"));
+        supports->endTipDrag(true);
+        c->expect(supportList()[0] == start, QStringLiteral("cancelled trunk drag changes nothing"));
         // Cancelled drag (Esc): back to the start without a history step.
         if (supports->beginTipDrag(origin, {-1, 0, 0})) {
             const auto [o, d] = rayUp(8.0, 3.0);
@@ -2313,6 +2326,345 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
         prefs->setViewOverhangs(true);
         viewNormal();
         later(400);
+    });
+    QTimer::singleShot(0, window, [next] { (*next)(); });
+}
+
+// ---- --self-test-tree-supports (openspec add-tree-supports) ----
+
+void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                             SupportController* supports, const QString& screenshot)
+{
+    namespace core = resinforge::core;
+    using Style = SupportController::DisplayItem::Style;
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-tree-supports: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-tree-supports:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > timeoutMs) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(30, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto center = std::make_shared<core::Vec3d>();
+    auto clickUp = [=](double dx, double dy, bool ctrl = false) {
+        supports->click({center->x + dx, center->y + dy, -50}, {0, 0, 1}, ctrl);
+    };
+    auto rayUp = [=](double dx, double dy) {
+        return std::pair{core::Vec3d{center->x + dx, center->y + dy, -50}, core::Vec3d{0, 0, 1}};
+    };
+    auto supportList = [=] {
+        const auto& o = scene->scene().objects()[0];
+        return o.supports ? o.supports->supports : std::vector<core::Support>{};
+    };
+    auto findSupport = [=](core::SupportId id) {
+        for (const auto& s : supportList()) {
+            if (s.id == id) {
+                return s;
+            }
+        }
+        return core::Support{};
+    };
+    auto objId = [=] { return scene->scene().objects()[0].id; };
+    // Resolved support (world) as the viewport shows it.
+    auto built = [=](core::SupportId id) {
+        const auto& o = scene->scene().objects()[0];
+        std::vector<core::PlacedObject> all;
+        const auto w = scene->worldTransform(o);
+        all.push_back({&o, supports->bvhs().get(o.mesh), w.linear, w.translation});
+        return core::resolveSupport(findSupport(id), all[0], all, scene->scene().plate());
+    };
+    auto hasStyle = [=](Style st) {
+        for (const auto& it : supports->displayItems()) {
+            if (it.style == st) {
+                return true;
+            }
+        }
+        return false;
+    };
+    auto key = [=](Qt::Key k, const QString& text) {
+        activateAndWait(window);
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyPress, k, Qt::NoModifier, text);
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyRelease, k, Qt::NoModifier, text);
+    };
+    auto angleFromVertical = [](core::Vec3d lower, core::Vec3d upper) {
+        const core::Vec3d v = upper - lower;
+        return std::acos(v.z / core::length(v)) * 180.0 / M_PI;
+    };
+    auto trunkId = std::make_shared<core::SupportId>(0);
+    auto bridgeId = std::make_shared<core::SupportId>(0);
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    steps->push_back([=] {
+        window->setProperty("mode", QStringLiteral("supports"));
+        c->expect(supports->active(), QStringLiteral("Supports mode"));
+        const auto& o = scene->scene().objects()[0];
+        const auto w = scene->worldTransform(o);
+        const auto& pos = o.mesh->positions();
+        core::Vec3d lowest{0, 0, 1e30};
+        for (std::size_t k = 0; k + 2 < pos.size(); k += 3) {
+            const core::Vec3d p = w.linear * core::Vec3d{pos[k], pos[k + 1], pos[k + 2]} + w.translation;
+            if (p.z < lowest.z) {
+                lowest = p;
+            }
+        }
+        *center = lowest;
+        waitFor([=] { return !supports->preparing() && supports->bvhs().ready(o.mesh.get()); }, 20000,
+                QStringLiteral("BVH ready"));
+    });
+    steps->push_back([=] {
+        // Placing selects the new support and makes it active.
+        clickUp(0.3, 0.2);
+        c->expect(supports->supportCount() == 1 && supports->selectedCount() == 1,
+                  QStringLiteral("placed support is selected"));
+        *trunkId = supports->activeSupport().second;
+        c->expect(*trunkId == supportList()[0].id, QStringLiteral("placed support is active"));
+        c->expect(hasStyle(Style::Active), QStringLiteral("active support drawn in the active color"));
+        // Default lift (5 mm): a branch 5 mm away cannot reach the short trunk at 45°.
+        key(Qt::Key_E, QStringLiteral("e"));
+        c->expect(supports->growing(), QStringLiteral("E starts adding branches"));
+        clickUp(5.0, 0.2);
+        c->expect(findSupport(*trunkId).branches.empty() &&
+                      supports->message().contains(QStringLiteral("too far")),
+                  QStringLiteral("too far: no branch (%1)").arg(supports->message()));
+        key(Qt::Key_Escape, QString());
+        c->expect(!supports->growing(), QStringLiteral("Esc stops E"));
+        // A higher lift gives the trunk room.
+        supports->setPlateValue(QStringLiteral("lift"), 15.0);
+        c->expect(std::abs(supports->lift() - 15.0) < 1e-9, QStringLiteral("lift 15 mm"));
+        // Three more supports; Ctrl+click order decides the active one.
+        supports->clearSelection();
+        for (double dx : {-8.0, 8.0}) {
+            clickUp(dx, -6.0);
+        }
+        supports->setKind(QStringLiteral("bridge"));
+        clickUp(-4.0, 8.0);
+        clickUp(4.0, 8.0);
+        supports->setKind(QStringLiteral("column"));
+        *bridgeId = supports->activeSupport().second;
+        c->expect(findSupport(*bridgeId).kind == core::SupportKind::Bridge,
+                  QStringLiteral("bridge placed, active"));
+        key(Qt::Key_E, QStringLiteral("e"));
+        c->expect(!supports->growing() && supports->message().contains(QStringLiteral("bridge")),
+                  QStringLiteral("E on a bridge explains (%1)").arg(supports->message()));
+        supports->clearSelection();
+        clickUp(-8.0, -6.0, true);
+        clickUp(8.0, -6.0, true);
+        clickUp(0.3, 0.2, true);
+        c->expect(supports->selectedCount() == 3 && supports->activeSupport().second == *trunkId,
+                  QStringLiteral("Ctrl+click: three selected, the last one active"));
+        c->expect(hasStyle(Style::Selected) && hasStyle(Style::Active),
+                  QStringLiteral("selected and active colors differ"));
+        // E grows from the active support (the last Ctrl+clicked).
+        key(Qt::Key_E, QStringLiteral("e"));
+        c->expect(supports->growing(), QStringLiteral("E on the active column"));
+        clickUp(5.0, 0.2);
+        clickUp(-5.0, 1.0);
+        clickUp(0.5, 5.0);
+        const auto s = findSupport(*trunkId);
+        c->expect(s.branches.size() == 3 && supports->growing(),
+                  QStringLiteral("three branches, E still active (%1)").arg(s.branches.size()));
+        const auto b = built(*trunkId);
+        bool angles = b.problem == core::SupportProblem::None && b.branches.size() == 3;
+        for (const auto& br : b.branches) {
+            angles = angles && angleFromVertical(br.node, br.end) <= 45.5 && !br.steep &&
+                     std::abs(br.node.x - b.trunkTop.x) < 1e-6 && br.node.z <= b.trunkTop.z + 1e-6;
+        }
+        c->expect(angles, QStringLiteral("branches meet the trunk at 45° or less"));
+        scene->undo();
+        c->expect(findSupport(*trunkId).branches.size() == 2,
+                  QStringLiteral("undo removes the last branch only"));
+        scene->redo();
+        key(Qt::Key_Escape, QString());
+        c->expect(!supports->growing(), QStringLiteral("Esc stops E"));
+        later(100);
+    });
+    steps->push_back([=] {
+        // Edit: drag the tip a: only the contact point moves, the trunk stays.
+        supports->setTool(QStringLiteral("edit"));
+        supports->clearSelection();
+        clickUp(0.3, 0.2, true);
+        const core::Support start = findSupport(*trunkId);
+        const auto b0 = built(*trunkId);
+        const core::Vec3d mid = (b0.contactA + b0.tipA) * 0.5;
+        // Diagonal side ray (the branches lie along +X, -X and +Y of the trunk).
+        const bool began =
+            supports->beginTipDrag(mid + core::Vec3d{35, -35, 0}, core::normalize(core::Vec3d{-1, 1, 0}));
+        c->expect(began, QStringLiteral("press on the tip starts a contact drag"));
+        if (began) {
+            for (int k = 1; k <= 4; ++k) {
+                const auto [o, d] = rayUp(0.3 + 0.5 * k, 0.2);
+                supports->dragTip(o, d);
+            }
+            supports->endTipDrag(false);
+        }
+        auto b1 = built(*trunkId);
+        c->expect(std::abs(b1.contactA.x - (center->x + 2.3)) < 0.05 &&
+                      core::length(b1.trunkTop - b0.trunkTop) < 1e-6 && b1.connector,
+                  QStringLiteral("tip moved to %1, trunk stayed (%2 mm), connector")
+                      .arg(b1.contactA.x - center->x)
+                      .arg(core::length(b1.trunkTop - b0.trunkTop)));
+        scene->undo();
+        c->expect(findSupport(*trunkId) == start, QStringLiteral("one undo step for the contact drag"));
+        // Trunk drag: the trunk moves, the contact points stay.
+        const bool trunk = supports->beginTipDrag({b0.foot.x + 40, b0.foot.y, 4.0}, {-1, 0, 0});
+        c->expect(trunk, QStringLiteral("press on the trunk starts a trunk drag"));
+        if (trunk) {
+            // The press hit the trunk capsule (radius 0.65) at x = trunk + 0.65; move the cursor 4 mm in +X.
+            for (int k = 1; k <= 4; ++k) {
+                supports->dragTip({b0.foot.x + 0.65 + k * 1.0, b0.foot.y, 4.0 + 50}, {0, 0, -1});
+            }
+            supports->endTipDrag(false);
+        }
+        b1 = built(*trunkId);
+        const core::Support moved = findSupport(*trunkId);
+        bool tipsStayed = moved.a == start.a && moved.branches.size() == start.branches.size();
+        for (std::size_t k = 0; tipsStayed && k < moved.branches.size(); ++k) {
+            tipsStayed = moved.branches[k].tip == start.branches[k].tip;
+        }
+        c->expect(
+            std::abs(b1.trunkTop.x - b0.trunkTop.x - 4.0) < 0.05 && tipsStayed && b1.foot.x > b0.foot.x + 3.9,
+            QStringLiteral("trunk moved %1 mm, contact points stayed").arg(b1.trunkTop.x - b0.trunkTop.x));
+        c->expect(std::abs(b1.branches[0].node.x - b1.trunkTop.x) < 1e-6,
+                  QStringLiteral("nodes moved with the trunk"));
+        // A far trunk makes the connector steep: warning color, counted, still sliced.
+        supports->displayItems();
+        QCoreApplication::processEvents();
+        c->expect(supports->steepCount() >= 1 && hasStyle(Style::Steep),
+                  QStringLiteral("steep parts counted (%1) and drawn").arg(supports->steepCount()));
+        scene->undo();
+        c->expect(findSupport(*trunkId) == start, QStringLiteral("one undo step for the trunk drag"));
+        later(100);
+    });
+    steps->push_back([=] {
+        // Free edit: handles at the trunk top and the nodes; drag a node down 3 mm, then above its branch.
+        supports->setTool(QStringLiteral("free"));
+        supports->clearSelection();
+        clickUp(0.3, 0.2, true);
+        supports->displayItems();
+        const auto hs = supports->handles();
+        const core::Support start = findSupport(*trunkId);
+        c->expect(
+            hs.size() == 1 + start.branches.size() && hs[0].trunkTop,
+            QStringLiteral("handles: trunk top + %1 nodes (%2)").arg(start.branches.size()).arg(hs.size()));
+        const auto b0 = built(*trunkId);
+        const core::Vec3d node = b0.branches[0].node;
+        bool began = supports->beginTipDrag({}, {0, 0, -1}, 1);
+        c->expect(began, QStringLiteral("node handle drag"));
+        if (began) {
+            supports->dragTip({node.x + 40, node.y, node.z - 3.0}, {-1, 0, 0});
+            supports->endTipDrag(false);
+        }
+        double depth = findSupport(*trunkId).branches[0].nodeDepth;
+        c->expect(std::abs(depth - start.branches[0].nodeDepth - 3.0) < 0.01,
+                  QStringLiteral("node lowered 3 mm (%1)").arg(depth - start.branches[0].nodeDepth));
+        scene->undo();
+        c->expect(findSupport(*trunkId) == start, QStringLiteral("one undo step for the node drag"));
+        began = supports->beginTipDrag({}, {0, 0, -1}, 1);
+        if (began) {
+            supports->dragTip({node.x + 40, node.y, node.z + 30.0}, {-1, 0, 0});
+            supports->endTipDrag(false);
+        }
+        const auto b1 = built(*trunkId);
+        c->expect(b1.branches[0].node.z <= b1.branches[0].end.z - 0.5 + 1e-6 &&
+                      b1.problem == core::SupportProblem::None,
+                  QStringLiteral("node stops below its branch start"));
+        scene->undo();
+        // Select a branch by its tip and remove it with X.
+        const auto& br = b0.branches[1];
+        const core::Vec3d tipMid = (br.contact + br.end) * 0.5;
+        supports->click(tipMid + core::Vec3d{0, 50, 0}, {0, -1, 0}, false);
+        c->expect(supports->branchSelected(), QStringLiteral("click on a branch tip selects the branch"));
+        key(Qt::Key_X, QStringLiteral("x"));
+        const auto after = findSupport(*trunkId);
+        c->expect(after.id == *trunkId && after.branches.size() == start.branches.size() - 1,
+                  QStringLiteral("X removed only the branch (%1 left)").arg(after.branches.size()));
+        scene->undo();
+        later(100);
+    });
+    steps->push_back([=] {
+        // G moves the whole tree; slicing includes the branches.
+        supports->setTool(QStringLiteral("edit"));
+        supports->clearSelection();
+        clickUp(0.3, 0.2, true);
+        const core::Support start = findSupport(*trunkId);
+        const auto b0 = built(*trunkId);
+        {
+            const auto [o, d] = rayUp(0.3, 0.2);
+            supports->hover(o, d);
+        }
+        supports->startMove();
+        c->expect(supports->moving(), QStringLiteral("G started"));
+        for (int k = 1; k <= 3; ++k) {
+            const auto [o, d] = rayUp(0.3 + k, 0.2);
+            supports->hover(o, d);
+        }
+        supports->confirmMove();
+        const auto b1 = built(*trunkId);
+        bool all = b1.branches.size() == b0.branches.size() &&
+                   std::abs(b1.contactA.x - b0.contactA.x - 3.0) < 0.3 &&
+                   std::abs(b1.trunkTop.x - b0.trunkTop.x - 3.0) < 0.3;
+        for (std::size_t k = 0; all && k < b1.branches.size(); ++k) {
+            all = std::abs(b1.branches[k].contact.x - b0.branches[k].contact.x - 3.0) < 0.5;
+        }
+        c->expect(
+            all, QStringLiteral("G moved the trunk and all tips (%1 mm)").arg(b1.contactA.x - b0.contactA.x));
+        scene->undo();
+        c->expect(findSupport(*trunkId) == start, QStringLiteral("one undo step for G"));
+        auto triangles = [=] {
+            std::size_t n = 0;
+            for (const auto& m : supports->sliceMeshes()) {
+                n += m->triangleCount();
+            }
+            return n;
+        };
+        const std::size_t withBranches = triangles();
+        core::Support bare = start;
+        bare.branches.clear();
+        scene->scene().setSupports({{objId(), bare}});
+        scene->supportsEdited();
+        const std::size_t without = triangles();
+        c->expect(
+            withBranches > without,
+            QStringLiteral("sliced geometry includes the branches (%1 > %2)").arg(withBranches).arg(without));
+        scene->undo();
+        viewport->fitView();
+        later(300);
     });
     QTimer::singleShot(0, window, [next] { (*next)(); });
 }

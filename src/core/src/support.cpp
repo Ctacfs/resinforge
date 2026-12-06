@@ -202,30 +202,38 @@ Vec3 toF(Vec3d v)
     return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
 }
 
-void emitSupport(Builder& tips, Builder& b, const BuiltSupport& s, const SupportParams& p,
+void emitSupport(Builder& tips, Builder& b, Builder& steep, const BuiltSupport& s, const SupportParams& p,
                  const SupportPlate& plate, SupportKind kind)
 {
     const double rs = s.stemRadius;
     const double rc = s.contactRadius;
-    auto tip = [&](Vec3d contact, Vec3d end) {
+    auto tip = [&](Vec3d contact, Vec3d end, double r) {
         const Vec3d d = normalize(end - contact);
-        tips.frustum(contact - d * p.penetration, rc, end, rs);
-        tips.sphere(end, rs);
+        tips.frustum(contact - d * p.penetration, rc, end, r);
+        tips.sphere(end, r);
     };
-    tip(s.contactA, s.tipA);
+    tip(s.contactA, s.tipA, rs);
     if (kind == SupportKind::Bridge) {
-        tip(s.contactB, s.tipB);
+        tip(s.contactB, s.tipB, rs);
         b.frustum(s.tipA, rs, s.tipB, rs);
         return;
     }
+    if (s.connector) {
+        (s.connectorSteep ? steep : b).frustum(s.tipA, rs, s.trunkTop, rs);
+        b.sphere(s.trunkTop, rs);
+    }
+    for (const BuiltSupport::Branch& br : s.branches) {
+        tip(br.contact, br.end, s.branchRadius);
+        (br.steep ? steep : b).frustum(br.end, s.branchRadius, br.node, s.branchRadius);
+    }
     if (s.onModel) {
-        b.frustum(s.tipA, rs, s.tipB, rs);
-        tip(s.contactB, s.tipB);
+        b.frustum(s.trunkTop, rs, s.tipB, rs);
+        tip(s.contactB, s.tipB, rs);
         return;
     }
     const double raftTop = plate.raftTop();
     const Vec3d bottom{s.foot.x, s.foot.y, raftTop - (plate.raft ? kBaseOverlap : 0.0)};
-    b.frustum(bottom, rs, s.tipA, rs);
+    b.frustum(bottom, rs, s.trunkTop, rs);
     b.frustum(bottom, p.baseDiameter * 0.5, {s.foot.x, s.foot.y, raftTop + p.baseHeight}, rs);
 }
 
@@ -252,6 +260,12 @@ std::string SupportParams::validate() const
     if (!inRange(baseHeight, 0.0, kMaxLength)) {
         return "base height out of range";
     }
+    if (!inRange(branchDiameter, kMinDiameter, kMaxDiameter)) {
+        return "branch diameter out of range";
+    }
+    if (!inRange(maxBranchAngle, 10.0, 80.0)) {
+        return "maximum branch angle out of range";
+    }
     return {};
 }
 
@@ -267,6 +281,9 @@ const std::vector<SupportField>& supportFields()
         {"baseDiameter", "Base diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
          &SupportParams::baseDiameter},
         {"baseHeight", "Base height", 0.0, SupportParams::kMaxLength, 0.1, &SupportParams::baseHeight},
+        {"branchDiameter", "Branch diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
+         &SupportParams::branchDiameter},
+        {"maxBranchAngle", "Max branch angle", 10.0, 80.0, 5.0, &SupportParams::maxBranchAngle},
     };
     return fields;
 }
@@ -291,28 +308,29 @@ std::vector<FieldError> SupportProfile::validate() const
 }
 
 namespace {
-SupportProfile makeProfile(const char* name, double contact, double stem, double base)
+SupportProfile makeProfile(const char* name, double contact, double stem, double base, double branch)
 {
     SupportProfile p;
     p.name = name;
     p.params.contactDiameter = contact;
     p.params.stemDiameter = stem;
     p.params.baseDiameter = base;
+    p.params.branchDiameter = branch;
     return p;
 }
 } // namespace
 
 SupportProfile lightSupports()
 {
-    return makeProfile("Light", 0.25, 0.8, 2.4);
+    return makeProfile("Light", 0.25, 0.8, 2.4, 0.6);
 }
 SupportProfile mediumSupports()
 {
-    return makeProfile("Medium", 0.35, 1.0, 3.0);
+    return makeProfile("Medium", 0.35, 1.0, 3.0, 0.7);
 }
 SupportProfile heavySupports()
 {
-    return makeProfile("Heavy", 0.5, 1.4, 4.0);
+    return makeProfile("Heavy", 0.5, 1.4, 4.0, 1.0);
 }
 
 const Support* SupportSet::find(SupportId id) const
@@ -362,6 +380,14 @@ std::string supportProblemText(SupportProblem p)
         return "the bridge ends are too close";
     case SupportProblem::BridgeBlocked:
         return "the bridge passes through the model";
+    case SupportProblem::BranchFacesUp:
+        return "a branch tip is on a surface facing up";
+    case SupportProblem::BranchBelowNode:
+        return "a branch starts below its node on the trunk";
+    case SupportProblem::NodeBelowFoot:
+        return "a branch node is below the bottom of the trunk";
+    case SupportProblem::BranchBlocked:
+        return "a branch passes through the model";
     }
     return {};
 }
@@ -422,41 +448,148 @@ BuiltSupport resolveSupport(const Support& s, const PlacedObject& self,
         return out;
     }
     const double raftTop = plate.raftTop();
+    out.branchRadius = s.params.branchDiameter * 0.5;
+    out.trunkTop = s.trunkTop ? self.linear * *s.trunkTop + self.translation : out.tipA;
+    out.connector = s.trunkTop.has_value() && length(out.trunkTop - out.tipA) > 1e-6;
+    out.connectorSteep = out.connector && isSteep(out.trunkTop, out.tipA, s.params.maxBranchAngle);
+    for (const SupportBranch& sb : s.branches) {
+        BuiltSupport::Branch br;
+        const Vec3d n = world(sb.tip, br.contact, br.end);
+        br.node = out.trunkTop - kUp * sb.nodeDepth;
+        br.steep = isSteep(br.node, br.end, s.params.maxBranchAngle);
+        out.branches.push_back(br);
+        if (n.z > kMaxColumnNormalZ && out.problem == SupportProblem::None) {
+            out.problem = SupportProblem::BranchFacesUp;
+        }
+    }
+    auto fail = [&](SupportProblem p) {
+        if (out.problem == SupportProblem::None) {
+            out.problem = p;
+        }
+        return out;
+    };
     if (na.z > kMaxColumnNormalZ) {
         out.problem = SupportProblem::FacesUp;
         return out;
     }
-    if (out.tipA.z < raftTop + s.params.baseHeight) {
-        out.problem = SupportProblem::BelowRaft;
-        return out;
+    if (out.tipA.z < raftTop + s.params.baseHeight || out.trunkTop.z < raftTop + s.params.baseHeight) {
+        return fail(SupportProblem::BelowRaft);
     }
-    const double drop = out.tipA.z - raftTop;
-    if (const auto hit = castRay(objects, out.tipA, {0, 0, -1}); hit && hit->t < drop) {
+    const double drop = out.trunkTop.z - raftTop;
+    if (const auto hit = castRay(objects, out.trunkTop, {0, 0, -1}); hit && hit->t < drop) {
         out.onModel = true;
         out.contactB = hit->world;
-        const double gap = out.tipA.z - hit->world.z;
+        const double gap = out.trunkTop.z - hit->world.z;
         out.tipB = hit->world + kUp * std::min(s.params.tipLength, gap * 0.5);
-        return out;
+    } else {
+        out.foot = {out.trunkTop.x, out.trunkTop.y, raftTop};
     }
-    out.foot = {out.tipA.x, out.tipA.y, raftTop};
+    const double lowest = out.lowestNodeZ(s.params, plate);
+    for (const BuiltSupport::Branch& br : out.branches) {
+        if (br.node.z > br.end.z + 1e-6) {
+            return fail(SupportProblem::BranchBelowNode);
+        }
+        if (br.node.z < lowest - 1e-6) {
+            return fail(SupportProblem::NodeBelowFoot);
+        }
+        const Vec3d span = br.node - br.end;
+        const double len = length(span);
+        if (len > out.stemRadius) {
+            if (const auto hit = castRay(objects, br.end, span * (1.0 / len));
+                hit && hit->t < len - out.stemRadius) {
+                return fail(SupportProblem::BranchBlocked);
+            }
+        }
+    }
     return out;
 }
 
-SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector<PlacedObject>& objects,
-                                     const SupportPlate& plate, const std::vector<SupportId>& selectedIds)
+bool isSteep(Vec3d lower, Vec3d upper, double maxAngleDeg)
+{
+    const Vec3d v = upper - lower;
+    const double len = length(v);
+    if (len < 1e-9) {
+        return false;
+    }
+    const double angle = std::acos(std::clamp(v.z / len, -1.0, 1.0)) * 180.0 / kPiD;
+    return angle > maxAngleDeg + 0.5;
+}
+
+bool BuiltSupport::steep() const
+{
+    if (connectorSteep) {
+        return true;
+    }
+    return std::any_of(branches.begin(), branches.end(), [](const Branch& b) { return b.steep; });
+}
+
+double BuiltSupport::lowestNodeZ(const SupportParams& p, const SupportPlate& plate) const
+{
+    return onModel ? tipB.z + stemRadius : plate.raftTop() + p.baseHeight;
+}
+
+BranchPlan planBranch(const Support& s, const SupportTip& tip, const PlacedObject& self,
+                      const std::vector<PlacedObject>& objects, const SupportPlate& plate)
+{
+    constexpr double kNodeMargin = 1.0; // mm above the lowest allowed node
+    BranchPlan out;
+    const Vec3d n = normalize(self.linear.inverse().transposed() * tip.normal);
+    out.contact = self.linear * tip.point + self.translation;
+    out.end = out.contact + n * s.params.tipLength;
+    out.node = out.end;
+    if (s.kind == SupportKind::Bridge) {
+        out.reason = "branches need a column, not a bridge";
+        return out;
+    }
+    const BuiltSupport b = resolveSupport(s, self, objects, plate);
+    if (b.problem != SupportProblem::None) {
+        out.reason = "the support is invalid: " + supportProblemText(b.problem);
+        return out;
+    }
+    if (n.z > kMaxColumnNormalZ) {
+        out.reason = "the surface faces up: a branch cannot reach it";
+        return out;
+    }
+    const double d = std::hypot(out.end.x - b.trunkTop.x, out.end.y - b.trunkTop.y);
+    const double tanA = std::tan(s.params.maxBranchAngle * kPiD / 180.0);
+    double nodeZ = d < b.stemRadius ? out.end.z : out.end.z - d / tanA;
+    nodeZ = std::min(nodeZ, b.trunkTop.z);
+    out.node = {b.trunkTop.x, b.trunkTop.y, nodeZ};
+    if (nodeZ < b.lowestNodeZ(s.params, plate) + kNodeMargin) {
+        out.reason = "the point is too far from the trunk";
+        return out;
+    }
+    const Vec3d span = out.node - out.end;
+    const double len = length(span);
+    if (len > b.stemRadius) {
+        if (const auto hit = castRay(objects, out.end, span * (1.0 / len));
+            hit && hit->t < len - b.stemRadius) {
+            out.reason = "the branch would pass through the model";
+            return out;
+        }
+    }
+    out.branch = SupportBranch{tip, b.trunkTop.z - nodeZ};
+    return out;
+}
+
+SupportGeometry buildSupportChunk(const PlacedObject& self, const std::vector<PlacedObject>& objects,
+                                  const SupportPlate& plate, std::size_t first, std::size_t count,
+                                  const std::vector<SupportId>& selectedIds, SupportId activeId)
 {
     SupportGeometry g;
-    if (!self.object || !self.object->supports || self.object->supports->supports.empty()) {
+    if (!self.object || !self.object->supports) {
         return g;
     }
-    std::vector<float> tips, stems, raft, invalid, selTips, selStems;
-    tips.reserve(self.object->supports->supports.size() * 100 * 9);  // 96 triangles per column tip end
-    stems.reserve(self.object->supports->supports.size() * 100 * 9); // 96 per stem with base
-    Builder bt(tips), bv(stems), br(raft), bi(invalid), bst(selTips), bss(selStems);
-    std::vector<Vec2d> footprintCenters;
-    std::vector<double> footprintRadii;
-    double baseRadius = 0;
-    for (const Support& s : self.object->supports->supports) {
+    const auto& all = self.object->supports->supports;
+    first = std::min(first, all.size());
+    const std::size_t last = std::min(all.size(), first + count);
+    std::vector<float> tips, stems, invalid, selTips, selStems, actTips, actStems, steep;
+    tips.reserve((last - first) * 100 * 9);  // 96 triangles per column tip end
+    stems.reserve((last - first) * 100 * 9); // 96 per stem with base
+    Builder bt(tips), bv(stems), bi(invalid), bst(selTips), bss(selStems), bat(actTips), bas(actStems),
+        bsp(steep);
+    for (std::size_t k = first; k < last; ++k) {
+        const Support& s = all[k];
         BuiltSupport b = resolveSupport(s, self, objects, plate);
         if (b.problem != SupportProblem::None) {
             ++g.invalidCount;
@@ -469,45 +602,90 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
                 out.frustum(b.contactB, s.params.contactDiameter * 0.5, b.tipB, r);
                 out.frustum(b.tipA, r, b.tipB, r);
             }
-        } else {
-            const bool isSelected =
-                std::find(selectedIds.begin(), selectedIds.end(), s.id) != selectedIds.end();
-            emitSupport(isSelected ? bst : bt, isSelected ? bss : bv, b, s.params, plate, s.kind);
-            if (s.kind == SupportKind::Column && !b.onModel) {
-                footprintCenters.push_back({b.foot.x, b.foot.y});
-                footprintRadii.push_back(s.params.baseDiameter * 0.5);
-                baseRadius = std::max(baseRadius, s.params.baseDiameter * 0.5);
+            for (const BuiltSupport::Branch& x : b.branches) {
+                out.frustum(x.contact, s.params.contactDiameter * 0.5, x.end, b.branchRadius);
+                out.frustum(x.end, b.branchRadius, x.node, b.branchRadius);
             }
+        } else {
+            const bool isActive = activeId != 0 && s.id == activeId;
+            const bool isSelected =
+                !isActive && std::find(selectedIds.begin(), selectedIds.end(), s.id) != selectedIds.end();
+            emitSupport(isActive     ? bat
+                        : isSelected ? bst
+                                     : bt,
+                        isActive     ? bas
+                        : isSelected ? bss
+                                     : bv,
+                        bsp, b, s.params, plate, s.kind);
         }
-        g.built.push_back(b);
+        g.built.push_back(std::move(b));
     }
-    if (plate.raft && !plate.raftMerged) {
+    g.tips = Mesh(std::move(tips));
+    g.stems = Mesh(std::move(stems));
+    g.selectedTips = Mesh(std::move(selTips));
+    g.selectedStems = Mesh(std::move(selStems));
+    g.invalid = Mesh(std::move(invalid));
+    g.activeTips = Mesh(std::move(actTips));
+    g.activeStems = Mesh(std::move(actStems));
+    g.steep = Mesh(std::move(steep));
+    return g;
+}
+
+Mesh buildRaft(const std::vector<Support>& supports, const std::vector<BuiltSupport>& built,
+               const SupportPlate& plate)
+{
+    std::vector<float> raft;
+    if (!plate.raft) {
+        return Mesh(std::move(raft));
+    }
+    Builder br(raft);
+    std::vector<Vec2d> centers;
+    std::vector<double> radii;
+    double baseRadius = 0;
+    for (std::size_t k = 0; k < built.size() && k < supports.size(); ++k) {
+        const BuiltSupport& b = built[k];
+        if (b.problem != SupportProblem::None || b.kind != SupportKind::Column || b.onModel) {
+            continue;
+        }
+        centers.push_back({b.foot.x, b.foot.y});
+        radii.push_back(supports[k].params.baseDiameter * 0.5);
+        baseRadius = std::max(baseRadius, radii.back());
+    }
+    if (!plate.raftMerged) {
         // A pad under each base; overlapping pads are joined by the slicer's nonzero winding.
-        for (std::size_t i = 0; i < footprintCenters.size(); ++i) {
-            const std::vector<Vec2d> point{footprintCenters[i]};
-            const double rTop = footprintRadii[i] + plate.raftMargin;
+        for (std::size_t i = 0; i < centers.size(); ++i) {
+            const std::vector<Vec2d> point{centers[i]};
+            const double rTop = radii[i] + plate.raftMargin;
             br.prism(offsetHull(point, rTop + plate.raftChamfer), 0.0, offsetHull(point, rTop),
                      plate.raftThickness);
         }
-    } else if (plate.raft && !footprintCenters.empty()) {
-        const auto hull = convexHull(footprintCenters);
+    } else if (!centers.empty()) {
+        const auto hull = convexHull(centers);
         const double rTop = baseRadius + plate.raftMargin;
         br.prism(offsetHull(hull, rTop + plate.raftChamfer), 0.0, offsetHull(hull, rTop),
                  plate.raftThickness);
     }
-    g.tips = Mesh(std::move(tips));
-    g.stems = Mesh(std::move(stems));
-    g.raft = Mesh(std::move(raft));
-    g.selectedTips = Mesh(std::move(selTips));
-    g.selectedStems = Mesh(std::move(selStems));
-    g.invalid = Mesh(std::move(invalid));
+    return Mesh(std::move(raft));
+}
+
+SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector<PlacedObject>& objects,
+                                     const SupportPlate& plate, const std::vector<SupportId>& selectedIds,
+                                     SupportId activeId)
+{
+    if (!self.object || !self.object->supports || self.object->supports->supports.empty()) {
+        return {};
+    }
+    const auto& supports = self.object->supports->supports;
+    SupportGeometry g = buildSupportChunk(self, objects, plate, 0, supports.size(), selectedIds, activeId);
+    g.raft = buildRaft(supports, g.built, plate);
     return g;
 }
 
 Mesh SupportGeometry::validMesh() const
 {
     std::vector<float> all;
-    for (const Mesh* m : {&tips, &stems, &raft, &selectedTips, &selectedStems}) {
+    for (const Mesh* m :
+         {&tips, &stems, &raft, &selectedTips, &selectedStems, &activeTips, &activeStems, &steep}) {
         all.insert(all.end(), m->positions().begin(), m->positions().end());
     }
     return Mesh(std::move(all));
@@ -521,6 +699,19 @@ Mesh buildTipPreview(Vec3d contact, Vec3d normal, const SupportParams& params)
     b.frustum(contact - normalize(normal) * params.penetration, params.contactDiameter * 0.5, end,
               params.stemDiameter * 0.5);
     b.sphere(end, params.stemDiameter * 0.5);
+    return Mesh(std::move(out));
+}
+
+Mesh buildBranchPreview(Vec3d contact, Vec3d normal, Vec3d node, const SupportParams& params)
+{
+    std::vector<float> out;
+    Builder b(out);
+    const Vec3d n = normalize(normal);
+    const Vec3d end = contact + n * params.tipLength;
+    const double r = params.branchDiameter * 0.5;
+    b.frustum(contact - n * params.penetration, params.contactDiameter * 0.5, end, r);
+    b.sphere(end, r);
+    b.frustum(end, r, node, r);
     return Mesh(std::move(out));
 }
 
@@ -547,22 +738,38 @@ std::optional<SupportPick> pickSupport(const std::vector<BuiltSupport>& built, V
         }
         return std::max(0.0, tc - std::sqrt(r * r - dist2));
     };
+    using Part = SupportPick::Part;
     for (const BuiltSupport& s : built) {
         const double r = std::max(s.stemRadius * 1.3, 0.5);
-        std::optional<double> t = capsule(s.contactA, s.tipA, r);
-        auto take = [&](std::optional<double> c) {
-            if (c && (!t || *c < *t)) {
-                t = c;
+        const double rb = std::max(s.branchRadius * 1.3, 0.4);
+        std::optional<SupportPick> pick;
+        auto take = [&](std::optional<double> c, Part part, int branch) {
+            if (c && (!pick || *c < pick->t)) {
+                pick = SupportPick{s.id, *c, part, branch};
             }
         };
-        if (s.kind == SupportKind::Bridge || s.onModel) {
-            take(capsule(s.tipA, s.tipB, r));
-            take(capsule(s.tipB, s.contactB, r));
-        } else if (s.problem == SupportProblem::None) {
-            take(capsule(s.tipA, s.foot, r));
+        take(capsule(s.contactA, s.tipA, r), Part::Tip, -1);
+        if (s.kind == SupportKind::Bridge) {
+            take(capsule(s.tipA, s.tipB, r), Part::Trunk, -1);
+            take(capsule(s.tipB, s.contactB, r), Part::Tip, -2);
+        } else {
+            if (s.connector) {
+                take(capsule(s.tipA, s.trunkTop, r), Part::Connector, -1);
+            }
+            for (std::size_t i = 0; i < s.branches.size(); ++i) {
+                const auto& b = s.branches[i];
+                take(capsule(b.contact, b.end, rb), Part::Tip, static_cast<int>(i));
+                take(capsule(b.end, b.node, rb), Part::Branch, static_cast<int>(i));
+            }
+            if (s.onModel) {
+                take(capsule(s.trunkTop, s.tipB, r), Part::Trunk, -1);
+                take(capsule(s.tipB, s.contactB, r), Part::Trunk, -1);
+            } else if (s.problem == SupportProblem::None) {
+                take(capsule(s.trunkTop, s.foot, r), Part::Trunk, -1);
+            }
         }
-        if (t && (!best || *t < best->t)) {
-            best = SupportPick{s.id, *t};
+        if (pick && (!best || pick->t < best->t)) {
+            best = pick;
         }
     }
     return best;
