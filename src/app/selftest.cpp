@@ -1633,6 +1633,8 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         // Debug/sanitizer builds are ~20× slower: coarser layers keep the test short (same code paths).
         resins->setField(QStringLiteral("layerHeightMm"), 0.2);
         resins->setField(QStringLiteral("antiAliasing"), 2);
+#else
+        (void)resins;
 #endif
         slicing->slice();
         waitFor([=] { return !slicing->busy(); }, 80000, QStringLiteral("slicing finished"));
