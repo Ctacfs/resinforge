@@ -17,4 +17,4 @@
 
 - [x] 4.1 GUI self-test `--self-test-resins`: Slice mode without models, ordering and printer re-sort, not-tuned hint, edit without saving (file unchanged, marker), invalid edit refused, save as, restart restores pending edits, import of the Anycubic excerpt, delete current; CTest `gui.resins`
 - [x] 4.2 Docs: README (Slice panel, resins, PrusaSlicer materials), CLAUDE.md
-- [ ] 4.3 Manual check with the user
+- [x] 4.3 Manual check with the user

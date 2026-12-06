@@ -12,15 +12,23 @@ The main window SHALL show a mode bar with the modes "Transform", "Supports" and
 - **THEN** the "Transform" mode is active and the Transform panel is shown
 
 #### Scenario: Unavailable modes
-- **WHEN** a mode is not implemented yet ("Supports", "Slice" in this version)
+- **WHEN** a mode is not implemented yet ("Supports" in this version)
 - **THEN** its button is visible but disabled, and its tooltip says that the mode is not available yet
 
+#### Scenario: Slice mode
+- **WHEN** the user clicks "Slice"
+- **THEN** the Slice panel with the resin profile is shown, also when no model is on the plate
+
 ### Requirement: Panel without a model
-Mode panels SHALL stay visible when no model is loaded, with their controls disabled. When models are on the plate but there is not exactly one selected model, the panel SHALL show a hint ("Select a model" with none selected, "Select a single model" with several selected) and disable the controls that act on a single model; controls that act on the whole plate stay enabled.
+Mode panels SHALL stay visible when no model is loaded. Controls that act on models SHALL be disabled when no model is loaded; settings that do not depend on models (such as the resin profile in the Slice panel) SHALL stay enabled. When models are on the plate but there is not exactly one selected model, the Transform panel SHALL show a hint ("Select a model" with none selected, "Select a single model" with several selected) and disable the controls that act on a single model; controls that act on the whole plate stay enabled.
 
 #### Scenario: Empty scene
 - **WHEN** no model is loaded
 - **THEN** the Transform panel is shown with all inputs and buttons disabled
+
+#### Scenario: Empty scene in Slice mode
+- **WHEN** no model is loaded and the Slice mode is active
+- **THEN** the resin profile can be selected and edited
 
 #### Scenario: Nothing selected
 - **WHEN** models are on the plate and none is selected
