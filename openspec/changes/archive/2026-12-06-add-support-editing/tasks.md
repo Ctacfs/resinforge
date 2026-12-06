@@ -21,4 +21,4 @@
 
 - [x] 4.1 README, CLAUDE.md, perf notes
 - [x] 4.2 clang-format; release and dev suites incl. GUI tests
-- [ ] 4.3 Manual check by the user
+- [x] 4.3 Manual check by the user
