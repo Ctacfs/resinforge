@@ -124,7 +124,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   App: `SupportController` (QML `Supports`: Place/Edit tools, selection, profiles, geometry cache, CPU picking via
   `ViewportItem::rayAt`; tip drag, G move, Apply to selected through `Scene::setSupports` gestures),
   `qml/SupportPanel.qml`; `src/core/islands.hpp` — island detection on a slice result; App: `IslandController`
-  (QML `Islands`: debounced background slice + detection in the Supports mode, markers drawn with the depth test
+  (QML `Islands`: debounced background slice + detection in the Supports mode, the last slice reused when only
+  the minimum size changes, markers drawn with the depth test
   after opaque models, jump to an island); support meshes are extra `RenderItem`s with a style (not counted
   as model uploads) and extra slice objects.
 - `src/core/viewsettings.hpp` — View block state (per-category visible/semi-transparent/hidden, opacity); stored

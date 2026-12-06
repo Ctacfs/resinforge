@@ -25,7 +25,8 @@ struct IslandController::Job
     std::atomic<bool> done{false};
     SliceController::Fingerprint fingerprint;
     int minPixels = 2;
-    std::jthread thread; // last member: joined first on destruction
+    std::shared_ptr<const core::SliceResult> cached; // reuse instead of slicing (same fingerprint)
+    std::jthread thread;                             // last member: joined first on destruction
 };
 
 IslandController::IslandController(SliceController* slicing, SupportController* supports,
@@ -149,7 +150,12 @@ void IslandController::start()
     auto job = std::make_shared<Job>();
     job->fingerprint = m_slicing->fingerprint();
     job->minPixels = m_preferences->view().islandMinPixels;
-    core::SliceInput input = m_slicing->makeInput();
+    if (m_slice && m_sliceFingerprint == job->fingerprint) {
+        job->cached = m_slice;
+    } else {
+        m_slice.reset(); // stale: free it before slicing again
+    }
+    core::SliceInput input = job->cached ? core::SliceInput{} : m_slicing->makeInput();
     m_job = job;
     QPointer<IslandController> self(this);
     Job* raw = job.get();
@@ -158,7 +164,13 @@ void IslandController::start()
         const std::stop_token stop = raw->stop.get_token();
         std::vector<core::Island> found;
         bool ok = false;
-        if (auto slice = core::slice(input, nullptr, stop)) {
+        std::shared_ptr<const core::SliceResult> slice = raw->cached;
+        if (!slice) {
+            if (auto fresh = core::slice(input, nullptr, stop)) {
+                slice = std::make_shared<const core::SliceResult>(std::move(*fresh));
+            }
+        }
+        if (slice) {
             const auto t1 = std::chrono::steady_clock::now();
             core::IslandOptions options;
             options.minPixels = raw->minPixels;
@@ -166,8 +178,11 @@ void IslandController::start()
             ok = !stop.stop_requested();
             const auto t2 = std::chrono::steady_clock::now();
             if (ok) {
-                qInfo("islands: %zu found (slice %.0f ms, detection %.0f ms)", found.size(),
-                      std::chrono::duration<double, std::milli>(t1 - t0).count(),
+                qInfo("islands: %zu found (slice %s, detection %.0f ms)", found.size(),
+                      raw->cached
+                          ? "reused"
+                          : qPrintable(QStringLiteral("%1 ms").arg(
+                                std::chrono::duration<double, std::milli>(t1 - t0).count(), 0, 'f', 0)),
                       std::chrono::duration<double, std::milli>(t2 - t1).count());
             }
         } else {
@@ -177,9 +192,9 @@ void IslandController::start()
         if (ok && self) {
             QMetaObject::invokeMethod(
                 self.data(),
-                [self, raw, found = std::move(found)]() mutable {
+                [self, raw, found = std::move(found), slice = std::move(slice)]() mutable {
                     if (self) {
-                        self->finish(raw, std::move(found));
+                        self->finish(raw, std::move(found), std::move(slice));
                     }
                 },
                 Qt::QueuedConnection);
@@ -188,7 +203,8 @@ void IslandController::start()
     emit stateChanged();
 }
 
-void IslandController::finish(Job* job, std::vector<core::Island> islands)
+void IslandController::finish(Job* job, std::vector<core::Island> islands,
+                              std::shared_ptr<const core::SliceResult> slice)
 {
     if (!m_job || m_job.get() != job) {
         std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
@@ -196,6 +212,8 @@ void IslandController::finish(Job* job, std::vector<core::Island> islands)
     }
     m_resultFingerprint = job->fingerprint;
     m_resultMinPixels = job->minPixels;
+    m_slice = std::move(slice);
+    m_sliceFingerprint = job->fingerprint;
     m_retired.push_back(std::move(m_job));
     m_job.reset();
     m_islands = std::move(islands);

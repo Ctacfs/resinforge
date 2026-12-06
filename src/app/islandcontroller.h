@@ -63,7 +63,8 @@ private:
     struct Job;
     void schedule();
     void start();
-    void finish(Job* job, std::vector<resinforge::core::Island> islands);
+    void finish(Job* job, std::vector<resinforge::core::Island> islands,
+                std::shared_ptr<const resinforge::core::SliceResult> slice);
     void cancel();
     void clear();
 
@@ -74,6 +75,9 @@ private:
     std::shared_ptr<Job> m_job;
     std::vector<std::shared_ptr<Job>> m_retired;
     SliceController::Fingerprint m_resultFingerprint;
+    // The last slice of the scene: a min size change (or Islands off/on) re-runs only the detection.
+    std::shared_ptr<const resinforge::core::SliceResult> m_slice;
+    SliceController::Fingerprint m_sliceFingerprint;
     int m_resultMinPixels = -1;
     bool m_checked = false;
     std::vector<resinforge::core::Island> m_islands;
