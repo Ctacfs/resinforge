@@ -64,7 +64,7 @@ resolution (generalized to a section kind). Mapping:
 | layerHeightMm | `layer_height` (flat export), else `initial_layer_height` |
 | transitionLayers | `faded_layers` |
 | vendor / materialType / colour | `material_vendor` / `material_type` / `material_colour` |
-| bestFor | `compatible_printers` (quoted, `;`-separated) |
+| bestFor | import: `compatible_printers` (quoted, `;`-separated); export: `; resinforge.best_for` only |
 | notes | `material_notes` without the recognized `KEY=VALUE` lines |
 | normal.liftHeightMm / liftSpeedMmS | notes `LIFT_DISTANCE` / `LIFT_SPEED` |
 | bottom.liftHeightMm / liftSpeedMmS | notes `BOTTOM_LIFT_DISTANCE` / `BOTTOM_LIFT_SPEED` |
@@ -82,6 +82,18 @@ Save / Save as… / Reset and a "⋯" menu (Delete, Import, Export); the not-tun
 Bottom layers, Normal layers, Motion, Best for, Info (vendor, type, colour, notes). Numeric fields reuse
 `NumberField` (wheel stepping, `.`/`,`). Edited fields get an accent marker and a per-field reset on
 double-click of the marker.
+
+## Implementation notes
+
+- Pending edits are applied by `recompute()` on top of the stored profile; entries equal to the stored value
+  (edited back by hand) are dropped, so "modified" only shows real differences. Save as moves the edits into
+  the new profile and clears them from the original one.
+- The store template keeps file handling in `detail::` functions (`profilestore.cpp`) so only the traits are
+  per-kind; existing printer tests pass unchanged.
+- Verified on PrusaSlicer 2.9.7's installed bundles: the 4 Anycubic resins import with the motion values
+  from their notes; all 478 materials of `PrusaResearchSLA.ini` import and validate. In PrusaSlicer a child
+  section's `material_notes` replaces the parent's completely (no merge), so e.g. "Grey 23" only carries
+  `LIFT_SPEED`; the other motion values fall back to the defaults, as in PrusaSlicer itself.
 
 ## Risks / Trade-offs
 

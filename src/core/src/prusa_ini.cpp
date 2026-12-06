@@ -122,11 +122,16 @@ std::vector<std::string> splitList(std::string_view v)
     return out;
 }
 
+struct Kind
+{
+    std::map<std::string, Section> sections; // [<kind>:<name>]
+    std::vector<std::string> order;
+};
+
 struct Parsed
 {
     Section global;
-    std::map<std::string, Section> printers; // [printer:<name>]
-    std::vector<std::string> printerOrder;
+    std::map<std::string, Kind> kinds; // "printer", "sla_material", ...
 };
 
 Parsed parse(std::string_view text)
@@ -155,14 +160,15 @@ Parsed parse(std::string_view text)
         }
         if (line.front() == '[' && line.back() == ']') {
             const std::string_view header = line.substr(1, line.size() - 2);
-            static constexpr std::string_view kPrinter = "printer:";
             static Section discard;
-            if (header.substr(0, kPrinter.size()) == kPrinter) {
-                const std::string name(trim(header.substr(kPrinter.size())));
-                if (!p.printers.count(name)) {
-                    p.printerOrder.push_back(name);
+            const auto colon = header.find(':');
+            if (colon != std::string_view::npos) {
+                Kind& kind = p.kinds[std::string(trim(header.substr(0, colon)))];
+                const std::string name(trim(header.substr(colon + 1)));
+                if (!kind.sections.count(name)) {
+                    kind.order.push_back(name);
                 }
-                current = &p.printers[name];
+                current = &kind.sections[name];
             } else {
                 discard = {};
                 current = &discard;
@@ -183,17 +189,17 @@ Parsed parse(std::string_view text)
 }
 
 // Own keys over the inherited ones (parents in order, later parents override earlier ones).
-Section resolve(const Parsed& p, const std::string& name, std::set<std::string>& visiting)
+Section resolve(const Kind& kind, const std::string& name, std::set<std::string>& visiting)
 {
     Section out;
-    const auto it = p.printers.find(name);
-    if (it == p.printers.end() || !visiting.insert(name).second) {
+    const auto it = kind.sections.find(name);
+    if (it == kind.sections.end() || !visiting.insert(name).second) {
         return out;
     }
     const Section& own = it->second;
     if (const auto inh = own.keys.find("inherits"); inh != own.keys.end()) {
         for (const auto& parent : splitList(inh->second)) {
-            Section base = resolve(p, parent, visiting);
+            Section base = resolve(kind, parent, visiting);
             for (auto& k : base.order) {
                 if (!out.keys.count(k)) {
                     out.order.push_back(k);
@@ -314,12 +320,15 @@ PrinterImport importPrusaPrinters(std::string_view text, std::string_view fallba
 {
     PrinterImport result;
     const Parsed parsed = parse(text);
-    for (const auto& name : parsed.printerOrder) {
+    static const Kind kNone;
+    const auto kindIt = parsed.kinds.find("printer");
+    const Kind& printers = kindIt == parsed.kinds.end() ? kNone : kindIt->second;
+    for (const auto& name : printers.order) {
         if (!name.empty() && name.front() == '*') {
             continue; // abstract parent
         }
         std::set<std::string> visiting;
-        const Section s = resolve(parsed, name, visiting);
+        const Section s = resolve(printers, name, visiting);
         if (isSla(s)) {
             result.printers.push_back(convert(s, name, fallbackName));
         }
@@ -328,7 +337,7 @@ PrinterImport importPrusaPrinters(std::string_view text, std::string_view fallba
         result.printers.push_back(convert(parsed.global, {}, fallbackName));
     }
     if (result.printers.empty()) {
-        const bool fff = parsed.global.keys.count("printer_technology") || !parsed.printers.empty();
+        const bool fff = parsed.global.keys.count("printer_technology") || !printers.order.empty();
         result.error = fff ? "The file contains no SLA printer (only FFF or other settings)."
                            : "The file is not a PrusaSlicer configuration with an SLA printer.";
     }
@@ -360,6 +369,223 @@ std::string exportPrusaPrinter(const PrinterProfile& p)
     o << "; resinforge.format = 1\n";
     o << "; resinforge.vendor = " << escape(p.vendor) << "\n";
     o << "; resinforge.output_format = " << escape(p.outputFormat) << "\n";
+    return o.str();
+}
+
+} // namespace resinforge::core
+
+// ---------------------------------------------------------------------------------------------------------
+// Resins (SLA materials)
+
+namespace resinforge::core {
+namespace {
+
+struct NoteKey
+{
+    const char* key;
+    const char* field; // resin number field
+};
+// PrusaSlicer's Anycubic profiles keep motion values as KEY=VALUE lines in material_notes.
+constexpr NoteKey kNoteKeys[] = {
+    {"LIFT_DISTANCE", "normalLiftHeightMm"},
+    {"LIFT_SPEED", "normalLiftSpeedMmS"},
+    {"RETRACT_SPEED", "retractSpeedMmS"},
+    {"BOTTOM_LIFT_DISTANCE", "bottomLiftHeightMm"},
+    {"BOTTOM_LIFT_SPEED", "bottomLiftSpeedMmS"},
+    {"DELAY_BEFORE_EXPOSURE", "normalLightOffS"},
+    {"ANTIALIASING", "antiAliasing"},
+};
+
+std::string joinList(const std::vector<std::string>& items)
+{
+    std::string out;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        std::string q;
+        for (char ch : items[i]) {
+            if (ch != '"' && ch != '\n') {
+                q += ch;
+            }
+        }
+        out += (i ? ";\"" : "\"") + q + "\"";
+    }
+    return out;
+}
+
+ImportedResin convertResin(const Section& s, std::string_view sectionName, std::string_view fallbackName)
+{
+    static const std::set<std::string> kConsumed{"printer_technology",
+                                                 "sla_material_settings_id",
+                                                 "exposure_time",
+                                                 "initial_exposure_time",
+                                                 "layer_height",
+                                                 "initial_layer_height",
+                                                 "faded_layers",
+                                                 "material_vendor",
+                                                 "material_type",
+                                                 "material_colour",
+                                                 "material_notes",
+                                                 "compatible_printers",
+                                                 "inherits"};
+    ImportedResin r;
+    ResinProfile& p = r.profile;
+    p = genericMono4KResin();
+    p.vendor.clear();
+    p.materialType.clear();
+    p.colour.clear();
+    p.notes.clear();
+    p.bestFor.clear();
+    std::set<std::string> provided;
+    auto get = [&](const char* key) -> const std::string* {
+        const auto it = s.keys.find(key);
+        return it == s.keys.end() ? nullptr : &it->second;
+    };
+    auto setNumber = [&](const char* field, std::string_view text) {
+        double v = 0;
+        if (const auto* f = findResinNumberField(field); f && parseDouble(text, v)) {
+            f->set(p, v);
+            provided.insert(field);
+        }
+    };
+    if (const std::string* v = get("exposure_time")) {
+        setNumber("normalExposureS", *v);
+    }
+    if (const std::string* v = get("initial_exposure_time")) {
+        setNumber("bottomExposureS", *v);
+    }
+    if (const std::string* v = get("layer_height")) {
+        setNumber("layerHeightMm", *v);
+    } else if (const std::string* v2 = get("initial_layer_height")) {
+        setNumber("layerHeightMm", *v2);
+    }
+    if (const std::string* v = get("faded_layers")) {
+        setNumber("transitionLayers", *v);
+    }
+    if (const std::string* v = get("sla_material_settings_id"); v && !unescape(*v).empty()) {
+        p.name = unescape(*v);
+    } else {
+        p.name = std::string(sectionName.empty() ? fallbackName : sectionName);
+    }
+    if (const std::string* v = get("material_vendor")) {
+        p.vendor = unescape(*v);
+    }
+    if (const std::string* v = get("material_type")) {
+        p.materialType = unescape(*v);
+    }
+    if (const std::string* v = get("material_colour")) {
+        p.colour = unescape(*v);
+    }
+    if (const std::string* v = get("compatible_printers")) {
+        p.bestFor = splitList(*v);
+    }
+    if (const std::string* v = get("material_notes")) {
+        // Split off recognized KEY=VALUE lines; keep the rest as notes.
+        std::string rest;
+        std::istringstream lines(unescape(*v));
+        std::string line;
+        while (std::getline(lines, line)) {
+            const auto eq = line.find('=');
+            bool used = false;
+            if (eq != std::string::npos) {
+                const std::string key(trim(std::string_view(line).substr(0, eq)));
+                for (const auto& nk : kNoteKeys) {
+                    if (key == nk.key) {
+                        setNumber(nk.field, trim(std::string_view(line).substr(eq + 1)));
+                        used = true;
+                    }
+                }
+            }
+            if (!used) {
+                rest += (rest.empty() ? "" : "\n") + line;
+            }
+        }
+        p.notes = std::string(trim(rest));
+    }
+    // ResinForge extension lines.
+    for (const auto& [k, v] : s.ext) {
+        if (k == "best_for") {
+            p.bestFor = splitList(v);
+        } else if (const auto* f = findResinNumberField(k)) {
+            setNumber(f->key, v);
+        }
+    }
+    for (const auto& f : resinNumberFields()) {
+        if (!provided.count(f.key)) {
+            r.defaulted.emplace_back(f.key);
+        }
+    }
+    for (const auto& k : s.order) {
+        if (!kConsumed.count(k)) {
+            r.ignoredKeys.push_back(k);
+        }
+    }
+    return r;
+}
+
+bool looksLikeMaterial(const Section& s)
+{
+    return s.keys.count("exposure_time") || s.keys.count("initial_exposure_time") ||
+           s.keys.count("sla_material_settings_id");
+}
+
+} // namespace
+
+ResinImport importPrusaResins(std::string_view text, std::string_view fallbackName)
+{
+    ResinImport result;
+    const Parsed parsed = parse(text);
+    if (const auto it = parsed.kinds.find("sla_material"); it != parsed.kinds.end()) {
+        for (const auto& name : it->second.order) {
+            if (!name.empty() && name.front() == '*') {
+                continue;
+            }
+            std::set<std::string> visiting;
+            const Section s = resolve(it->second, name, visiting);
+            if (looksLikeMaterial(s)) {
+                result.resins.push_back(convertResin(s, name, fallbackName));
+            }
+        }
+    }
+    if (result.resins.empty() && looksLikeMaterial(parsed.global)) {
+        result.resins.push_back(convertResin(parsed.global, {}, fallbackName));
+    }
+    if (result.resins.empty()) {
+        result.error = "The file contains no SLA material (resin) settings.";
+    }
+    return result;
+}
+
+std::string exportPrusaResin(const ResinProfile& p)
+{
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    std::string notes = p.notes;
+    auto note = [&](const char* key, double v) {
+        notes += (notes.empty() ? "" : "\n") + std::string(key) + "=" + formatDouble(v);
+    };
+    note("LIFT_DISTANCE", p.normalLiftHeightMm);
+    note("LIFT_SPEED", p.normalLiftSpeedMmS);
+    note("RETRACT_SPEED", p.retractSpeedMmS);
+    note("BOTTOM_LIFT_DISTANCE", p.bottomLiftHeightMm);
+    note("BOTTOM_LIFT_SPEED", p.bottomLiftSpeedMmS);
+    note("DELAY_BEFORE_EXPOSURE", p.normalLightOffS);
+    note("ANTIALIASING", p.antiAliasing);
+    o << "# generated by ResinForge\n";
+    o << "printer_technology = SLA\n";
+    o << "sla_material_settings_id = " << escape(p.name) << "\n";
+    o << "material_vendor = " << escape(p.vendor) << "\n";
+    o << "material_type = " << escape(p.materialType) << "\n";
+    o << "material_colour = " << escape(p.colour) << "\n";
+    o << "material_notes = " << escape(notes) << "\n";
+    o << "exposure_time = " << formatDouble(p.normalExposureS) << "\n";
+    o << "initial_exposure_time = " << formatDouble(p.bottomExposureS) << "\n";
+    o << "initial_layer_height = " << formatDouble(p.layerHeightMm) << "\n";
+    o << "layer_height = " << formatDouble(p.layerHeightMm) << "\n";
+    o << "faded_layers = " << p.transitionLayers << "\n";
+    o << "; resinforge.format = 1\n";
+    o << "; resinforge.bottomLayers = " << p.bottomLayers << "\n";
+    o << "; resinforge.bottomLightOffS = " << formatDouble(p.bottomLightOffS) << "\n";
+    // Not compatible_printers: PrusaSlicer would hide the material for printers named differently there.
+    o << "; resinforge.best_for = " << escape(joinList(p.bestFor)) << "\n";
     return o.str();
 }
 

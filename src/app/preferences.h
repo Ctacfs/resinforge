@@ -61,6 +61,8 @@ public:
     // Current printer profile id (application state, saved immediately; not part of OK/Cancel).
     QString currentPrinter() const;
     void saveCurrentPrinter(const QString& id);
+    QString loadState(const QString& key) const;
+    void saveState(const QString& key, const QString& value); // empty removes; synced immediately
     ~Preferences() override;
 
     // The application-wide instance (null before main() created it, e.g. in unit tests).

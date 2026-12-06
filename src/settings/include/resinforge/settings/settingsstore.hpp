@@ -4,7 +4,6 @@
 #include "resinforge/core/placement.hpp"
 
 #include <QString>
-
 #include <memory>
 
 class QSettings;
@@ -38,6 +37,10 @@ public:
     // Id of the current printer profile (empty if never chosen).
     [[nodiscard]] QString loadCurrentPrinter() const;
     void saveCurrentPrinter(const QString& id);
+    // Small application state values (e.g. the current resin and its unsaved edits as JSON). An empty
+    // value removes the key.
+    [[nodiscard]] QString loadState(const QString& key) const;
+    void saveState(const QString& key, const QString& value);
 
     void sync();
     [[nodiscard]] QString fileName() const;

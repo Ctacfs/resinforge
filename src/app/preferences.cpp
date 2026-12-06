@@ -276,6 +276,17 @@ void Preferences::saveCurrentPrinter(const QString& id)
     m_store->sync();
 }
 
+QString Preferences::loadState(const QString& key) const
+{
+    return m_store->loadState(key);
+}
+
+void Preferences::saveState(const QString& key, const QString& value)
+{
+    m_store->saveState(key, value);
+    m_store->sync();
+}
+
 void Preferences::sync()
 {
     m_store->sync();

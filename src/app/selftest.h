@@ -35,3 +35,12 @@ class PrinterController;
 // manager and exits 0/1.
 void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                         PrinterController* printers, const QString& screenshot);
+
+class ResinController;
+
+// --self-test-resins: Slice mode without models (use with an isolated --profiles-dir): on-the-fly edit
+// without saving, invalid edit refused, Save as, best-for ordering and re-sorting on printer change,
+// not-tuned hint, pending edits kept per profile and persisted, PrusaSlicer import, delete current;
+// screenshot of the Slice panel; exit 0/1.
+void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinController* resins,
+                      const QString& screenshot);

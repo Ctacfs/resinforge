@@ -1,0 +1,411 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import ResinForge
+
+// Slice mode side panel: the current resin profile. Edits apply to the session at once (marked fields,
+// "modified"); Save / Save as… / Reset resolve them. Works without models on the plate.
+Pane {
+    id: root
+
+    objectName: "slicePanel"
+    padding: 8
+
+    readonly property string separatorId: "__separator__"
+    property string pendingSelection: ""
+    property string message: ""
+    property bool messageIsError: false
+
+    function showMessage(text, isError) {
+        message = text
+        messageIsError = isError
+    }
+    function requestSelect(id) {
+        if (id === Resins.currentId)
+            return
+        if (Resins.modified) {
+            pendingSelection = id
+            switchDialog.open()
+        } else {
+            Resins.select(id)
+        }
+    }
+    function isModified(key) { return Resins.modifiedFields.indexOf(key) >= 0 }
+
+    // One numeric parameter: label, field (wheel/arrow stepping), unit, edited marker (click: reset), error.
+    component ParamRow: ColumnLayout {
+        id: row
+        property string key
+        property string label
+        property string unit
+        property int decimals: 2
+        property real step: 0.1
+        Layout.fillWidth: true
+        spacing: 1
+        RowLayout {
+            Layout.fillWidth: true
+            Rectangle {
+                objectName: "marker_" + row.key
+                implicitWidth: 4
+                Layout.fillHeight: true
+                radius: 2
+                color: palette.highlight
+                opacity: root.isModified(row.key) ? 1 : 0
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -3
+                    enabled: root.isModified(row.key)
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: Resins.resetField(row.key)
+                }
+                ToolTip.visible: markerHover.hovered && root.isModified(row.key)
+                ToolTip.text: qsTr("Changed from the profile — click to reset")
+                HoverHandler { id: markerHover }
+            }
+            Label {
+                text: row.label
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                font.bold: root.isModified(row.key)
+            }
+            NumberField {
+                objectName: "param_" + row.key
+                Layout.preferredWidth: 90
+                decimals: row.decimals
+                step: row.step
+                value: Resins.values[row.key] === undefined ? 0 : Resins.values[row.key]
+                color: Resins.fieldErrors[row.key] !== undefined ? "#ff8a80" : palette.text
+                onCommitted: v => Resins.setField(row.key, v)
+            }
+            Label { text: row.unit; opacity: 0.7; Layout.preferredWidth: 36 }
+        }
+        Label {
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            visible: Resins.fieldErrors[row.key] !== undefined
+            text: Resins.fieldErrors[row.key] || ""
+            color: "#ff8a80"
+            font.pixelSize: 11
+            wrapMode: Text.Wrap
+        }
+    }
+
+    component TextParam: RowLayout {
+        id: trow
+        property string key
+        property string label
+        Layout.fillWidth: true
+        Label { text: trow.label; Layout.preferredWidth: 70; font.bold: root.isModified(trow.key) }
+        TextField {
+            objectName: "param_" + trow.key
+            Layout.fillWidth: true
+            text: Resins.values[trow.key] || ""
+            onEditingFinished: if (text !== (Resins.values[trow.key] || "")) Resins.setField(trow.key, text)
+        }
+    }
+
+    Dialog {
+        id: switchDialog
+        objectName: "resinSwitchDialog"
+        title: qsTr("Unsaved resin changes")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: 320
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("\"%1\" has unsaved changes. Keep them for later (they come back when you select this resin again), save them, or discard them?").arg(Resins.currentName)
+        }
+        footer: DialogButtonBox {
+            Button { text: qsTr("Keep"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button {
+                text: qsTr("Save")
+                enabled: !Resins.currentBuiltin
+                DialogButtonBox.buttonRole: DialogButtonBox.ApplyRole
+            }
+            Button { text: qsTr("Discard"); DialogButtonBox.buttonRole: DialogButtonBox.DestructiveRole }
+            Button { text: qsTr("Cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            onAccepted: { Resins.select(root.pendingSelection); switchDialog.close() }
+            onApplied: {
+                const r = Resins.save()
+                if (r.ok)
+                    Resins.select(root.pendingSelection)
+                else
+                    root.showMessage(r.error, true)
+                switchDialog.close()
+            }
+            onDiscarded: { Resins.reset(); Resins.select(root.pendingSelection); switchDialog.close() }
+            onRejected: switchDialog.close()
+        }
+    }
+    Dialog {
+        id: saveAsDialog
+        objectName: "resinSaveAsDialog"
+        title: qsTr("Save resin as")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: 320
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAboutToShow: { nameField.text = Resins.currentBuiltin ? qsTr("My resin") : Resins.currentName + qsTr(" copy"); nameField.selectAll(); nameField.forceActiveFocus() }
+        TextField { id: nameField; width: parent.width; onAccepted: saveAsDialog.accept() }
+        onAccepted: {
+            const r = Resins.saveAs(nameField.text)
+            root.showMessage(r.ok ? qsTr("Saved as \"%1\".").arg(Resins.currentName) : r.error, !r.ok)
+        }
+    }
+    MessageDialog {
+        id: deleteDialog
+        title: qsTr("Delete resin profile")
+        text: qsTr("Delete \"%1\"? The profile file is removed.").arg(Resins.currentName)
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onButtonClicked: (button, role) => {
+            if (button === MessageDialog.Yes) {
+                const r = Resins.remove(Resins.currentId)
+                root.showMessage(r.ok ? qsTr("Deleted.") : r.error, !r.ok)
+            }
+        }
+    }
+    MessageDialog { id: reportDialog; title: qsTr("PrusaSlicer import") }
+    FileDialog {
+        id: importDialog
+        title: qsTr("Import PrusaSlicer resin (SLA material)")
+        nameFilters: [qsTr("PrusaSlicer configuration (*.ini)"), qsTr("All files (*)")]
+        fileMode: FileDialog.OpenFile
+        onAccepted: {
+            const r = Resins.importPrusa(selectedFile)
+            root.showMessage(r.ok ? qsTr("Imported %n resin(s).", "", r.ids.length) : r.error, !r.ok)
+            reportDialog.text = r.ok ? r.report : r.error
+            reportDialog.open()
+        }
+    }
+    FileDialog {
+        id: exportDialog
+        title: qsTr("Export as PrusaSlicer SLA material")
+        nameFilters: [qsTr("PrusaSlicer configuration (*.ini)")]
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "ini"
+        onAccepted: {
+            const r = Resins.exportPrusa(selectedFile)
+            root.showMessage(r.ok ? qsTr("Exported.") : r.error, !r.ok)
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 6
+
+        Label { text: qsTr("Resin"); font.bold: true }
+        RowLayout {
+            Layout.fillWidth: true
+            ComboBox {
+                id: resinCombo
+                objectName: "resinSelector"
+                Layout.fillWidth: true
+                textRole: "label"
+                valueRole: "id"
+                model: {
+                    const list = Resins.profiles
+                    const items = []
+                    let separatorAdded = false
+                    for (const p of list) {
+                        if (!p.bestFor && !separatorAdded && items.length > 0) {
+                            items.push({ id: root.separatorId, label: qsTr("— not tuned for this printer —") })
+                            separatorAdded = true
+                        }
+                        items.push({ id: p.id, label: p.name })
+                    }
+                    return items
+                }
+                displayText: Resins.currentName + (Resins.modified ? qsTr("  (modified)") : "")
+                currentIndex: Math.max(0, indexOfValue(Resins.currentId))
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+                    text: modelData.label
+                    enabled: modelData.id !== root.separatorId
+                    opacity: enabled ? 1 : 0.5
+                    font.italic: !enabled
+                    highlighted: resinCombo.highlightedIndex === index
+                }
+                onActivated: index => {
+                    const id = valueAt(index)
+                    currentIndex = Qt.binding(() => Math.max(0, indexOfValue(Resins.currentId)))
+                    if (id !== root.separatorId)
+                        root.requestSelect(id)
+                }
+                Connections {
+                    target: Resins
+                    function onProfilesChanged() { resinCombo.currentIndex = Qt.binding(() => Math.max(0, resinCombo.indexOfValue(Resins.currentId))) }
+                    function onCurrentChanged() { resinCombo.currentIndex = Qt.binding(() => Math.max(0, resinCombo.indexOfValue(Resins.currentId))) }
+                }
+            }
+            ToolButton {
+                text: "⋯"
+                onClicked: actionsMenu.open()
+                Menu {
+                    id: actionsMenu
+                    y: parent.height
+                    MenuItem { text: qsTr("Delete"); enabled: !Resins.currentBuiltin; onTriggered: deleteDialog.open() }
+                    MenuSeparator {}
+                    MenuItem { text: qsTr("Import PrusaSlicer…"); onTriggered: importDialog.open() }
+                    MenuItem {
+                        text: qsTr("Export PrusaSlicer…")
+                        onTriggered: {
+                            exportDialog.selectedFile = "file:///" + Resins.currentName.replace(/[\\/:*?"<>|@]/g, "_") + ".ini"
+                            exportDialog.open()
+                        }
+                    }
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Button {
+                objectName: "resinSave"
+                text: qsTr("Save")
+                Layout.fillWidth: true
+                enabled: Resins.modified && !Resins.currentBuiltin
+                ToolTip.visible: hovered && Resins.currentBuiltin
+                ToolTip.text: qsTr("Built-in profiles are read-only: use Save as…")
+                onClicked: {
+                    const r = Resins.save()
+                    root.showMessage(r.ok ? qsTr("Saved.") : r.error, !r.ok)
+                }
+            }
+            Button { text: qsTr("Save as…"); Layout.fillWidth: true; onClicked: saveAsDialog.open() }
+            Button {
+                objectName: "resinReset"
+                text: qsTr("Reset")
+                Layout.fillWidth: true
+                enabled: Resins.modified
+                onClicked: Resins.reset()
+            }
+        }
+        Rectangle {
+            objectName: "notTunedHint"
+            Layout.fillWidth: true
+            visible: !Resins.tunedForPrinter
+            implicitHeight: hintLabel.implicitHeight + 12
+            radius: 4
+            color: "#4a3b1f"
+            border.color: "#a07a30"
+            Label {
+                id: hintLabel
+                anchors.fill: parent
+                anchors.margins: 6
+                wrapMode: Text.Wrap
+                text: qsTr("This resin is not tuned for %1. Check the exposure, or tick the printer under Best for.").arg(Printers.currentName)
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: root.message !== ""
+            text: root.message
+            color: root.messageIsError ? "#ff8a80" : palette.windowText
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
+        }
+
+        ScrollView {
+            id: scroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+
+            ColumnLayout {
+                width: scroll.availableWidth
+                spacing: 10
+
+                PanelSection {
+                    title: qsTr("Layers")
+                    Layout.fillWidth: true
+                    ParamRow { key: "layerHeightMm"; label: qsTr("Layer height"); unit: qsTr("mm"); decimals: 3; step: 0.01 }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Item { implicitWidth: 4 }
+                        Label { text: qsTr("Anti-aliasing"); Layout.fillWidth: true; font.bold: root.isModified("antiAliasing") }
+                        ComboBox {
+                            objectName: "param_antiAliasing"
+                            Layout.preferredWidth: 90
+                            model: [1, 2, 4, 8]
+                            displayText: "×" + currentText
+                            currentIndex: Math.max(0, model.indexOf(Resins.values.antiAliasing))
+                            onActivated: index => Resins.setField("antiAliasing", model[index])
+                        }
+                        Label { text: ""; Layout.preferredWidth: 36 }
+                    }
+                    ParamRow { key: "transitionLayers"; label: qsTr("Transition layers"); unit: ""; decimals: 0; step: 1 }
+                }
+                PanelSection {
+                    title: qsTr("Bottom layers")
+                    Layout.fillWidth: true
+                    ParamRow { key: "bottomLayers"; label: qsTr("Count"); unit: ""; decimals: 0; step: 1 }
+                    ParamRow { key: "bottomExposureS"; label: qsTr("Exposure"); unit: qsTr("s"); decimals: 1; step: 1 }
+                    ParamRow { key: "bottomLightOffS"; label: qsTr("Light-off delay"); unit: qsTr("s"); decimals: 1; step: 0.5 }
+                    ParamRow { key: "bottomLiftHeightMm"; label: qsTr("Lift height"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
+                    ParamRow { key: "bottomLiftSpeedMmS"; label: qsTr("Lift speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                }
+                PanelSection {
+                    title: qsTr("Normal layers")
+                    Layout.fillWidth: true
+                    ParamRow { key: "normalExposureS"; label: qsTr("Exposure"); unit: qsTr("s"); decimals: 2; step: 0.1 }
+                    ParamRow { key: "normalLightOffS"; label: qsTr("Light-off delay"); unit: qsTr("s"); decimals: 1; step: 0.5 }
+                    ParamRow { key: "normalLiftHeightMm"; label: qsTr("Lift height"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
+                    ParamRow { key: "normalLiftSpeedMmS"; label: qsTr("Lift speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                }
+                PanelSection {
+                    title: qsTr("Motion")
+                    Layout.fillWidth: true
+                    ParamRow { key: "retractSpeedMmS"; label: qsTr("Retract speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                }
+                PanelSection {
+                    title: qsTr("Best for")
+                    Layout.fillWidth: true
+                    Repeater {
+                        objectName: "bestForList"
+                        model: {
+                            const names = Printers.profiles.map(p => p.name)
+                            const best = Resins.values.bestFor || []
+                            for (const b of best) {
+                                if (names.findIndex(n => n.toLowerCase() === b.toLowerCase()) < 0)
+                                    names.push(b)
+                            }
+                            return names
+                        }
+                        CheckBox {
+                            required property string modelData
+                            text: modelData
+                            checked: (Resins.values.bestFor || []).some(b => b.toLowerCase() === modelData.toLowerCase())
+                            onToggled: {
+                                let list = (Resins.values.bestFor || []).filter(b => b.toLowerCase() !== modelData.toLowerCase())
+                                if (checked)
+                                    list.push(modelData)
+                                Resins.setField("bestFor", list)
+                            }
+                        }
+                    }
+                }
+                PanelSection {
+                    title: qsTr("Info")
+                    Layout.fillWidth: true
+                    expanded: false
+                    TextParam { key: "vendor"; label: qsTr("Vendor") }
+                    TextParam { key: "materialType"; label: qsTr("Type") }
+                    TextParam { key: "colour"; label: qsTr("Colour") }
+                    TextArea {
+                        objectName: "param_notes"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 70
+                        placeholderText: qsTr("Notes")
+                        wrapMode: TextEdit.Wrap
+                        text: Resins.values.notes || ""
+                        onEditingFinished: if (text !== (Resins.values.notes || "")) Resins.setField("notes", text)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -69,8 +69,7 @@ undo history.
 
 ## Transform mode
 
-The mode bar at the top switches between *Transform*, *Supports* and *Slice* (the last two are not
-available yet). In Transform mode the right panel moves, rotates and scales the selected model (with
+The mode bar at the top switches between *Transform*, *Supports* (not available yet) and *Slice*. In Transform mode the right panel moves, rotates and scales the selected model (with
 none or several selected it shows a hint):
 
 - **Move**: X/Y are the model's footprint center relative to the plate center, Z its lowest point
@@ -89,6 +88,18 @@ Fields accept `.` or `,`, commit on Enter or focus loss, and step with the arrow
 gizmo on the selected model. Drag the arrows or plane squares (or the model itself) to move, the rings
 to rotate (the outer ring turns around the view direction), the cubes or the center to scale. Hold Ctrl
 to snap (1 mm, the rotation step, 5 %); Esc or the right button cancels a drag; each drag is one undo step.
+
+## Slice mode: resins
+
+The *Slice* mode's right panel holds the resin profile: layer height, anti-aliasing, transition layers,
+bottom and normal layers (count, exposure, light-off delay, lift height and speed) and retract speed.
+Resins tuned for the current printer (*Best for*) come first in the list; a hint appears when the chosen
+resin is not tuned for the printer. **Changes apply at once without touching the profile**: changed fields
+get a marker (click it to reset the field) and the profile shows "modified"; *Save*, *Save as…* or *Reset*
+resolve them, and unsaved changes survive a restart. The built-in "Generic Standard Resin @ Mono 4K 0.05"
+is a conservative starting point — calibrate for your resin. The *⋯* menu deletes a profile and imports /
+exports PrusaSlicer SLA materials (including the lift/speed values PrusaSlicer's Anycubic profiles keep in
+their notes). Your resins are JSON files next to the printer profiles (`profiles/resins/`).
 
 ## Printers
 

@@ -24,6 +24,10 @@
 #include <QFileInfo>
 #include <QImage>
 
+#include "resincontroller.h"
+#include "resinforge/settings/settingsstore.hpp"
+#include <QFile>
+
 namespace {
 
 struct Checker
@@ -781,4 +785,129 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         later(200);
     });
     (*next)();
+}
+
+void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinController* resins,
+                      const QString& screenshot)
+{
+    auto c = std::make_shared<Checker>();
+    auto steps = std::make_shared<std::vector<std::function<void()>>>();
+    auto next = std::make_shared<std::function<void()>>();
+    auto shot = std::make_shared<QImage>();
+    auto finish = [=] {
+        const bool saved = !shot->isNull() && shot->save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-resins: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-resins:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto greyId = std::make_shared<QString>();
+    auto exposure = [=] { return resins->values().value(QStringLiteral("normalExposureS")).toDouble(); };
+    auto firstProfileId = [=] { return resins->profiles().value(0).toMap().value(QStringLiteral("id")).toString(); };
+    const QString builtin = resinforge::settings::ResinProfileStore::defaultId();
+
+    // 1. Slice mode is available without models; edit the built-in resin without saving.
+    steps->push_back([=] {
+        window->setProperty("mode", QStringLiteral("slice"));
+        later(300);
+    });
+    steps->push_back([=] {
+        auto* panel = window->findChild<QQuickItem*>(QStringLiteral("slicePanel"));
+        c->expect(panel && panel->isVisible() && panel->isEnabled(), QStringLiteral("Slice panel shown and enabled"));
+        c->expect(resins->currentId() == builtin, QStringLiteral("built-in resin is current"));
+        c->expect(resins->tunedForPrinter(), QStringLiteral("built-in resin is tuned for the Mono 4K"));
+        c->expect(resins->setField(QStringLiteral("normalExposureS"), 2.2), QStringLiteral("edit accepted"));
+        c->near(exposure(), 2.2, QStringLiteral("session exposure"));
+        c->near(resins->effective().normalExposureS, 2.2, QStringLiteral("effective profile"));
+        c->expect(resins->modified() && resins->modifiedFields().contains(QStringLiteral("normalExposureS")),
+                  QStringLiteral("field marked, profile modified"));
+        // 2. Invalid edit refused; the previous value stays.
+        c->expect(!resins->setField(QStringLiteral("normalExposureS"), 0), QStringLiteral("0 s refused"));
+        c->expect(resins->fieldErrors().contains(QStringLiteral("normalExposureS")), QStringLiteral("field error shown"));
+        c->near(exposure(), 2.2, QStringLiteral("previous value kept"));
+        c->expect(resins->setField(QStringLiteral("normalExposureS"), 2.2), QStringLiteral("error cleared"));
+        later(300);
+    });
+    // 3. Save as: new current profile with the edits; the built-in one is unchanged.
+    steps->push_back([=] {
+        const QVariantMap r = resins->saveAs(QStringLiteral("My grey"));
+        c->expect(r.value("ok").toBool(), QStringLiteral("save as: %1").arg(r.value("error").toString()));
+        *greyId = resins->currentId();
+        c->expect(*greyId != builtin && resins->currentName() == QStringLiteral("My grey"), QStringLiteral("new resin current"));
+        c->expect(!resins->modified(), QStringLiteral("nothing pending after save as"));
+        c->near(exposure(), 2.2, QStringLiteral("saved exposure"));
+        c->expect(QFileInfo::exists(resins->fileOf(*greyId)), QStringLiteral("profile file written"));
+        resins->select(builtin);
+        c->near(exposure(), 2.5, QStringLiteral("built-in unchanged"));
+        c->expect(!resins->modified(), QStringLiteral("built-in edits moved into the new profile"));
+        resins->select(*greyId);
+        // 4. Best for another printer: listed after the tuned resins, hint shown.
+        resins->setField(QStringLiteral("bestFor"), QStringList{QStringLiteral("Other printer")});
+        const QVariantMap s = resins->save();
+        c->expect(s.value("ok").toBool(), QStringLiteral("save: %1").arg(s.value("error").toString()));
+        c->expect(firstProfileId() == builtin, QStringLiteral("tuned resin listed first"));
+        c->expect(!resins->tunedForPrinter(), QStringLiteral("not tuned for the Mono 4K"));
+        later(300);
+    });
+    steps->push_back([=] {
+        auto* hint = window->findChild<QQuickItem*>(QStringLiteral("notTunedHint"));
+        c->expect(hint && hint->isVisible(), QStringLiteral("not-tuned hint visible"));
+        // 5. Switching the printer re-sorts the list.
+        const QVariantMap dup = printers->duplicate(printers->currentId());
+        QVariantMap fields = printers->profile(dup.value("id").toString());
+        fields["name"] = QStringLiteral("Other printer");
+        printers->save(dup.value("id").toString(), fields);
+        printers->select(dup.value("id").toString());
+        c->expect(firstProfileId() == *greyId, QStringLiteral("list re-sorted for the other printer"));
+        c->expect(resins->tunedForPrinter(), QStringLiteral("tuned for the other printer"));
+        printers->select(resinforge::settings::PrinterProfileStore::defaultId());
+        // 6. Pending edits are kept per profile and persisted in the settings file.
+        resins->setField(QStringLiteral("bottomLayers"), 4);
+        resins->select(builtin);
+        c->expect(!resins->modified(), QStringLiteral("other profile has no pending edits"));
+        resins->select(*greyId);
+        c->expect(resins->modifiedFields() == QStringList{QStringLiteral("bottomLayers")},
+                  QStringLiteral("pending edit restored when selected again"));
+        resinforge::settings::SettingsStore file(Preferences::instance()->fileName());
+        c->expect(file.loadState(QStringLiteral("resin/current")) == *greyId, QStringLiteral("current resin persisted"));
+        c->expect(file.loadState(QStringLiteral("resin/pending/") + *greyId).contains(QStringLiteral("bottomLayers")),
+                  QStringLiteral("pending edit persisted"));
+        later(400);
+    });
+    steps->push_back([=] {
+        *shot = window->grabWindow();
+        // 7. PrusaSlicer import (materials with motion values in the notes).
+        const QString ini = QFileInfo(resins->fileOf(*greyId)).absolutePath() + QStringLiteral("/../anycubic.ini");
+        QFile f(ini);
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write("[sla_material:*common*]\nexposure_time = 7\ninitial_layer_height = 0.05\n"
+                    "material_notes = LIFT_DISTANCE=8.0\\nLIFT_SPEED=2.5\\nANTIALIASING=1\n"
+                    "[sla_material:Generic Blue Resin @MONO 0.05]\ninherits = *common*\nexposure_time = 2.5\n"
+                    "initial_exposure_time = 40\n");
+            f.close();
+        }
+        const QVariantMap im = resins->importPrusa(QUrl::fromLocalFile(ini));
+        c->expect(im.value("ok").toBool() && im.value("ids").toStringList().size() == 1,
+                  QStringLiteral("import: %1").arg(im.value("error").toString()));
+        // 8. Deleting the current resin falls back to the built-in one.
+        const QVariantMap rm = resins->remove(*greyId);
+        c->expect(rm.value("ok").toBool(), QStringLiteral("delete: %1").arg(rm.value("error").toString()));
+        c->expect(resins->currentId() == builtin, QStringLiteral("built-in resin after deleting the current one"));
+        c->expect(resins->profiles().size() == 2, QStringLiteral("built-in + imported resin listed"));
+        later(100);
+    });
+    QTimer::singleShot(500, window, [next] { (*next)(); });
 }
