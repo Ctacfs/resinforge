@@ -162,6 +162,9 @@ QJsonObject hollowToJson(const core::HollowState& state)
         o.insert(QStringLiteral("id"), qint64(h.id));
         o.insert(QStringLiteral("diameter"), h.diameter);
         o.insert(QStringLiteral("depth"), h.depth);
+        if (h.axis) {
+            o.insert(QStringLiteral("axis"), vec3(*h.axis));
+        }
         if (!h.channels.empty()) {
             QJsonArray channels;
             for (const core::SupportTip& c : h.channels) {
@@ -196,6 +199,13 @@ bool hollowFromJson(const QJsonObject& o, core::HollowState& state)
         }
         h.diameter = d.toDouble();
         h.depth = depth.toDouble();
+        if (ho.contains(QStringLiteral("axis"))) {
+            core::Vec3d axis;
+            if (!readVec3(ho.value(QStringLiteral("axis")), axis)) {
+                return false;
+            }
+            h.axis = axis;
+        }
         for (const QJsonValue& cv : ho.value(QStringLiteral("channels")).toArray()) {
             core::SupportTip c;
             if (!tipFromJson(cv.toObject(), c)) {

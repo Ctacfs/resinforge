@@ -341,6 +341,9 @@ TEST(Project, HollowRoundTrip)
         if (i == 1) {
             h.channels.push_back({{10, 0, 1}, {1, 0, 0}});
         }
+        if (i == 2) {
+            h.axis = core::Vec3d{0.3, 0, -0.9}; // tilted
+        }
         state->holes.push_back(h);
     }
     project::ModelRecord m;

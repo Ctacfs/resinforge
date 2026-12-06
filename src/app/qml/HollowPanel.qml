@@ -112,12 +112,25 @@ Pane {
                 value: Hollow.holeDepth
                 onCommitted: v => Hollow.holeDepth = v
             }
-            Button {
-                objectName: "applyHoles"
-                text: qsTr("Apply to selected")
-                enabled: Hollow.selectedCount > 0
+            RowLayout {
                 Layout.fillWidth: true
-                onClicked: Hollow.applyToSelected()
+                Button {
+                    objectName: "applyHoles"
+                    text: qsTr("Apply to selected")
+                    enabled: Hollow.selectedCount > 0
+                    Layout.fillWidth: true
+                    onClicked: Hollow.applyToSelected()
+                }
+                Button {
+                    objectName: "resetHoleDirection"
+                    text: qsTr("Reset direction")
+                    enabled: Hollow.selectedCount > 0
+                    Layout.fillWidth: true
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("Point the selected holes along the surface normal again")
+                    onClicked: Hollow.resetDirection()
+                }
             }
             Label {
                 Layout.fillWidth: true
@@ -126,7 +139,7 @@ Pane {
                 font.pointSize: 8.5
                 text: Hollow.growing
                       ? qsTr("E: click the model where a channel from the active hole should come out. Esc or right button stops.")
-                      : qsTr("Click the model to place a drain hole (it becomes active). Click a hole to select it, Ctrl+click to add to the selection; drag a selected hole to move it, X or Delete removes, E adds channels to the active hole (for models printed on the plate).")
+                      : qsTr("Click the model to place a drain hole (it becomes active). Click a hole to select it, Ctrl+click to add to the selection; drag a selected hole to move it and the handle at the end of its tail to tilt it, X or Delete removes, E adds channels to the active hole (for models printed on the plate).")
             }
             Label {
                 objectName: "hollowMessage"

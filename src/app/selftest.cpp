@@ -2854,6 +2854,42 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
         c->expect(std::abs(moved.y - (center->y + 10.0)) < 0.5, QStringLiteral("hole followed the drag"));
         scene->undo();
         c->expect(holes()[0] == before, QStringLiteral("one undo step for the drag"));
+        // Tilt with the handle at the end of the tail: looking along the axis, the handle moved sideways by
+        // L·tan 30° turns the hole 30° about its contact point; far away it stops at the tilt limit.
+        const auto hs = hollow->handles();
+        c->expect(hs.size() == 1, QStringLiteral("rotation handle of the selected hole"));
+        if (!hs.empty()) {
+            const core::Vec3d n{1, 0, 0};
+            const double len = 0.5 + core::holeTailLength(holes()[0]);
+            auto axisAngle = [=] {
+                const auto w = scene->worldTransform(object());
+                core::Vec3d contact, axis;
+                core::holeFrame(holes()[0], w.linear, w.translation, contact, axis);
+                return std::acos(std::clamp(core::dot(axis, n), -1.0, 1.0)) * 180.0 / M_PI;
+            };
+            c->expect(hollow->beginRotate(0, n * -1.0), QStringLiteral("rotation starts on the handle"));
+            const core::Vec3d target = hs[0].world + core::Vec3d{0, len * std::tan(30.0 * M_PI / 180.0), 0};
+            hollow->drag(target + n * 100.0, n * -1.0);
+            hollow->endDrag(false);
+            c->expect(std::abs(axisAngle() - 30.0) < 1.0,
+                      QStringLiteral("hole tilted 30° (%1°)").arg(axisAngle()));
+            c->expect(worldOf(holes()[0].at) == worldOf(before.at),
+                      QStringLiteral("tilt keeps the contact point"));
+            hollow->beginRotate(0, n * -1.0);
+            hollow->drag(hollow->handles()[0].world + core::Vec3d{0, 0, 200} + n * 100.0, n * -1.0);
+            hollow->endDrag(false);
+            c->expect(std::abs(axisAngle() - core::HollowState::kMaxTiltDeg) < 1.0,
+                      QStringLiteral("tilt limited to %1° (%2°)")
+                          .arg(core::HollowState::kMaxTiltDeg)
+                          .arg(axisAngle()));
+            hollow->resetDirection();
+            c->expect(!holes()[0].axis, QStringLiteral("Reset direction"));
+            scene->undo();
+            scene->undo();
+            c->expect(std::abs(axisAngle() - 30.0) < 1.0, QStringLiteral("one undo step per tilt"));
+            scene->undo();
+            c->expect(holes()[0] == before, QStringLiteral("undo back to the untilted hole"));
+        }
         // Rotation: the hole stays on the same model point.
         core::Placement p = object().placement;
         p.rotationDeg.x += 90;

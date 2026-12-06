@@ -433,7 +433,27 @@ void ViewportItem::mousePressEvent(QMouseEvent* event)
         }
         if (event->button() == Qt::LeftButton && m_dragButton == Qt::NoButton) {
             const core::Ray r = rayAt(event->position());
-            if (hollow->beginDrag({r.origin.x, r.origin.y, r.origin.z},
+            // Rotation handles first (screen space, like the Free edit handles), then the holes themselves.
+            int handle = -1;
+            {
+                const core::GizmoView gv = gizmoView();
+                const auto hs = hollow->handles();
+                float best = 13.0f;
+                for (std::size_t k = 0; k < hs.size(); ++k) {
+                    const auto px =
+                        gv.project({float(hs[k].world.x), float(hs[k].world.y), float(hs[k].world.z)});
+                    if (px) {
+                        const float dist = std::hypot(px->x - float(event->position().x()),
+                                                      px->y - float(event->position().y()));
+                        if (dist < best) {
+                            best = dist;
+                            handle = static_cast<int>(k);
+                        }
+                    }
+                }
+            }
+            if ((handle >= 0 && hollow->beginRotate(handle, {r.direction.x, r.direction.y, r.direction.z})) ||
+                hollow->beginDrag({r.origin.x, r.origin.y, r.origin.z},
                                   {r.direction.x, r.direction.y, r.direction.z})) {
                 m_dragButton = Qt::LeftButton;
                 m_pressPos = m_lastMousePos = event->position();

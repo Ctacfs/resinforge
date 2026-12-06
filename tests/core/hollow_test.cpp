@@ -228,6 +228,35 @@ TEST(Hollow, SphereOnThePlateBottomHoleAndSideChannel)
     EXPECT_TRUE(r->trapped.empty());
 }
 
+TEST(Hollow, TiltedHoleAxisAndHandle)
+{
+    core::DrainHole h;
+    h.at = {{0, 0, 0}, {0, 0, -1}};
+    h.depth = 3;
+    // Rotated model (90° about X): the axis turns with it.
+    const Mat3d rot{{{{1, 0, 0}, {0, 0, -1}, {0, 1, 0}}}};
+    h.axis = core::normalize(core::Vec3d{1, 0, -1});
+    core::Vec3d c, n;
+    core::holeFrame(h, rot, {5, 0, 0}, c, n);
+    EXPECT_NEAR(c.x, 5, 1e-9);
+    EXPECT_NEAR(n.x, std::sqrt(0.5), 1e-9);
+    EXPECT_NEAR(n.y, std::sqrt(0.5), 1e-9); // (0,0,-1) -> (0,1,0) under the rotation
+    const auto cyl = core::holeCylinders(h, rot, {5, 0, 0});
+    EXPECT_NEAR(core::length(cyl[0].b - (c - n * 3.0)), 0, 1e-9);
+    const core::Vec3d handle = core::holeHandle(h, rot, {5, 0, 0});
+    EXPECT_NEAR(core::length(handle - c), 0.5 + core::holeTailLength(h), 1e-9);
+    // Tilt limit.
+    const core::Vec3d up{0, 0, 1};
+    const core::Vec3d flat = core::clampTilt({1, 0, 0}, up, 80);
+    EXPECT_NEAR(std::acos(core::dot(flat, up)) * 180 / core::kPiD, 80, 1e-6);
+    EXPECT_NEAR(core::clampTilt({0.1, 0, 1}, up, 80).x, core::normalize(core::Vec3d{0.1, 0, 1}).x, 1e-12);
+    core::HollowState st;
+    st.holes.push_back(h);
+    EXPECT_TRUE(st.validate().empty());
+    st.holes[0].axis = core::Vec3d{0, 0, 1}; // into the model
+    EXPECT_FALSE(st.validate().empty());
+}
+
 TEST(Hollow, CancelStops)
 {
     SliceInput in = screen();

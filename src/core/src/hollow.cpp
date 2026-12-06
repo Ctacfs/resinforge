@@ -34,6 +34,10 @@ std::string HollowState::validate() const
         if (length(h.at.normal) < 1e-12) {
             return "hole normal is zero";
         }
+        if (h.axis && (!finite(h.axis->x) || !finite(h.axis->y) || !finite(h.axis->z) ||
+                       length(*h.axis) < 1e-12 || dot(*h.axis, h.at.normal) < 0)) {
+            return "hole axis is invalid";
+        }
         for (const SupportTip& c : h.channels) {
             if (length(c.normal) < 1e-12) {
                 return "channel normal is zero";
@@ -41,6 +45,43 @@ std::string HollowState::validate() const
         }
     }
     return {};
+}
+
+void holeFrame(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation, Vec3d& contact,
+               Vec3d& axis)
+{
+    contact = linear * hole.at.point + translation;
+    axis = hole.axis ? normalize(linear * *hole.axis)
+                     : normalize(linear.inverse().transposed() * hole.at.normal);
+}
+
+double holeTailLength(const DrainHole& hole)
+{
+    return std::max(4.0, hole.diameter * 1.5);
+}
+
+Vec3d holeHandle(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation)
+{
+    Vec3d c, n;
+    holeFrame(hole, linear, translation, c, n);
+    return c + n * (HollowState::kOutside + holeTailLength(hole));
+}
+
+Vec3d clampTilt(Vec3d dir, Vec3d normal, double maxDeg)
+{
+    dir = normalize(dir);
+    normal = normalize(normal);
+    const double maxRad = maxDeg * kPiD / 180.0;
+    const double c = dot(dir, normal);
+    if (c >= std::cos(maxRad)) {
+        return dir;
+    }
+    Vec3d perp = dir - normal * c;
+    if (length(perp) < 1e-9) { // opposite to the normal: any side
+        perp = cross(normal, std::abs(normal.z) < 0.9 ? Vec3d{0, 0, 1} : Vec3d{1, 0, 0});
+    }
+    perp = normalize(perp);
+    return normalize(normal * std::cos(maxRad) + perp * std::sin(maxRad));
 }
 
 std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation)
@@ -52,7 +93,7 @@ std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& line
         n = normalize(normalMatrix * t.normal);
     };
     Vec3d c, n;
-    world(hole.at, c, n);
+    holeFrame(hole, linear, translation, c, n);
     const double r = hole.diameter * 0.5;
     const Vec3d inner = c - n * hole.depth;
     out.push_back({c + n * HollowState::kOutside, inner, r});

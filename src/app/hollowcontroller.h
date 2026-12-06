@@ -86,6 +86,20 @@ public:
     void drag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
     void endDrag(bool cancel);
     bool dragging() const { return m_drag.has_value(); }
+    // Rotation handles of the selected holes (world; drawn and hit in screen space like the Free edit
+    // handles).
+    struct Handle
+    {
+        resinforge::core::Vec3d world;
+        bool highlighted = false; // active or being dragged
+        std::pair<resinforge::core::ObjectId, resinforge::core::HoleId> hole;
+    };
+    std::vector<Handle> handles() const;
+    // Drag of handle `handle` (index into handles()): turns the hole about its contact point. `dir`: view
+    // ray.
+    bool beginRotate(int handle, resinforge::core::Vec3d dir);
+    // Selected holes back along the surface normal (one undo step per model). Returns how many changed.
+    Q_INVOKABLE int resetDirection();
 
     struct DisplayItem
     {
@@ -126,6 +140,8 @@ private:
     {
         resinforge::core::ObjectId object = 0;
         resinforge::core::HoleId hole = 0;
+        bool rotate = false;
+        resinforge::core::Vec3d planePoint, planeNormal; // rotate: the handle's drag plane
     };
     struct Cache
     {

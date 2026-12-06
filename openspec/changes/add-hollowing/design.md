@@ -11,13 +11,14 @@ Hollowing reuses these patterns.
 
 ### D1. Data model
 `HollowState { bool enabled; double wall; std::vector<DrainHole> holes; HoleId nextId; }`,
-`DrainHole { HoleId id; SupportTip at; double diameter, depth; std::vector<SupportTip> channels; }` (points and
+`DrainHole { HoleId id; SupportTip at; std::optional<Vec3d> axis; double diameter, depth; std::vector<SupportTip>
+channels; }` (`axis`: a tilted direction set with the handle, null = the surface normal; points and
 normals in mesh coordinates, so holes follow every transform). `SceneObject` gains
 `std::shared_ptr<const HollowState> hollow` (null: solid, no holes), replaced and never mutated, like `supports`;
 `Scene::setHollow(object, state, gestureKey)` gives one undo step per edit or drag (same gesture mechanism as
 `setSupports`). Duplicating a model copies its hollow state.
 
-Hole geometry (world): axis from `p0 = contact + n·0.5 mm` (outside the surface) to `p1 = contact − n·depth`,
+Hole geometry (world, `n` = the axis, or the surface normal without one): axis from `p0 = contact + n·0.5 mm` (outside the surface) to `p1 = contact − n·depth`,
 radius `diameter/2`. A channel with end tip `e`: from `e.point + e.normal·0.5` to the point of the hole axis at
 `e.point.z`, clamped to `[p1, contact]` along the axis.
 
@@ -65,6 +66,12 @@ model. Pressing on a selected hole and dragging slides it along the surface (one
 cancel). E + clicks add channels to the active hole; X/Delete remove selected holes or the selected channel. The panel
 binds to the selected model's settings and the new-hole diameter and depth (depth follows wall + 1 mm until edited).
 
+### D6b. Tilting a hole
+A selected hole shows a tail along its axis from the outer end with a screen-space handle (drawn and hit like the
+Free edit handles). Dragging the handle moves it on the plane through its start position facing the view; the hole's
+axis points from the contact point to it, limited to 80° from the surface normal, one undo step per drag. Dragging the
+hole keeps the tilt where the new surface allows it. "Reset direction" clears the axis.
+
 ### D7. Display
 Holes are extra `RenderItem`s in a new "Drain holes" view category (default semi-transparent), with styles normal,
 selected and active (same colors as supports). Closed cavity markers reuse the island marker drawing.
@@ -75,7 +82,7 @@ updated.
 
 ### D9. Project format
 Per object: `"hollow": {"enabled": b, "wall": mm, "holes": [{"p": [x,y,z], "n": [x,y,z], "diameter": mm,
-"depth": mm, "channels": [{"p": [...], "n": [...]}]}]}`. Missing key: solid, no holes. Values are validated against
+"depth": mm, "axis": [x,y,z] (optional), "channels": [{"p": [...], "n": [...]}]}]}`. Missing key: solid, no holes. Values are validated against
 the same limits as the panel.
 
 ## Risks / Trade-offs

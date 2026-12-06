@@ -22,6 +22,7 @@ struct DrainHole
 {
     HoleId id = 0;
     SupportTip at;                    // surface point and outward normal, mesh coordinates
+    std::optional<Vec3d> axis;        // outward hole direction (mesh coordinates); null: along the normal
     double diameter = 3.0;            // mm
     double depth = 3.0;               // mm into the model from the surface
     std::vector<SupportTip> channels; // channel ends on the surface (mesh coordinates)
@@ -38,7 +39,8 @@ struct HollowState
     static constexpr double kMinWall = 0.5, kMaxWall = 10.0;
     static constexpr double kMinDiameter = 1.0, kMaxDiameter = 10.0;
     static constexpr double kMinDepth = 0.5, kMaxDepth = 30.0;
-    static constexpr double kOutside = 0.5; // mm a hole or channel starts outside the surface
+    static constexpr double kOutside = 0.5;     // mm a hole or channel starts outside the surface
+    static constexpr double kMaxTiltDeg = 80.0; // largest angle between a hole's axis and the surface normal
 
     [[nodiscard]] const DrainHole* find(HoleId id) const;
     [[nodiscard]] std::string validate() const; // empty when valid
@@ -59,6 +61,15 @@ std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& line
 // All cylinders of a state's holes.
 std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& linear,
                                         const Vec3d& translation);
+// World contact point and unit outward axis of a hole (the axis follows the model's rotation; null axis: the
+// surface normal).
+void holeFrame(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation, Vec3d& contact,
+               Vec3d& axis);
+// Rotation handle of a hole (world): on the axis, a tail's length beyond the outer end.
+double holeTailLength(const DrainHole& hole);
+Vec3d holeHandle(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation);
+// `dir` limited to at most `maxDeg` from `normal` (returns a unit vector).
+Vec3d clampTilt(Vec3d dir, Vec3d normal, double maxDeg);
 // True when the world point is inside the cylinder.
 bool insideCylinder(const HoleCylinder& c, Vec3d p);
 

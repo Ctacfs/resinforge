@@ -72,7 +72,7 @@ Development options of the app (also usable for automated checks):
   contact drag keeps the trunk, trunk drag keeps the contacts, steep warning, Free edit node drag with clamp, branch
   removal with X, G moves a tree, slicing includes branches; exit 0/1.
 - `--self-test-hollow <png>`: sphere on the plate: Hollow on + undo, trapped resin check (closed, a side hole opens it),
-  hole click/X/undo, drag (one undo step), holes follow a rotation, bottom hole + E channel, ring in a sliced layer,
+  hole click/X/undo, drag (one undo step), tilt with the handle (30°, 80° limit, Reset direction), holes follow a rotation, bottom hole + E channel, ring in a sliced layer,
   project round trip; exit 0/1.
 - `--profiles-dir <dir>`: profiles root with `printers/`, `resins/` and `supports/` (GUI tests always pass an isolated one).
 - `--recovery-dir <dir>`: crash-recovery copies and the session lock (GUI tests always pass an isolated one).

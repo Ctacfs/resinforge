@@ -19,7 +19,9 @@ In the Hollow mode a click on a model surface SHALL place one drain hole there: 
 (default 3 mm, 1–10 mm) and depth (default wall thickness + 1 mm, 0.5–30 mm), pointing into the model along the
 surface normal and starting slightly outside the surface. Placing a hole SHALL select it and its model and make it the
 active hole. A click on a hole SHALL select it (Ctrl+click adds or removes; the last one is active); dragging a selected
-hole SHALL slide it along the surface; X or Delete SHALL remove the selected holes; "Apply to selected" SHALL put the
+hole SHALL slide it along the surface; a selected hole SHALL show a tail from its outer end with a handle, and dragging
+the handle SHALL tilt the hole about its contact point (at most 80° from the surface normal; "Reset direction" puts the
+selected holes back along the normal); X or Delete SHALL remove the selected holes; "Apply to selected" SHALL put the
 panel's diameter and depth on them; Esc SHALL clear the hole selection. Holes SHALL be stored in model coordinates,
 follow moves, rotations and scaling, and be drawn as semi-transparent cylinders in every mode (active and selected
 holes highlighted). Every placement, drag, removal or apply SHALL be one undo step. Holes on a model without Hollow
@@ -28,6 +30,11 @@ SHALL be kept but not cut, and the panel SHALL say so.
 #### Scenario: Place and remove
 - **WHEN** the user clicks the side of a hollowed model, then presses X
 - **THEN** a 3 mm hole appears at the click pointing inward and is selected; X removes it; Ctrl+Z brings it back
+
+#### Scenario: Tilt a hole
+- **WHEN** the user drags the handle of a selected hole sideways
+- **THEN** the hole turns about its contact point toward the handle, stops at 80° from the surface normal, and the
+  tilt is one undo step
 
 #### Scenario: Holes follow the model
 - **WHEN** a model with two holes is rotated 90° about X

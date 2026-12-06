@@ -491,8 +491,59 @@ bool HollowController::beginDrag(core::Vec3d origin, core::Vec3d dir)
             m_selection.end()) {
         return false;
     }
-    m_drag = Drag{hole->object, hole->hole};
+    m_drag = Drag{hole->object, hole->hole, false, {}, {}};
     return true;
+}
+
+std::vector<HollowController::Handle> HollowController::handles() const
+{
+    std::vector<Handle> out;
+    if (!m_active) {
+        return out;
+    }
+    for (std::size_t k = 0; k < m_selection.size(); ++k) {
+        const core::SceneObject* o = m_scene->scene().find(m_selection[k].first);
+        const core::DrainHole* h = o && o->hollow ? o->hollow->find(m_selection[k].second) : nullptr;
+        if (!h) {
+            continue;
+        }
+        const core::WorldTransform w = m_scene->worldTransform(*o);
+        const bool rotating = m_drag && m_drag->rotate && m_drag->object == o->id && m_drag->hole == h->id;
+        out.push_back({core::holeHandle(*h, w.linear, w.translation), rotating || k + 1 == m_selection.size(),
+                       m_selection[k]});
+    }
+    return out;
+}
+
+bool HollowController::beginRotate(int handle, core::Vec3d dir)
+{
+    const auto hs = handles();
+    if (handle < 0 || handle >= int(hs.size()) || m_growing) {
+        return false;
+    }
+    m_drag = Drag{hs[std::size_t(handle)].hole.first, hs[std::size_t(handle)].hole.second, true,
+                  hs[std::size_t(handle)].world, core::normalize(dir)};
+    emit geometryChanged();
+    return true;
+}
+
+int HollowController::resetDirection()
+{
+    int changed = 0;
+    for (const auto& [id, holeId] : m_selection) {
+        const core::SceneObject* o = m_scene->scene().find(id);
+        if (!o || !o->hollow) {
+            continue;
+        }
+        core::HollowState s = *o->hollow;
+        core::DrainHole* h = findHole(s, holeId);
+        if (h && h->axis) {
+            h->axis.reset();
+            ++changed;
+            edit(id, std::move(s));
+        }
+    }
+    return changed;
 }
 
 void HollowController::drag(core::Vec3d origin, core::Vec3d dir)
@@ -505,15 +556,44 @@ void HollowController::drag(core::Vec3d origin, core::Vec3d dir)
     if (!owner || !owner->object->hollow) {
         return;
     }
-    const auto hit = core::castRay({*owner}, origin, core::normalize(dir));
+    dir = core::normalize(dir);
+    core::HollowState s = *owner->object->hollow;
+    core::DrainHole* h = findHole(s, m_drag->hole);
+    if (!h) {
+        return;
+    }
+    if (m_drag->rotate) {
+        // The handle follows the cursor on the plane through its start position facing the view; the hole
+        // turns about its contact point toward it, at most kMaxTiltDeg from the surface normal.
+        const double denom = core::dot(dir, m_drag->planeNormal);
+        if (std::abs(denom) < 1e-9) {
+            return;
+        }
+        const double t = core::dot(m_drag->planePoint - origin, m_drag->planeNormal) / denom;
+        if (t <= 0) {
+            return;
+        }
+        const core::Vec3d p = origin + dir * t;
+        core::Vec3d contact, axis;
+        h->axis.reset();
+        holeFrame(*h, owner->linear, owner->translation, contact, axis); // axis = surface normal
+        if (core::length(p - contact) < 1e-6) {
+            return;
+        }
+        const core::Vec3d world = core::clampTilt(p - contact, axis, core::HollowState::kMaxTiltDeg);
+        h->axis = core::normalize(owner->linear.inverse() * world);
+        edit(m_drag->object, std::move(s), kDragKey, true);
+        return;
+    }
+    const auto hit = core::castRay({*owner}, origin, dir);
     if (!hit) {
         return; // off the model: keep the last position
     }
-    core::HollowState s = *owner->object->hollow;
-    if (core::DrainHole* h = findHole(s, m_drag->hole)) {
-        h->at = hit->local;
-        edit(m_drag->object, std::move(s), kDragKey, true);
+    h->at = hit->local;
+    if (h->axis) { // a tilted hole keeps its direction where the new surface allows it
+        h->axis = core::clampTilt(*h->axis, core::normalize(h->at.normal), core::HollowState::kMaxTiltDeg);
     }
+    edit(m_drag->object, std::move(s), kDragKey, true);
 }
 
 void HollowController::endDrag(bool cancel)
@@ -522,6 +602,7 @@ void HollowController::endDrag(bool cancel)
         return;
     }
     m_drag.reset();
+    emit geometryChanged();
     if (cancel) {
         m_scene->scene().cancelGesture(0, kDragKey);
     } else {
@@ -572,6 +653,12 @@ std::vector<HollowController::DisplayItem> HollowController::displayItems()
                                                                                   : normal;
                 for (const core::HoleCylinder& cyl : core::holeCylinders(h, w.linear, w.translation)) {
                     to.emplace_back(cyl.a, cyl.b, cyl.radius);
+                }
+                if (&to != &normal) { // selected: the tail to the rotation handle
+                    core::Vec3d contact, axis;
+                    core::holeFrame(h, w.linear, w.translation, contact, axis);
+                    to.emplace_back(contact + axis * core::HollowState::kOutside,
+                                    core::holeHandle(h, w.linear, w.translation), 0.2);
                 }
             }
             auto mesh = [](const auto& list) {
