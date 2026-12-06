@@ -480,6 +480,17 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
     return g;
 }
 
+Mesh buildTipPreview(Vec3d contact, Vec3d normal, const SupportParams& params)
+{
+    std::vector<float> out;
+    Builder b(out);
+    const Vec3d end = contact + normalize(normal) * params.tipLength;
+    b.frustum(contact - normalize(normal) * params.penetration, params.contactDiameter * 0.5, end,
+              params.stemDiameter * 0.5);
+    b.sphere(end, params.stemDiameter * 0.5);
+    return Mesh(std::move(out));
+}
+
 std::optional<SupportPick> pickSupport(const std::vector<BuiltSupport>& built, Vec3d origin, Vec3d dir)
 {
     dir = normalize(dir);

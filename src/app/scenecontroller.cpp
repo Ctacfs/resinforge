@@ -101,6 +101,10 @@ QVariant ModelListModel::data(const QModelIndex& index, int role) const
         case EmbeddedRole:
         case LinkedRole:
             return false;
+        case SupportCountRole:
+            return m.supports ? static_cast<int>(m.supports->supports.size()) : 0;
+        case SupportsChangedRole:
+            return m.supports && m.supports->changedAfterSupports;
         default:
             return {};
         }
@@ -125,6 +129,10 @@ QVariant ModelListModel::data(const QModelIndex& index, int role) const
         return m_scene->scene().isSelected(o.id);
     case ObjectIdRole:
         return static_cast<qulonglong>(o.id);
+    case SupportCountRole:
+        return o.supports ? static_cast<int>(o.supports->supports.size()) : 0;
+    case SupportsChangedRole:
+        return o.supports && o.supports->changedAfterSupports;
     default:
         return {};
     }
@@ -134,7 +142,8 @@ QHash<int, QByteArray> ModelListModel::roleNames() const
 {
     return {{NameRole, "name"},         {TrianglesRole, "triangles"}, {OutOfVolumeRole, "outOfVolume"},
             {SelectedRole, "selected"}, {ObjectIdRole, "objectId"},   {MissingRole, "missing"},
-            {ChangedRole, "changed"},   {EmbeddedRole, "embedded"},   {LinkedRole, "linked"}};
+            {ChangedRole, "changed"},   {EmbeddedRole, "embedded"},   {LinkedRole, "linked"},
+            {SupportCountRole, "supportCount"}, {SupportsChangedRole, "supportsChanged"}};
 }
 
 void ModelListModel::refresh(bool structureChanged)
@@ -146,7 +155,8 @@ void ModelListModel::refresh(bool structureChanged)
         endResetModel();
     } else if (m_rows > 0) {
         emit dataChanged(index(0), index(m_rows - 1),
-                         {OutOfVolumeRole, SelectedRole, EmbeddedRole, ChangedRole});
+                         {OutOfVolumeRole, SelectedRole, EmbeddedRole, ChangedRole, SupportCountRole,
+                          SupportsChangedRole});
     }
 }
 

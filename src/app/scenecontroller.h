@@ -35,7 +35,9 @@ public:
         MissingRole,  // a project model whose linked file was not found (row after the scene objects)
         ChangedRole,  // the linked file changed since the project was saved
         EmbeddedRole, // stored inside the project file
-        LinkedRole    // has a source file it can be linked to
+        LinkedRole,   // has a source file it can be linked to
+        SupportCountRole,
+        SupportsChangedRole // tilted or scaled after the supports were placed
     };
 
     explicit ModelListModel(SceneController* scene);
@@ -158,6 +160,8 @@ public:
     void resolveMissing(int row, LoadedModel model);
     void replaceSource(const resinforge::core::ModelSource* from,
                        std::shared_ptr<const resinforge::core::ModelSource> to);
+    // Supports changed the scene through scene() (SupportController): refresh the list and notify.
+    void supportsEdited() { sceneChanged(false); }
 signals:
     void missingChanged();
 

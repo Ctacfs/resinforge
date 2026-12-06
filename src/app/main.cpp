@@ -5,6 +5,7 @@
 #include "projectcontroller.h"
 #include "scenecontroller.h"
 #include "selftest.h"
+#include "supportcontroller.h"
 #include "transformcontroller.h"
 #include "viewportitem.h"
 
@@ -176,6 +177,10 @@ int main(int argc, char* argv[])
     QObject::connect(&printers, &PrinterController::printerChanged, &scene,
                      [&] { scene.setBuildVolume(printers.current().buildVolume()); });
     TransformController transform(&scene);
+    using resinforge::settings::SupportProfileStore;
+    SupportController supports(parser.isSet(profilesDirOption) ? SupportProfileStore::directoryIn(profilesRoot)
+                                                               : SupportProfileStore::defaultDirectory(),
+                               &scene);
     SliceController slicing(&scene, &printers, &resins);
     const QString recoveryDir =
         parser.isSet(recoveryDirOption)

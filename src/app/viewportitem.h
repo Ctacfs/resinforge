@@ -35,6 +35,8 @@ struct RenderItem
     QMatrix4x4 model;
     bool selected = false;
     bool outOfVolume = false;
+    // Generated meshes (supports): drawn in their own colors, not counted as model uploads.
+    enum Style { Model, Support, SupportSelected, SupportInvalid, SupportGhost } style = Model;
 };
 
 enum class PickPurpose { Zoom, Select, Pivot, Body };
@@ -141,6 +143,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void hoverMoveEvent(QHoverEvent* event) override;
+    void hoverLeaveEvent(QHoverEvent* event) override;
     // During a gizmo drag, Esc is taken from the whole window (whatever has keyboard focus).
     bool eventFilter(QObject* watched, QEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
@@ -149,6 +152,8 @@ private:
     friend class ViewportRenderer;
 
     float aspect() const;
+    // World ray through an item position (Supports mode picking on the CPU).
+    resinforge::core::Ray rayAt(QPointF itemPos) const;
     resinforge::core::Aabb sceneBounds() const;
     resinforge::core::Aabb fitBounds() const;
     void applyPick(quint64 pickId, float distance, quint64 objectId);

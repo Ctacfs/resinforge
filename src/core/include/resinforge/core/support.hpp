@@ -164,6 +164,9 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
                                      const SupportPlate& plate,
                                      const std::vector<SupportId>& selectedIds = {});
 
+// Preview of a tip (ghost under the cursor): contact at `contact` (world), along the unit `normal`.
+Mesh buildTipPreview(Vec3d contact, Vec3d normal, const SupportParams& params);
+
 // Picking: nearest support hit by a world ray (capsules around tips and stems). Returns its id and distance.
 struct SupportPick
 {

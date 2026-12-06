@@ -46,6 +46,10 @@ constexpr float kModelColor[4] = {0.70f, 0.73f, 0.78f, 1.0f};
 constexpr float kSelectedColor[4] = {0.56f, 0.72f, 0.95f, 1.0f};
 constexpr float kOutOfVolumeColor[4] = {0.86f, 0.36f, 0.34f, 1.0f};
 constexpr float kSelectedOutOfVolumeColor[4] = {0.94f, 0.60f, 0.56f, 1.0f};
+constexpr float kSupportColor[4] = {0.62f, 0.66f, 0.58f, 1.0f};
+constexpr float kSupportSelectedColor[4] = {0.98f, 0.78f, 0.30f, 1.0f};
+constexpr float kSupportInvalidColor[4] = {0.90f, 0.25f, 0.22f, 1.0f};
+constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};
 
 // Uniform block layouts (std140): mesh = mvp + modelView + color + info; flat = mvp.
 constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16;
@@ -168,7 +172,9 @@ void ViewportRenderer::syncMeshes()
             GpuMesh g;
             g.mesh = it.mesh;
             m_gpuMeshes.emplace(it.mesh.get(), std::move(g));
-            ++m_vertexUploads;
+            if (it.style == RenderItem::Model) {
+                ++m_vertexUploads;
+            }
         }
     }
 }
@@ -420,6 +426,22 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         const QMatrix4x4 modelView = m_view * it.model;
         const float* color = it.outOfVolume ? (it.selected ? kSelectedOutOfVolumeColor : kOutOfVolumeColor)
                                             : (it.selected ? kSelectedColor : kModelColor);
+        switch (it.style) {
+        case RenderItem::Support:
+            color = kSupportColor;
+            break;
+        case RenderItem::SupportSelected:
+            color = kSupportSelectedColor;
+            break;
+        case RenderItem::SupportInvalid:
+            color = kSupportInvalidColor;
+            break;
+        case RenderItem::SupportGhost:
+            color = kSupportGhostColor;
+            break;
+        case RenderItem::Model:
+            break;
+        }
         const float info[4] = {static_cast<float>(it.id), 0.0f, 0.0f, 0.0f};
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset, 64, mvp.constData());
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 64, 64, modelView.constData());
