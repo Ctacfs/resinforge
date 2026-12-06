@@ -397,7 +397,7 @@ int main(int argc, char* argv[])
     if (parser.isSet(supportsTestOption) && !engine.rootObjects().isEmpty()) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runSupportSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
-                               &supports, &slicing, &project, parser.value(supportsTestOption));
+                               &supports, &resins, &slicing, &project, parser.value(supportsTestOption));
         }
     }
     if (parser.isSet(recoveryTestOption) && !engine.rootObjects().isEmpty()) {
