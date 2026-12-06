@@ -1,0 +1,282 @@
+#include "slicecontroller.h"
+
+#include "printercontroller.h"
+#include "resincontroller.h"
+#include "scenecontroller.h"
+
+#include <QJSEngine>
+#include <QPointer>
+#include <QQmlEngine>
+#include <algorithm>
+#include <cmath>
+
+using namespace resinforge;
+
+namespace {
+SliceController* s_instance = nullptr;
+
+QString formatDuration(double seconds)
+{
+    const auto total = qint64(std::llround(seconds));
+    const qint64 h = total / 3600, m = (total % 3600) / 60, s = total % 60;
+    if (h > 0) {
+        return QStringLiteral("%1 h %2 min").arg(h).arg(m, 2, 10, QLatin1Char('0'));
+    }
+    return QStringLiteral("%1 min %2 s").arg(m).arg(s, 2, 10, QLatin1Char('0'));
+}
+} // namespace
+
+struct SliceController::Job
+{
+    core::SliceProgress progress;
+    std::stop_source stop;
+    std::atomic<bool> done{false};
+    Fingerprint fingerprint;
+    std::jthread thread; // last member: joined first on destruction
+};
+
+SliceController::SliceController(SceneController* scene, PrinterController* printers, ResinController* resins,
+                                 QObject* parent)
+    : QObject(parent), m_scene(scene), m_printers(printers), m_resins(resins)
+{
+    Q_ASSERT(!s_instance);
+    s_instance = this;
+    m_progressTimer.setInterval(50);
+    connect(&m_progressTimer, &QTimer::timeout, this, [this] {
+        if (!m_job) {
+            return;
+        }
+        const int total = m_job->progress.layersTotal.load();
+        const double p = total > 0 ? double(m_job->progress.layersDone.load()) / total : 0.0;
+        if (p != m_progressValue) {
+            m_progressValue = p;
+            emit progressChanged();
+        }
+    });
+    if (m_scene) {
+        connect(m_scene, &SceneController::objectsChanged, this, &SliceController::checkOutdated);
+    }
+    if (m_printers) {
+        connect(m_printers, &PrinterController::printerChanged, this, &SliceController::checkOutdated);
+    }
+    if (m_resins) {
+        connect(m_resins, &ResinController::valuesChanged, this, [this] {
+            checkOutdated();
+            updateStats();
+        });
+        connect(m_resins, &ResinController::currentChanged, this, [this] {
+            checkOutdated();
+            updateStats();
+        });
+    }
+}
+
+SliceController::~SliceController()
+{
+    stopJob();
+    m_retired.clear(); // joins
+    if (s_instance == this) {
+        s_instance = nullptr;
+    }
+}
+
+SliceController* SliceController::instance()
+{
+    return s_instance;
+}
+
+SliceController* SliceController::create(QQmlEngine*, QJSEngine*)
+{
+    Q_ASSERT(s_instance);
+    QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership);
+    return s_instance;
+}
+
+core::SliceInput SliceController::makeInput() const
+{
+    const core::ResinProfile& resin = m_resins->effective();
+    core::SliceInput in =
+        core::SliceInput::forPrinter(m_printers->current(), resin.layerHeightMm, resin.antiAliasing);
+    for (const auto& o : m_scene->scene().objects()) {
+        const core::WorldTransform w = m_scene->worldTransform(o);
+        in.objects.push_back({o.mesh, w.linear, w.translation});
+    }
+    return in;
+}
+
+SliceController::Fingerprint SliceController::fingerprint() const
+{
+    Fingerprint f;
+    const core::SliceInput in = makeInput();
+    f.numbers = {double(in.resolutionX), double(in.resolutionY), in.screenWidthMm,
+                 in.screenDepthMm,       in.layerHeightMm,       double(in.antiAliasing)};
+    for (const auto& o : in.objects) {
+        f.meshes.push_back(o.mesh.get());
+        for (const auto& row : o.linear.m) {
+            f.numbers.insert(f.numbers.end(), row.begin(), row.end());
+        }
+        f.numbers.insert(f.numbers.end(), {o.translation.x, o.translation.y, o.translation.z});
+    }
+    return f;
+}
+
+void SliceController::checkOutdated()
+{
+    if (!m_result) {
+        return;
+    }
+    const bool outdated = !(fingerprint() == m_resultFingerprint);
+    if (outdated != m_outdated) {
+        m_outdated = outdated;
+        emit outdatedChanged();
+    }
+}
+
+void SliceController::updateStats()
+{
+    if (!m_result) {
+        if (!m_stats.isEmpty()) {
+            m_stats.clear();
+            emit statsChanged();
+        }
+        return;
+    }
+    const core::PrintStats s = core::computeStats(m_resins->effective(), m_areas, m_result->layerHeightMm);
+    m_stats = {{QStringLiteral("layers"), s.layers},
+               {QStringLiteral("heightMm"), s.heightMm},
+               {QStringLiteral("volumeMl"), s.volumeMl},
+               {QStringLiteral("largestAreaMm2"), s.largestAreaMm2},
+               {QStringLiteral("printSeconds"), s.printSeconds},
+               {QStringLiteral("printTime"), formatDuration(s.printSeconds)},
+               {QStringLiteral("sliceSeconds"), m_result->seconds}};
+    emit statsChanged();
+}
+
+void SliceController::stopJob()
+{
+    if (!m_job) {
+        return;
+    }
+    m_job->stop.request_stop();
+    m_retired.push_back(std::move(m_job));
+    m_job.reset();
+    m_progressTimer.stop();
+}
+
+void SliceController::slice()
+{
+    // Drop retired jobs that have ended (joining them is instant).
+    std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
+    stopJob();
+    if (m_scene->scene().objects().empty()) {
+        m_message = tr("Nothing to slice: the plate is empty.");
+        emit stateChanged();
+        emit sliceFinished(false);
+        return;
+    }
+    auto job = std::make_shared<Job>();
+    job->fingerprint = fingerprint();
+    core::SliceInput input = makeInput();
+    m_job = job;
+    m_message.clear();
+    m_progressValue = 0;
+    QPointer<SliceController> self(this);
+    Job* raw = job.get();
+    job->thread = std::jthread([raw, input = std::move(input), self] {
+        auto result = core::slice(input, &raw->progress, raw->stop.get_token());
+        std::shared_ptr<core::SliceResult> shared =
+            result ? std::make_shared<core::SliceResult>(std::move(*result)) : nullptr;
+        raw->done = true;
+        if (self) {
+            QMetaObject::invokeMethod(
+                self.data(),
+                [self, raw, shared] {
+                    if (self) {
+                        self->finish(raw, shared);
+                    }
+                },
+                Qt::QueuedConnection);
+        }
+    });
+    m_progressTimer.start();
+    emit stateChanged();
+    emit progressChanged();
+}
+
+void SliceController::finish(Job* job, std::shared_ptr<core::SliceResult> result)
+{
+    if (!m_job || m_job.get() != job) {
+        std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
+        return; // a cancelled job
+    }
+    const Fingerprint fp = job->fingerprint;
+    m_retired.push_back(std::move(m_job));
+    m_job.reset();
+    m_progressTimer.stop();
+    if (!result) {
+        m_message = tr("Slicing failed: the models are outside the printable area or below the plate.");
+        emit stateChanged();
+        emit sliceFinished(false);
+        return;
+    }
+    m_result = result;
+    m_resultFingerprint = fp;
+    m_areas.clear();
+    m_areas.reserve(result->layers.size());
+    for (std::size_t i = 0; i < result->layers.size(); ++i) {
+        m_areas.push_back(result->layerAreaMm2(i));
+    }
+    m_progressValue = 1;
+    m_currentLayer = std::clamp(m_currentLayer, 0, int(result->layers.size()) - 1);
+    emit progressChanged();
+    emit resultChanged();
+    emit previewChanged();
+    updateStats();
+    const bool wasOutdated = m_outdated;
+    m_outdated = false;
+    checkOutdated(); // the scene may have changed while slicing
+    if (wasOutdated != m_outdated) {
+        emit outdatedChanged();
+    }
+    emit stateChanged();
+    emit sliceFinished(true);
+    std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
+}
+
+void SliceController::cancel()
+{
+    if (!m_job) {
+        return;
+    }
+    stopJob();
+    m_message = tr("Slicing cancelled.");
+    emit stateChanged();
+    emit sliceFinished(false);
+}
+
+void SliceController::setPreviewActive(bool on)
+{
+    if (on != m_previewActive) {
+        m_previewActive = on;
+        emit previewChanged();
+    }
+}
+
+void SliceController::setCurrentLayer(int layer)
+{
+    layer = std::clamp(layer, 0, std::max(0, layerCount() - 1));
+    if (layer != m_currentLayer) {
+        m_currentLayer = layer;
+        emit previewChanged();
+    }
+}
+
+QVariantMap SliceController::layerInfo(int layer) const
+{
+    if (!m_result || layer < 0 || layer >= layerCount()) {
+        return {};
+    }
+    return {{QStringLiteral("number"), layer + 1},
+            {QStringLiteral("heightMm"), double(layer + 1) * m_result->layerHeightMm},
+            {QStringLiteral("areaMm2"), m_areas[std::size_t(layer)]}};
+}

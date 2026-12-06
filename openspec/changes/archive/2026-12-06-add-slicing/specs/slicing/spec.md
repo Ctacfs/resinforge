@@ -1,0 +1,55 @@
+## ADDED Requirements
+
+### Requirement: Layer rasterization
+The system SHALL slice all models on the plate, with their current placements, into layers of the current resin's layer height, from the plate (Z = 0) to the top of the highest model. Layer i SHALL be the cross-section at height (i + 0.5) × layer height. Each layer SHALL be a greyscale image at the current printer's resolution, the image covering the printer's screen centered on the plate, with pixel (0, 0) at the minimum X / minimum Y corner (image mirroring and orientation are applied at export, not here). A pixel SHALL be lit where the cross-section covers it, using the nonzero winding rule over all triangles of all models, so overlapping models and nested shells are filled correctly. Model parts outside the screen SHALL be clipped.
+
+#### Scenario: Cube
+- **WHEN** a 10 × 10 × 10 mm cube centered on the plate is sliced with 0.05 mm layers on the Mono 4K (35 µm pixels)
+- **THEN** there are 200 layers and each layer has a lit square of about 286 × 286 pixels centered in the image
+
+#### Scenario: Overlapping models
+- **WHEN** two models overlap on the plate
+- **THEN** the overlap is lit once (no hole) and the area counts once in the statistics
+
+### Requirement: Anti-aliasing
+With anti-aliasing level 1 pixels SHALL be either off (0) or fully lit (255). With level 2, 4 or 8 a pixel's grey value SHALL be proportional to the fraction of the pixel covered by the cross-section, sampled with at least that many sub-rows per pixel and exact horizontal coverage, so that edges get intermediate values.
+
+#### Scenario: Half-covered pixel
+- **WHEN** a cross-section edge runs vertically through the middle of a pixel column at anti-aliasing 4
+- **THEN** those pixels have a value of about 128
+
+### Requirement: Slicing job
+Slicing SHALL run in the background on all CPU cores with a progress indication and SHALL be cancellable at any time; the interface (including the 3D view) SHALL stay responsive. Starting a new slice SHALL cancel a running one. The result SHALL be marked outdated when models are added, removed or transformed, when the printer changes, or when the resin's layer height or anti-aliasing changes; exposure and motion changes SHALL only update the statistics. Slicing an empty plate SHALL be refused with a message.
+
+#### Scenario: Cancel
+- **WHEN** the user clicks Cancel while slicing
+- **THEN** slicing stops within 200 ms and no partial result is shown
+
+#### Scenario: Outdated result
+- **WHEN** the user moves a model after slicing
+- **THEN** the panel shows that the result is outdated and offers to slice again
+
+#### Scenario: Exposure change
+- **WHEN** the user changes the normal exposure after slicing
+- **THEN** the result stays valid and the estimated print time is updated
+
+### Requirement: Layer preview
+After slicing, the Slice panel SHALL offer a layer slider (also stepped with the arrow keys and the mouse wheel) and a 2D view of the selected layer's image replacing the 3D view while active, with zoom towards the cursor, panning, nearest-neighbour pixels at high zoom, the plate outline, and the layer number, its height and its lit area. The user SHALL be able to switch back to the 3D view at any time.
+
+#### Scenario: Browse layers
+- **WHEN** the user drags the layer slider
+- **THEN** the 2D view shows the image of each selected layer without visible delay
+
+### Requirement: Print statistics
+After slicing, the panel SHALL show the number of layers, the total height, the resin volume (sum over layers of the lit pixel coverage × pixel area × layer height, in ml), the largest layer area and the estimated print time. The time estimate SHALL sum, per layer, the exposure (bottom, transition stepping linearly from bottom to normal, normal), the light-off delay, and the lift and retract movement times (lift height at lift speed, the same distance back at the retract speed).
+
+#### Scenario: Print time
+- **WHEN** 100 layers are sliced with 6 bottom layers (35 s, lift 8 mm at 1 mm/s), normal 2.5 s with 6 mm at 2 mm/s, retract 3 mm/s, light-off 1.0 / 0.5 s, no transition layers
+- **THEN** the estimate equals 6 × (35 + 1 + 8 + 8/3) + 94 × (2.5 + 0.5 + 3 + 2) seconds
+
+### Requirement: Slicing performance
+On the reference machine (Ryzen 5 7500F) slicing a 1 M triangle model 50 mm tall at 0.05 mm (1000 layers) for the Mono 4K at anti-aliasing 4 SHALL take at most 10 s, and the sliced layers SHALL use at most 300 MB of memory. A benchmark SHALL track this.
+
+#### Scenario: Benchmark
+- **WHEN** the slicing benchmark runs on the reference machine
+- **THEN** it reports the time and memory, both within the budget

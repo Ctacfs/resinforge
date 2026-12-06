@@ -195,6 +195,102 @@ Pane {
         anchors.fill: parent
         spacing: 6
 
+        // --- Slicing: action, progress, outdated notice, statistics, layer preview ---
+        RowLayout {
+            Layout.fillWidth: true
+            Button {
+                objectName: "sliceButton"
+                Layout.fillWidth: true
+                highlighted: !Slicing.busy && (!Slicing.hasResult || Slicing.outdated)
+                text: Slicing.busy ? qsTr("Cancel") : (Slicing.hasResult && !Slicing.outdated ? qsTr("Slice again") : qsTr("Slice"))
+                enabled: Slicing.busy || Scene.count > 0
+                onClicked: Slicing.busy ? Slicing.cancel() : Slicing.slice()
+            }
+            Button {
+                objectName: "previewToggle"
+                text: Slicing.previewActive ? qsTr("3D view") : qsTr("Layers")
+                enabled: Slicing.hasResult
+                checkable: true
+                checked: Slicing.previewActive
+                onToggled: Slicing.previewActive = checked
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Switch between the layer preview and the 3D view")
+            }
+        }
+        ProgressBar {
+            objectName: "sliceProgress"
+            Layout.fillWidth: true
+            visible: Slicing.busy
+            value: Slicing.progress
+        }
+        Label {
+            objectName: "outdatedNotice"
+            Layout.fillWidth: true
+            visible: Slicing.hasResult && Slicing.outdated && !Slicing.busy
+            text: qsTr("The models, printer or layer settings changed: the slice result is outdated.")
+            color: "#ffb74d"
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: Slicing.message !== "" && !Slicing.busy
+            text: Slicing.message
+            opacity: 0.8
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
+        }
+        GridLayout {
+            objectName: "sliceStats"
+            Layout.fillWidth: true
+            visible: Slicing.hasResult
+            columns: 2
+            columnSpacing: 12
+            rowSpacing: 2
+            opacity: Slicing.outdated ? 0.55 : 1
+            Label { text: qsTr("Print time"); opacity: 0.7 }
+            Label { text: Slicing.stats.printTime || ""; font.bold: true }
+            Label { text: qsTr("Layers"); opacity: 0.7 }
+            Label { text: qsTr("%1 · %2 mm").arg(Slicing.stats.layers || 0).arg(Number(Slicing.stats.heightMm || 0).toFixed(2)) }
+            Label { text: qsTr("Resin"); opacity: 0.7 }
+            Label { text: qsTr("%1 ml").arg(Number(Slicing.stats.volumeMl || 0).toFixed(2)) }
+            Label { text: qsTr("Largest layer"); opacity: 0.7 }
+            Label { text: qsTr("%1 mm²").arg(Number(Slicing.stats.largestAreaMm2 || 0).toFixed(1)) }
+            Label { text: qsTr("Sliced in"); opacity: 0.7 }
+            Label { text: qsTr("%1 s").arg(Number(Slicing.stats.sliceSeconds || 0).toFixed(2)); opacity: 0.7 }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: Slicing.previewActive
+            spacing: 2
+            RowLayout {
+                Layout.fillWidth: true
+                Slider {
+                    id: layerSlider
+                    objectName: "layerSlider"
+                    Layout.fillWidth: true
+                    from: 0
+                    to: Math.max(0, Slicing.layerCount - 1)
+                    stepSize: 1
+                    snapMode: Slider.SnapAlways
+                    wheelEnabled: true
+                    value: Slicing.currentLayer
+                    onMoved: Slicing.currentLayer = Math.round(value)
+                    Keys.onUpPressed: Slicing.currentLayer = Slicing.currentLayer + 1
+                    Keys.onDownPressed: Slicing.currentLayer = Slicing.currentLayer - 1
+                }
+            }
+            Label {
+                objectName: "layerInfo"
+                Layout.fillWidth: true
+                readonly property var info: { Slicing.currentLayer; Slicing.layerCount; return Slicing.layerInfo(Slicing.currentLayer) }
+                text: info.number ? qsTr("Layer %1 / %2 · %3 mm · %4 mm²").arg(info.number).arg(Slicing.layerCount)
+                                        .arg(Number(info.heightMm).toFixed(3)).arg(Number(info.areaMm2).toFixed(1)) : ""
+                font.pixelSize: 12
+            }
+        }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: palette.mid; Layout.topMargin: 4; Layout.bottomMargin: 2 }
+
         Label { text: qsTr("Resin"); font.bold: true }
         RowLayout {
             Layout.fillWidth: true

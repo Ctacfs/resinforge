@@ -323,6 +323,47 @@ ApplicationWindow {
                 border.width: 2
             }
 
+            // Layer preview (Slice mode, after slicing): replaces the 3D view while active.
+            Rectangle {
+                anchors.fill: parent
+                visible: window.mode === "slice" && Slicing.previewActive
+                color: "#111316"
+                clip: true // zoomed/panned layers must not draw over the side panels
+                LayerPreview {
+                    id: layerPreview
+                    objectName: "layerPreview"
+                    anchors.fill: parent
+                    layerIndex: Slicing.currentLayer
+                    focus: parent.visible
+                    Keys.onUpPressed: Slicing.currentLayer = Slicing.currentLayer + 1
+                    Keys.onDownPressed: Slicing.currentLayer = Slicing.currentLayer - 1
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_PageUp) { Slicing.currentLayer = Slicing.currentLayer + 10; event.accepted = true }
+                        else if (event.key === Qt.Key_PageDown) { Slicing.currentLayer = Slicing.currentLayer - 10; event.accepted = true }
+                    }
+                }
+                // Plate (screen) outline.
+                Rectangle {
+                    x: layerPreview.imageRect.x - 1
+                    y: layerPreview.imageRect.y - 1
+                    width: layerPreview.imageRect.width + 2
+                    height: layerPreview.imageRect.height + 2
+                    color: "transparent"
+                    border.color: "#5a6a80"
+                    border.width: 1
+                }
+                Label {
+                    anchors.left: parent.left
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 10
+                    readonly property var info: { Slicing.currentLayer; Slicing.layerCount; return Slicing.layerInfo(Slicing.currentLayer) }
+                    text: info.number ? qsTr("Layer %1 / %2   z = %3 mm   %4 mm²   (wheel: zoom, drag: pan, double-click: fit, ↑↓ PgUp PgDn: layers)")
+                                            .arg(info.number).arg(Slicing.layerCount).arg(Number(info.heightMm).toFixed(3))
+                                            .arg(Number(info.areaMm2).toFixed(1)) : ""
+                    opacity: 0.75
+                }
+            }
+
             PerfOverlay {
                 viewport: viewport
                 visible: overlayAction.checked

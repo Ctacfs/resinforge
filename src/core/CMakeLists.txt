@@ -9,6 +9,9 @@ add_library(resinforge_core STATIC
     src/gizmo.cpp
     src/printer.cpp
     src/resin.cpp
+    src/layerimage.cpp
+    src/slicer.cpp
+    src/printstats.cpp
     src/prusa_ini.cpp
 )
 add_library(resinforge::core ALIAS resinforge_core)
