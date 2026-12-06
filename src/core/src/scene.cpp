@@ -80,7 +80,8 @@ std::optional<Vec2d> Scene::freeSpotFor(const SceneObject& object, const std::ve
 }
 
 ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
-                          std::shared_ptr<const ModelSource> source, std::shared_ptr<const SupportSet> supports)
+                          std::shared_ptr<const ModelSource> source,
+                          std::shared_ptr<const SupportSet> supports)
 {
     SceneObject obj;
     obj.id = m_nextId++;
@@ -310,6 +311,43 @@ void Scene::clearSupports(const std::vector<ObjectId>& ids)
     if (changed) {
         commit(std::move(next));
     }
+}
+
+bool Scene::setSupports(const std::vector<std::pair<ObjectId, Support>>& supports,
+                        const std::string& mergeKey, bool gesture)
+{
+    SceneState next = m_history.current();
+    bool changed = false;
+    for (SceneObject& o : next.objects) {
+        if (!o.supports) {
+            continue;
+        }
+        std::shared_ptr<SupportSet> set;
+        for (const auto& [objectId, support] : supports) {
+            if (objectId != o.id) {
+                continue;
+            }
+            const SupportSet& source = set ? *set : *o.supports;
+            const auto it = std::find_if(source.supports.begin(), source.supports.end(),
+                                         [&](const Support& s) { return s.id == support.id; });
+            if (it == source.supports.end() || *it == support) {
+                continue;
+            }
+            if (!set) {
+                set = std::make_shared<SupportSet>(*o.supports);
+            }
+            *std::find_if(set->supports.begin(), set->supports.end(),
+                          [&](const Support& s) { return s.id == support.id; }) = support;
+        }
+        if (set) {
+            o.supports = std::move(set);
+            changed = true;
+        }
+    }
+    if (changed || gesture) {
+        commit(std::move(next), objectKey(mergeKey, 0), gesture);
+    }
+    return changed;
 }
 
 void Scene::setSupportPlate(SupportPlate plate)

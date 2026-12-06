@@ -129,6 +129,11 @@ public:
     std::optional<SupportId> addSupport(ObjectId id, Support support);
     std::size_t removeSupports(const std::vector<std::pair<ObjectId, SupportId>>& ids);
     void clearSupports(const std::vector<ObjectId>& ids);
+    // Replaces supports by (object, support id) keeping their ids; unknown ids are ignored. With `gesture`
+    // all calls with the same key form one undo step until endGesture(0, key) / cancelGesture(0, key).
+    // Returns true if changed.
+    bool setSupports(const std::vector<std::pair<ObjectId, Support>>& supports,
+                     const std::string& mergeKey = {}, bool gesture = false);
     // Changes the raft/lift settings and re-lifts every supported model.
     void setSupportPlate(SupportPlate plate);
 

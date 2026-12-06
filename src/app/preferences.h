@@ -65,6 +65,11 @@ class Preferences : public QObject
     Q_PROPERTY(double viewOpacity READ viewOpacity WRITE setViewOpacity NOTIFY viewChanged)
     Q_PROPERTY(bool viewCollapsed READ viewCollapsed WRITE setViewCollapsed NOTIFY viewChanged)
     Q_PROPERTY(bool platesCollapsed READ platesCollapsed WRITE setPlatesCollapsed NOTIFY viewChanged)
+    Q_PROPERTY(bool viewOverhangs READ viewOverhangs WRITE setViewOverhangs NOTIFY viewChanged)
+    Q_PROPERTY(double viewOverhangAngle READ viewOverhangAngle WRITE setViewOverhangAngle NOTIFY viewChanged)
+    Q_PROPERTY(bool viewIslands READ viewIslands WRITE setViewIslands NOTIFY viewChanged)
+    Q_PROPERTY(
+        int viewIslandMinPixels READ viewIslandMinPixels WRITE setViewIslandMinPixels NOTIFY viewChanged)
     // True when the current values differ from the last applied (saved) ones.
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
 
@@ -102,6 +107,14 @@ public:
     void setViewOpacity(double v);
     void setViewCollapsed(bool v);
     void setPlatesCollapsed(bool v);
+    bool viewOverhangs() const { return m_view.overhangs; }
+    double viewOverhangAngle() const { return m_view.overhangAngle; }
+    bool viewIslands() const { return m_view.islands; }
+    int viewIslandMinPixels() const { return m_view.islandMinPixels; }
+    void setViewOverhangs(bool v);
+    void setViewOverhangAngle(double v);
+    void setViewIslands(bool v);
+    void setViewIslandMinPixels(int v);
     const resinforge::core::ModelSettings& models() const { return m_models; }
     const resinforge::core::ProjectSettings& project() const { return m_project; }
     bool projectAutosave() const { return m_project.autosave; }

@@ -127,6 +127,42 @@ TEST(Support, FirstSupportLiftsAndUndoRemoves)
     EXPECT_FALSE(f.scene.objects()[0].placement.keepOnPlate); // stays where it is
 }
 
+TEST(Support, SetSupportsStepAndGesture)
+{
+    Fixture f;
+    const auto id = f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5);
+    const auto a = *f.scene.addSupport(id, f.supportAt({0.3, 0.2, -50}, {0, 0, 1}));
+    const auto b = *f.scene.addSupport(id, f.supportAt({5.0, 0.2, -50}, {0, 0, 1}));
+    const auto original = *f.scene.objects()[0].supports;
+    // Single step: change both, one undo restores both.
+    core::Support sa = *original.find(a), sb = *original.find(b);
+    sa.params.stemDiameter = 1.4;
+    sb.params.stemDiameter = 1.4;
+    EXPECT_TRUE(f.scene.setSupports({{id, sa}, {id, sb}}));
+    EXPECT_DOUBLE_EQ(f.scene.objects()[0].supports->find(b)->params.stemDiameter, 1.4);
+    EXPECT_FALSE(f.scene.setSupports({{id, sa}})); // no change
+    EXPECT_FALSE(f.scene.setSupports({{id + 99, sa}}));
+    f.scene.undo();
+    EXPECT_EQ(*f.scene.objects()[0].supports, original);
+    // Gesture: many updates, one undo step; cancel restores without a step.
+    for (int i = 1; i <= 5; ++i) {
+        core::Support moved = *original.find(a);
+        moved.a.point.x += 0.1 * i;
+        f.scene.setSupports({{id, moved}}, "drag", true);
+    }
+    f.scene.endGesture(0, "drag");
+    EXPECT_NEAR(f.scene.objects()[0].supports->find(a)->a.point.x, original.find(a)->a.point.x + 0.5, 1e-9);
+    f.scene.undo();
+    EXPECT_EQ(*f.scene.objects()[0].supports, original);
+    core::Support moved = *original.find(a);
+    moved.a.point.x += 1.0;
+    f.scene.setSupports({{id, moved}}, "drag", true);
+    EXPECT_TRUE(f.scene.cancelGesture(0, "drag"));
+    EXPECT_EQ(*f.scene.objects()[0].supports, original);
+    f.scene.undo(); // the undo before the gesture: removes the second support
+    EXPECT_EQ(f.scene.objects()[0].supports->supports.size(), 1u);
+}
+
 TEST(Support, TiltMarksZRotationDoesNot)
 {
     Fixture f;

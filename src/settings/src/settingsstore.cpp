@@ -215,6 +215,11 @@ core::ViewSettings SettingsStore::loadView() const
     }
     r.viewCollapsed = readBool(*m_settings, QStringLiteral("view/viewCollapsed"), r.viewCollapsed);
     r.platesCollapsed = readBool(*m_settings, QStringLiteral("view/platesCollapsed"), r.platesCollapsed);
+    r.overhangs = readBool(*m_settings, QStringLiteral("view/overhangs"), r.overhangs);
+    r.overhangAngle = readFloat(*m_settings, QStringLiteral("view/overhangAngle"), float(r.overhangAngle));
+    r.islands = readBool(*m_settings, QStringLiteral("view/islands"), r.islands);
+    r.islandMinPixels = static_cast<int>(
+        readFloat(*m_settings, QStringLiteral("view/islandMinPixels"), float(r.islandMinPixels)));
     r.clamp();
     return r;
 }
@@ -233,6 +238,10 @@ void SettingsStore::save(const core::ViewSettings& v)
     m_settings->setValue(QStringLiteral("view/opacity"), clamped.opacity);
     m_settings->setValue(QStringLiteral("view/viewCollapsed"), clamped.viewCollapsed);
     m_settings->setValue(QStringLiteral("view/platesCollapsed"), clamped.platesCollapsed);
+    m_settings->setValue(QStringLiteral("view/overhangs"), clamped.overhangs);
+    m_settings->setValue(QStringLiteral("view/overhangAngle"), clamped.overhangAngle);
+    m_settings->setValue(QStringLiteral("view/islands"), clamped.islands);
+    m_settings->setValue(QStringLiteral("view/islandMinPixels"), clamped.islandMinPixels);
     writeSchemaVersion();
 }
 
