@@ -1305,6 +1305,8 @@ void SupportController::dragTip(core::Vec3d origin, core::Vec3d dir)
             for (const core::SupportBranch& sb : d.start.branches) {
                 highestNode = std::max(highestNode, d.startTrunkTop.z - sb.nodeDepth);
             }
+            // Not above the end of the main tip's cone: the trunk would stick out above its joint.
+            z = std::min(z, std::max(built->tipA.z, highestNode + 0.5));
             z = std::max(z, highestNode + 0.5);
             const double dz = z - d.startTrunkTop.z;
             s.trunkTop = toLocal(*owner, d.startTrunkTop + core::Vec3d{0, 0, dz});

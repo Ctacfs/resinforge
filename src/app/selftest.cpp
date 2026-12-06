@@ -2413,12 +2413,12 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
         }
         return false;
     };
-    auto key = [=](Qt::Key k, const QString& text) {
+    auto key = [=](Qt::Key k, const QString& text, Qt::KeyboardModifiers mods = Qt::NoModifier) {
         activateAndWait(window);
         QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
-            window, QEvent::KeyPress, k, Qt::NoModifier, text);
+            window, QEvent::KeyPress, k, mods, text);
         QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
-            window, QEvent::KeyRelease, k, Qt::NoModifier, text);
+            window, QEvent::KeyRelease, k, mods, text);
     };
     auto angleFromVertical = [](core::Vec3d lower, core::Vec3d upper) {
         const core::Vec3d v = upper - lower;
@@ -2431,8 +2431,14 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
         waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
     });
     steps->push_back([=] {
-        window->setProperty("mode", QStringLiteral("supports"));
-        c->expect(supports->active(), QStringLiteral("Supports mode"));
+        // Mode shortcuts (Ctrl+3, Ctrl+1, Ctrl+2).
+        key(Qt::Key_3, QStringLiteral("3"), Qt::ControlModifier);
+        c->expect(window->property("mode").toString() == QStringLiteral("slice"), QStringLiteral("Ctrl+3: Slice"));
+        key(Qt::Key_1, QStringLiteral("1"), Qt::ControlModifier);
+        c->expect(window->property("mode").toString() == QStringLiteral("transform"),
+                  QStringLiteral("Ctrl+1: Transform"));
+        key(Qt::Key_2, QStringLiteral("2"), Qt::ControlModifier);
+        c->expect(supports->active(), QStringLiteral("Ctrl+2: Supports mode"));
         const auto& o = scene->scene().objects()[0];
         const auto w = scene->worldTransform(o);
         const auto& pos = o.mesh->positions();
@@ -2605,6 +2611,21 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
                       b1.problem == core::SupportProblem::None,
                   QStringLiteral("node stops below its branch start"));
         scene->undo();
+        // The trunk top does not rise above the end of the main tip's cone.
+        began = supports->beginTipDrag({}, {0, 0, -1}, 0);
+        if (began) {
+            supports->dragTip({b0.trunkTop.x + 40, b0.trunkTop.y, b0.trunkTop.z + 30.0}, {-1, 0, 0});
+            supports->endTipDrag(false);
+        }
+        const auto b2 = built(*trunkId);
+        double highestNode = -1e9;
+        for (const auto& b : b2.branches) {
+            highestNode = std::max(highestNode, b.node.z);
+        }
+        c->expect(began && b2.trunkTop.z <= std::max(b2.tipA.z, highestNode + 0.5) + 1e-6,
+                  QStringLiteral("trunk top stops at the tip cone (%1 vs %2)").arg(b2.trunkTop.z).arg(b2.tipA.z));
+        scene->undo();
+        c->expect(findSupport(*trunkId) == start, QStringLiteral("one undo step for the trunk top drag"));
         // Select a branch by its tip and remove it with X.
         const auto& br = b0.branches[1];
         const core::Vec3d tipMid = (br.contact + br.end) * 0.5;

@@ -409,7 +409,7 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         for (const SupportController::Handle& h : supports->handles()) {
             const core::Vec3 c{static_cast<float>(h.world.x), static_cast<float>(h.world.y),
                                static_cast<float>(h.world.z)};
-            const float s = gv.worldPerPixel(c) * (h.highlighted ? 7.0f : 5.0f);
+            const float s = gv.worldPerPixel(c) * (h.highlighted ? 11.0f : 8.0f);
             const float rgb[3] = {h.highlighted ? 1.0f : 0.25f, h.highlighted ? 0.95f : 0.85f,
                                   h.highlighted ? 0.4f : (h.trunkTop ? 1.0f : 0.55f)};
             const core::Vec3 v[6] = {{c.x + s, c.y, c.z}, {c.x - s, c.y, c.z}, {c.x, c.y + s, c.z},

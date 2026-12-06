@@ -412,7 +412,7 @@ void ViewportItem::mousePressEvent(QMouseEvent* event)
             if (supports->toolKind() == SupportController::Tool::Free) {
                 const core::GizmoView gv = gizmoView();
                 const auto hs = supports->handles();
-                float best = 9.0f;
+                float best = 13.0f;
                 for (std::size_t k = 0; k < hs.size(); ++k) {
                     const auto px =
                         gv.project({float(hs[k].world.x), float(hs[k].world.y), float(hs[k].world.z)});

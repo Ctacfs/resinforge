@@ -18,6 +18,7 @@
 - [x] 3.3 E mode: ghost tip and branch, rejection message, one undo step per branch, Esc/right button/Tab leave
 - [x] 3.4 Free edit tool: Tab cycle, handles drawn on top, node and trunk top drags with clamps, branch selection and X removes a branch
 - [x] 3.5 Panel: tool row with Free edit, steep count, hints for E and Free edit, profile fields
+- [x] 3.6 After the first manual check: Ctrl+1/2/3 mode shortcuts with tooltips, larger Free edit handles, trunk top of a column limited to the end of its tip cone
 
 ## 4. Checks and docs
 

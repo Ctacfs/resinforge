@@ -195,7 +195,8 @@ support SHALL do nothing but explain why.
 ### Requirement: Free edit tool
 The Free edit tool SHALL show handles at the trunk top and at every branch node of the selected supports. Dragging a
 handle SHALL move it up or down along the trunk (live rebuild, one undo step per drag, Esc or right button cancels);
-a node SHALL stay below the start of its branch and above the base, and the trunk top SHALL stay above every node.
+a node SHALL stay below the start of its branch and above the base, and the trunk top SHALL stay above every node
+and not rise above the end of the main tip's cone. Handles SHALL be large enough to grab easily (about 16 px).
 Clicking a branch tip SHALL select that branch, and X or Delete SHALL then remove the branch instead of the support.
 Clicking elsewhere on a support SHALL select the support as in Edit.
 
@@ -206,6 +207,10 @@ Clicking elsewhere on a support SHALL select the support as in Edit.
 #### Scenario: Node limits
 - **WHEN** the user drags a node above the start of its branch
 - **THEN** the node stops just below it
+
+#### Scenario: Trunk top of a plain column
+- **WHEN** the user drags the trunk top of a column without branches upward in Free edit
+- **THEN** it stops at the end of the tip cone; no trunk part grows above the tip
 
 #### Scenario: Remove a branch
 - **WHEN** the user clicks a branch tip in Free edit and presses X

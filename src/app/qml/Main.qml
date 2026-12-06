@@ -71,6 +71,24 @@ ApplicationWindow {
             saveProjectDialog.open()
     }
 
+    // Workspace modes: Ctrl+1/2/3 (Cmd on macOS); shown in the mode buttons' tooltips.
+    readonly property var modeKeys: ["transform", "supports", "slice"]
+    Shortcut {
+        sequence: "Ctrl+1"
+        context: Qt.ApplicationShortcut
+        onActivated: window.mode = "transform"
+    }
+    Shortcut {
+        sequence: "Ctrl+2"
+        context: Qt.ApplicationShortcut
+        onActivated: window.mode = "supports"
+    }
+    Shortcut {
+        sequence: "Ctrl+3"
+        context: Qt.ApplicationShortcut
+        onActivated: window.mode = "slice"
+    }
+
     // Free-transform gizmo (Transform mode). Text fields take letter keys first.
     Shortcut {
         sequence: "G"
@@ -278,8 +296,13 @@ ApplicationWindow {
                         onClicked: window.mode = parent.modelData.key
                     }
                     HoverHandler { id: modeHover }
-                    ToolTip.visible: modeHover.hovered && !parent.modelData.available
-                    ToolTip.text: qsTr("Not available yet")
+                    ToolTip.visible: modeHover.hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: parent.modelData.available
+                                  ? qsTr("%1 (%2)").arg(parent.modelData.label)
+                                        .arg((Qt.platform.os === "osx" ? "⌘" : "Ctrl+")
+                                             + (window.modeKeys.indexOf(parent.modelData.key) + 1))
+                                  : qsTr("Not available yet")
                 }
             }
             Item { Layout.fillWidth: true }
