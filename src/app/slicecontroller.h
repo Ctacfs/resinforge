@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QTimer>
+#include <QUrl>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
@@ -34,6 +35,14 @@ class SliceController : public QObject
     Q_PROPERTY(QString message READ message NOTIFY stateChanged)
     Q_PROPERTY(bool previewActive READ previewActive WRITE setPreviewActive NOTIFY previewChanged)
     Q_PROPERTY(int currentLayer READ currentLayer WRITE setCurrentLayer NOTIFY previewChanged)
+    Q_PROPERTY(bool exporting READ exporting NOTIFY exportChanged)
+    Q_PROPERTY(double exportProgress READ exportProgress NOTIFY exportProgressChanged)
+    Q_PROPERTY(QString exportMessage READ exportMessage NOTIFY exportChanged)
+    Q_PROPERTY(bool exportError READ exportError NOTIFY exportChanged)
+    // Empty when export is possible; otherwise the reason (no result, outdated, unsupported format).
+    Q_PROPERTY(QString exportBlocker READ exportBlocker NOTIFY exportChanged)
+    Q_PROPERTY(QString outputExtension READ outputExtension NOTIFY exportChanged)
+    Q_PROPERTY(QString suggestedFileName READ suggestedFileName NOTIFY exportChanged)
 
 public:
     SliceController(SceneController* scene, PrinterController* printers, ResinController* resins,
@@ -57,6 +66,17 @@ public:
 
     std::shared_ptr<const resinforge::core::SliceResult> result() const { return m_result; }
 
+    bool exporting() const { return m_export != nullptr; }
+    double exportProgress() const { return m_exportProgress; }
+    QString exportMessage() const { return m_exportMessage; }
+    bool exportError() const { return m_exportError; }
+    QString exportBlocker() const;
+    QString outputExtension() const;
+    QString suggestedFileName() const;
+    // Writes the current result to `file` in the printer's format, in the background.
+    Q_INVOKABLE void exportFile(const QUrl& file);
+    Q_INVOKABLE void cancelExport();
+
     Q_INVOKABLE void slice();
     Q_INVOKABLE void cancel();
     // Layer number (1-based in the text), height of the layer top in mm and lit area in mm².
@@ -71,9 +91,15 @@ signals:
     void previewChanged();
     // Emitted (for tests) when a job ends: finished = true with a result, false when cancelled/refused.
     void sliceFinished(bool ok);
+    void exportChanged();
+    void exportProgressChanged();
+    // Emitted (for tests) when an export ends.
+    void exportFinished(bool ok, const QString& path);
 
 private:
     struct Job;
+    struct ExportJob;
+    void finishExport(ExportJob* job, const QString& error, qint64 bytes, const QString& path);
     struct Fingerprint
     {
         std::vector<const void*> meshes;
@@ -100,6 +126,11 @@ private:
     bool m_outdated = false;
     QVariantMap m_stats;
     QString m_message;
+    std::shared_ptr<ExportJob> m_export;
+    std::vector<std::shared_ptr<ExportJob>> m_retiredExports;
+    double m_exportProgress = 0;
+    QString m_exportMessage;
+    bool m_exportError = false;
     bool m_previewActive = false;
     int m_currentLayer = 0;
 };

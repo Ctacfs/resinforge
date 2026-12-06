@@ -2,11 +2,14 @@
 
 #include "printercontroller.h"
 #include "resincontroller.h"
+#include "resinforge/core/formats/anycubic.hpp"
 #include "scenecontroller.h"
 
+#include <QFileInfo>
 #include <QJSEngine>
 #include <QPointer>
 #include <QQmlEngine>
+#include <QSaveFile>
 #include <algorithm>
 #include <cmath>
 
@@ -35,6 +38,14 @@ struct SliceController::Job
     std::jthread thread; // last member: joined first on destruction
 };
 
+struct SliceController::ExportJob
+{
+    core::SliceProgress progress;
+    std::stop_source stop;
+    std::atomic<bool> done{false};
+    std::jthread thread;
+};
+
 SliceController::SliceController(SceneController* scene, PrinterController* printers, ResinController* resins,
                                  QObject* parent)
     : QObject(parent), m_scene(scene), m_printers(printers), m_resins(resins)
@@ -53,6 +64,30 @@ SliceController::SliceController(SceneController* scene, PrinterController* prin
             emit progressChanged();
         }
     });
+    auto* exportTimer = new QTimer(this);
+    exportTimer->setInterval(50);
+    exportTimer->start();
+    connect(exportTimer, &QTimer::timeout, this, [this] {
+        if (!m_export) {
+            return;
+        }
+        const int total = m_export->progress.layersTotal.load();
+        const double p = total > 0 ? double(m_export->progress.layersDone.load()) / total : 0.0;
+        if (p != m_exportProgress) {
+            m_exportProgress = p;
+            emit exportProgressChanged();
+        }
+    });
+    connect(this, &SliceController::resultChanged, this, &SliceController::exportChanged);
+    connect(this, &SliceController::outdatedChanged, this, &SliceController::exportChanged);
+    connect(this, &SliceController::stateChanged, this, &SliceController::exportChanged);
+    if (printers) {
+        connect(printers, &PrinterController::currentChanged, this, &SliceController::exportChanged);
+        connect(printers, &PrinterController::printerChanged, this, &SliceController::exportChanged);
+    }
+    if (scene) {
+        connect(scene, &SceneController::objectsChanged, this, &SliceController::exportChanged);
+    }
     if (m_scene) {
         connect(m_scene, &SceneController::objectsChanged, this, &SliceController::checkOutdated);
     }
@@ -75,6 +110,11 @@ SliceController::~SliceController()
 {
     stopJob();
     m_retired.clear(); // joins
+    if (m_export) {
+        m_export->stop.request_stop();
+    }
+    m_export.reset();
+    m_retiredExports.clear();
     if (s_instance == this) {
         s_instance = nullptr;
     }
@@ -221,6 +261,8 @@ void SliceController::finish(Job* job, std::shared_ptr<core::SliceResult> result
     }
     m_result = result;
     m_resultFingerprint = fp;
+    m_exportMessage.clear();
+    m_exportError = false;
     m_areas.clear();
     m_areas.reserve(result->layers.size());
     for (std::size_t i = 0; i < result->layers.size(); ++i) {
@@ -279,4 +321,138 @@ QVariantMap SliceController::layerInfo(int layer) const
     return {{QStringLiteral("number"), layer + 1},
             {QStringLiteral("heightMm"), double(layer + 1) * m_result->layerHeightMm},
             {QStringLiteral("areaMm2"), m_areas[std::size_t(layer)]}};
+}
+
+QString SliceController::outputExtension() const
+{
+    return m_printers ? QString::fromStdString(m_printers->current().outputFormat) : QString();
+}
+
+QString SliceController::suggestedFileName() const
+{
+    QString base = QStringLiteral("print");
+    if (m_scene && !m_scene->scene().objects().empty()) {
+        base = QFileInfo(QString::fromStdString(m_scene->scene().objects().front().name)).completeBaseName();
+    }
+    return base + QLatin1Char('.') + outputExtension();
+}
+
+QString SliceController::exportBlocker() const
+{
+    if (busy()) {
+        return tr("Slicing in progress.");
+    }
+    if (!m_result) {
+        return tr("Slice first.");
+    }
+    if (m_outdated) {
+        return tr("The slice result is outdated: slice again.");
+    }
+    const QString ext = outputExtension();
+    if (!core::anycubic::machineFor(ext.toStdString())) {
+        return tr("The \"%1\" format of this printer profile cannot be written yet. For the Anycubic Photon "
+                  "Mono 4K, set the output format to \"pwma\" in Manage printers.")
+            .arg(ext);
+    }
+    return {};
+}
+
+void SliceController::exportFile(const QUrl& file)
+{
+    const QString blocker = exportBlocker();
+    if (!blocker.isEmpty() || m_export) {
+        m_exportMessage = blocker.isEmpty() ? tr("An export is already running.") : blocker;
+        m_exportError = true;
+        emit exportChanged();
+        emit exportFinished(false, {});
+        return;
+    }
+    std::erase_if(m_retiredExports, [](const std::shared_ptr<ExportJob>& j) { return j->done.load(); });
+    QString path = file.isLocalFile() ? file.toLocalFile() : file.toString();
+    const QString suffix = QLatin1Char('.') + outputExtension();
+    if (!path.endsWith(suffix, Qt::CaseInsensitive)) {
+        path += suffix;
+    }
+    core::anycubic::ExportInput in;
+    in.resin = m_resins->effective();
+    in.printer = m_printers->current();
+    in.stats = core::computeStats(in.resin, m_areas, m_result->layerHeightMm);
+    auto result = m_result;
+    auto job = std::make_shared<ExportJob>();
+    m_export = job;
+    m_exportProgress = 0;
+    m_exportMessage.clear();
+    m_exportError = false;
+    QPointer<SliceController> self(this);
+    ExportJob* raw = job.get();
+    job->thread = std::jthread([raw, in, result, path, self]() mutable {
+        in.layers = result.get();
+        in.preview = core::anycubic::makePreview(*result);
+        std::vector<std::uint8_t> bytes;
+        QString error;
+        qint64 size = 0;
+        if (auto err = core::anycubic::write(in, bytes, &raw->progress, raw->stop.get_token())) {
+            error = QString::fromStdString(*err);
+        } else {
+            QSaveFile out(path);
+            if (!out.open(QIODevice::WriteOnly) ||
+                out.write(reinterpret_cast<const char*>(bytes.data()), qint64(bytes.size())) < 0) {
+                error = QObject::tr("Cannot write %1: %2").arg(path, out.errorString());
+                out.cancelWriting();
+            } else if (raw->stop.stop_requested()) {
+                out.cancelWriting();
+                error = QStringLiteral("cancelled");
+            } else if (!out.commit()) {
+                error = QObject::tr("Cannot write %1: %2").arg(path, out.errorString());
+            } else {
+                size = qint64(bytes.size());
+            }
+        }
+        raw->done = true;
+        if (self) {
+            QMetaObject::invokeMethod(
+                self.data(),
+                [self, raw, error, size, path] {
+                    if (self) {
+                        self->finishExport(raw, error, size, path);
+                    }
+                },
+                Qt::QueuedConnection);
+        }
+    });
+    emit exportChanged();
+}
+
+void SliceController::finishExport(ExportJob* job, const QString& error, qint64 bytes, const QString& path)
+{
+    if (!m_export || m_export.get() != job) {
+        std::erase_if(m_retiredExports, [](const std::shared_ptr<ExportJob>& j) { return j->done.load(); });
+        return; // cancelled earlier
+    }
+    m_retiredExports.push_back(std::move(m_export));
+    m_export.reset();
+    const bool ok = error.isEmpty();
+    m_exportError = !ok;
+    m_exportMessage =
+        ok ? tr("Saved %1 (%2 MB)").arg(QFileInfo(path).fileName()).arg(double(bytes) / 1e6, 0, 'f', 1)
+           : (error == QLatin1String("cancelled") ? tr("Export cancelled.") : error);
+    m_exportProgress = ok ? 1.0 : 0.0;
+    emit exportProgressChanged();
+    emit exportChanged();
+    emit exportFinished(ok, ok ? path : QString());
+    std::erase_if(m_retiredExports, [](const std::shared_ptr<ExportJob>& j) { return j->done.load(); });
+}
+
+void SliceController::cancelExport()
+{
+    if (!m_export) {
+        return;
+    }
+    m_export->stop.request_stop();
+    m_retiredExports.push_back(std::move(m_export));
+    m_export.reset();
+    m_exportMessage = tr("Export cancelled.");
+    m_exportError = false;
+    emit exportChanged();
+    emit exportFinished(false, {});
 }

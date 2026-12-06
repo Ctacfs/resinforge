@@ -12,6 +12,7 @@ add_executable(resinforge_core_tests
     printer_test.cpp
     resin_test.cpp
     slicer_test.cpp
+    anycubic_test.cpp
 )
 target_link_libraries(resinforge_core_tests PRIVATE resinforge::core resinforge::settings GTest::gtest_main)
 

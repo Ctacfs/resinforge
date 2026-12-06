@@ -3,6 +3,7 @@
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
+#include "resinforge/core/formats/anycubic.hpp"
 #include "resinforge/settings/settingsstore.hpp"
 #include "scenecontroller.h"
 #include "slicecontroller.h"
@@ -38,7 +39,8 @@ struct Checker
             failures << what;
         }
     }
-    // Timing budgets are enforced in optimized builds only; debug/sanitizer builds (CI GUI job) just log them.
+    // Timing budgets are enforced in optimized builds only; debug/sanitizer builds (CI GUI job) just log
+    // them.
     void timing(bool ok, const QString& what)
     {
 #if defined(NDEBUG) && !defined(RESINFORGE_SANITIZERS_BUILD)
@@ -1055,9 +1057,49 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
         scene->selectAll();
         later(100);
     });
+    // Export (.pwma) and read the file back.
+    steps->push_back([=] {
+        c->expect(slicing->exportBlocker().isEmpty(),
+                  QStringLiteral("export possible: %1").arg(slicing->exportBlocker()));
+        const QString path = QFileInfo(screenshot).absolutePath() + QStringLiteral("/slice-export");
+        QFile::remove(path + QStringLiteral(".pwma"));
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(
+            slicing, &SliceController::exportFinished, window, [=](bool ok, const QString& written) {
+                QObject::disconnect(*conn);
+                c->expect(ok && written.endsWith(QStringLiteral(".pwma")),
+                          QStringLiteral("export finished: %1").arg(slicing->exportMessage()));
+                QFile f(written);
+                std::vector<std::uint8_t> data;
+                if (f.open(QIODevice::ReadOnly)) {
+                    const QByteArray all = f.readAll();
+                    data.assign(all.begin(), all.end());
+                }
+                std::string err;
+                const auto file = resinforge::core::anycubic::read(data, &err);
+                c->expect(file.has_value(),
+                          QStringLiteral("exported file reads back: %1").arg(QString::fromStdString(err)));
+                if (file) {
+                    c->expect(int(file->layers.size()) == slicing->layerCount(),
+                              QStringLiteral("layer count in the file"));
+                    c->expect(file->machineName == "Photon Mono 4K", QStringLiteral("machine name"));
+                    const auto img =
+                        resinforge::core::anycubic::decodeLayer(*file, data, file->layers.size() / 2);
+                    c->expect(
+                        img && std::any_of(img->begin(), img->end(), [](std::uint8_t v) { return v == 255; }),
+                        QStringLiteral("middle layer has lit pixels"));
+                }
+                c->expect(slicing->exportMessage().startsWith(QStringLiteral("Saved slice-export.pwma")),
+                          QStringLiteral("export message: %1").arg(slicing->exportMessage()));
+                qInfo("self-test-slice: exported %s", qPrintable(slicing->exportMessage()));
+                later(100);
+            });
+        slicing->exportFile(QUrl::fromLocalFile(path)); // extension added by the controller
+    });
     steps->push_back([=] {
         transform->setPosition(0, 5.0);
         c->expect(slicing->outdated(), QStringLiteral("moving the model makes the result outdated"));
+        c->expect(!slicing->exportBlocker().isEmpty(), QStringLiteral("export blocked while outdated"));
         // Cancel: a slow slice (fine layers) stops quickly; the previous result stays.
         resins->setField(QStringLiteral("layerHeightMm"), 0.01);
         resins->setField(QStringLiteral("antiAliasing"), 8);

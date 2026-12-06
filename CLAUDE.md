@@ -54,7 +54,8 @@ Development options of the app (also usable for automated checks):
 - `--self-test-resins <png>`: Slice panel without models: edit without saving, invalid edit, Save as, best-for
   ordering and printer re-sort, pending edits per profile and persisted, PrusaSlicer import, delete; exit 0/1.
 - `--self-test-slice <png>`: slices the given model, checks layer count and a layer's area against the analytic
-  value, the layer preview, statistics on resin edits, outdated state, cancel, empty plate; exit 0/1.
+  value, the layer preview, statistics on resin edits, `.pwma` export + read back, outdated state (export
+  blocked), cancel, empty plate; exit 0/1.
 - `--profiles-dir <dir>`: profiles root with `printers/` and `resins/` (GUI tests always pass an isolated one).
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
 - `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`
@@ -98,6 +99,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 - `src/core/slicer.hpp` — slicing (world-space triangles, per-layer buckets, scanline nonzero winding, coverage
   AA, thread pool, stop token); `layerimage.hpp` — RLE layers; `printstats.hpp` — time/volume. App:
   `SliceController` (QML `Slicing`: job, outdated fingerprint, stats), `LayerPreviewItem` (QML `LayerPreview`).
+- `src/core/formats/anycubic.hpp` — Anycubic `.pwma` writer/reader (port of UVtools' `AnycubicFile`, PW0 RLE,
+  machine table); layout notes in `docs/formats/anycubic.md`. Export job: `SliceController::exportFile`.
 - `src/core/gizmo.hpp` — transform gizmo geometry, screen-space hit test and drag math (Qt-free).
 - `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
   build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.

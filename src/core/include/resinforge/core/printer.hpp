@@ -33,7 +33,7 @@ struct PrinterProfile
     bool mirrorX = false;
     bool mirrorY = false;
     ImageOrientation orientation = ImageOrientation::Landscape;
-    std::string outputFormat; // e.g. "pwmb"
+    std::string outputFormat; // e.g. "pwma"
     // Keys this version does not know (from a newer profile file), written back unchanged.
     std::map<std::string, std::string> extra;
 
@@ -57,7 +57,7 @@ inline constexpr double kMaxSizeMm = 1000.0;
 // Built-in default printer; also supplies values for fields missing from imported files.
 PrinterProfile photonMono4K();
 
-// Output formats ResinForge knows about (only "pwmb" is written for now).
+// Output formats ResinForge knows about (only "pwma" is written for now).
 const std::vector<std::string>& knownOutputFormats();
 
 } // namespace resinforge::core

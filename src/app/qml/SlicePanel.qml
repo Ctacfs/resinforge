@@ -217,6 +217,51 @@ Pane {
                 ToolTip.text: qsTr("Switch between the layer preview and the 3D view")
             }
         }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: Slicing.hasResult
+            Button {
+                objectName: "exportButton"
+                Layout.fillWidth: true
+                text: Slicing.exporting ? qsTr("Cancel export") : qsTr("Export .%1…").arg(Slicing.outputExtension)
+                enabled: Slicing.exporting || Slicing.exportBlocker === ""
+                onClicked: {
+                    if (Slicing.exporting) {
+                        Slicing.cancelExport()
+                    } else {
+                        exportFileDialog.selectedFile = "file:///" + Slicing.suggestedFileName
+                        exportFileDialog.open()
+                    }
+                }
+                ToolTip.visible: hovered && Slicing.exportBlocker !== ""
+                ToolTip.text: Slicing.exportBlocker
+            }
+        }
+        ProgressBar {
+            objectName: "exportProgress"
+            Layout.fillWidth: true
+            visible: Slicing.exporting
+            value: Slicing.exportProgress
+        }
+        Label {
+            objectName: "exportMessage"
+            Layout.fillWidth: true
+            visible: text !== "" && !Slicing.exporting
+            text: Slicing.exportMessage !== "" ? Slicing.exportMessage
+                  : (Slicing.hasResult && !Slicing.outdated && !Slicing.busy ? Slicing.exportBlocker : "")
+            color: Slicing.exportError ? "#ff8a80" : palette.windowText
+            opacity: Slicing.exportError ? 1 : 0.8
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
+        }
+        FileDialog {
+            id: exportFileDialog
+            title: qsTr("Export for the printer")
+            fileMode: FileDialog.SaveFile
+            nameFilters: [qsTr("%1 files (*.%2)").arg(Slicing.outputExtension.toUpperCase()).arg(Slicing.outputExtension)]
+            defaultSuffix: Slicing.outputExtension
+            onAccepted: Slicing.exportFile(selectedFile)
+        }
         ProgressBar {
             objectName: "sliceProgress"
             Layout.fillWidth: true

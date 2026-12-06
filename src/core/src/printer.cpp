@@ -60,13 +60,14 @@ PrinterProfile photonMono4K()
     p.screenWidthMm = 134.4;
     p.screenDepthMm = 84.0;
     p.buildHeightMm = 165.0;
-    p.outputFormat = "pwmb";
+    p.outputFormat = "pwma";
+    p.mirrorX = true; // as PrusaSlicer's Anycubic profiles (raster row 0 = max Y, then mirror X)
     return p;
 }
 
 const std::vector<std::string>& knownOutputFormats()
 {
-    static const std::vector<std::string> formats{"pwmb"};
+    static const std::vector<std::string> formats{"pwma"};
     return formats;
 }
 

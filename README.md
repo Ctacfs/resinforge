@@ -98,7 +98,12 @@ correctly). The panel then shows the estimated print time, layer count and heigh
 largest layer. Moving models or changing the printer, layer height or anti-aliasing marks the result as
 outdated; exposure and motion changes only update the statistics. *Layers* switches the view to a 2D
 preview of one layer: slider (or ↑/↓, PgUp/PgDn, mouse wheel on the slider), wheel zoom towards the cursor,
-drag to pan, double-click to fit. Export to a printer file comes next.
+drag to pan, double-click to fit.
+
+*Export .pwma…* writes the sliced result for the printer (Anycubic Photon Mono 4K: `.pwma`, file version
+516) in the background; the file layout follows UVtools' implementation and opens in UVtools. Layers keep
+16 grey levels (the format's limit); the printer profile's mirroring is applied (the built-in Mono 4K mirrors
+X, like PrusaSlicer's Anycubic profiles). Other formats will follow.
 
 ## Slice mode: resins
 
