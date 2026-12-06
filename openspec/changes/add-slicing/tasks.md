@@ -1,9 +1,9 @@
 ## 1. Core
 
-- [ ] 1.1 `core/layerimage.hpp`: RLE greyscale layer (encode from rows, decode, coverage sum, bounding box); unit tests
-- [ ] 1.2 `core/slicer.hpp`: input snapshot, layer planning, world-space triangles, per-layer buckets, scanline rasterizer with nonzero winding and coverage AA, thread pool, progress and stop token; unit tests (cube, sphere area vs. analytic, overlapping models, nested shells, AA half-pixel, clipping at the screen edge, cancellation)
-- [ ] 1.3 `core/printstats.hpp`: time estimate and volume; unit tests
-- [ ] 1.4 Benchmark (1 M triangles, 1000 layers, Mono 4K, AA 4): time and memory; perf notes in `docs/perf/slicing.md`
+- [x] 1.1 `core/layerimage.hpp`: RLE greyscale layer (encode from rows, decode, coverage sum, bounding box); unit tests
+- [x] 1.2 `core/slicer.hpp`: input snapshot, layer planning, world-space triangles, per-layer buckets, scanline rasterizer with nonzero winding and coverage AA, thread pool, progress and stop token; unit tests (cube, sphere area vs. analytic, overlapping models, nested shells, AA half-pixel, clipping at the screen edge, cancellation)
+- [x] 1.3 `core/printstats.hpp`: time estimate and volume; unit tests
+- [x] 1.4 Benchmark (1 M triangles, 1000 layers, Mono 4K, AA 4): time and memory; perf notes in `docs/perf/slicing.md`
 
 ## 2. App
 

@@ -1,0 +1,67 @@
+#pragma once
+
+// Slicing: all placed models -> one anti-aliased greyscale image per layer (Qt-free, multi-threaded).
+// Layer i is the cross-section at (i + 0.5) * layerHeight, filled with the nonzero winding rule. Image pixel
+// (0, 0) is at the minimum X / minimum Y corner of the printer's screen, which is centered on the plate.
+
+#include "resinforge/core/layerimage.hpp"
+#include "resinforge/core/mathd.hpp"
+#include "resinforge/core/mesh.hpp"
+#include "resinforge/core/printer.hpp"
+
+#include <atomic>
+#include <memory>
+#include <optional>
+#include <stop_token>
+#include <vector>
+
+namespace resinforge::core {
+
+struct SliceObject
+{
+    std::shared_ptr<const Mesh> mesh;
+    Mat3d linear; // world = linear * local + translation
+    Vec3d translation;
+};
+
+struct SliceInput
+{
+    std::vector<SliceObject> objects;
+    int resolutionX = 0;
+    int resolutionY = 0;
+    double screenWidthMm = 0;
+    double screenDepthMm = 0;
+    double layerHeightMm = 0.05;
+    int antiAliasing = 1; // 1, 2, 4, 8: sub-rows per pixel row
+
+    static SliceInput forPrinter(const PrinterProfile& printer, double layerHeightMm, int antiAliasing);
+};
+
+struct SliceResult
+{
+    std::vector<LayerImage> layers;
+    int width = 0;
+    int height = 0;
+    double layerHeightMm = 0;
+    double pixelWidthMm = 0;
+    double pixelDepthMm = 0;
+    double seconds = 0; // wall time of the slice
+
+    [[nodiscard]] std::size_t memoryBytes() const;
+    [[nodiscard]] double layerAreaMm2(std::size_t layer) const
+    {
+        return layers[layer].litPixels() * pixelWidthMm * pixelDepthMm;
+    }
+};
+
+struct SliceProgress
+{
+    std::atomic<int> layersDone{0};
+    std::atomic<int> layersTotal{0};
+};
+
+// Returns nullopt when stopped (or when the input is empty / invalid). threads = 0: hardware threads.
+std::optional<SliceResult> slice(const SliceInput& input, SliceProgress* progress = nullptr,
+                                 std::stop_token stop = {}, int threads = 0);
+
+} // namespace resinforge::core
