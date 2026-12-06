@@ -16,4 +16,4 @@
 
 - [x] 3.1 GUI self-test `gui.slice` extended: export, read back, compare layer count and a layer
 - [x] 3.2 Docs: README, CLAUDE.md
-- [ ] 3.3 Manual check: file opens in UVtools with matching values (user), ideally a test print
+- [x] 3.3 Manual check: file opens in UVtools with matching values (user), ideally a test print
