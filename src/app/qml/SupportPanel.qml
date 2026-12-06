@@ -305,8 +305,11 @@ Pane {
             }
             CheckBox {
                 objectName: "raftMerged"
-                text: qsTr("Merge into one raft (off: a pad under each support)")
+                text: qsTr("Merged raft")
                 enabled: Supports.raft
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("On: one raft around all supports of a model. Off: a separate pad under each support.")
                 checked: Supports.raftMerged
                 onToggled: Supports.setRaftMerged(checked)
             }
