@@ -1467,8 +1467,8 @@ void runRecoverySelfTest(QQuickWindow* window, SceneController* scene, ProjectCo
 #include <qpa/qwindowsysteminterface.h>
 
 void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
-                        SupportController* supports, SliceController* slicing, ProjectController* project,
-                        const QString& screenshot)
+                        SupportController* supports, ResinController* resins, SliceController* slicing,
+                        ProjectController* project, const QString& screenshot)
 {
     Sequence seq;
     auto c = seq.c;
@@ -1629,6 +1629,11 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         scene->undo();
         scene->undo();
         c->expect(supports->changedModels() == 0, QStringLiteral("undo clears the mark"));
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+        // Debug/sanitizer builds are ~20× slower: coarser layers keep the test short (same code paths).
+        resins->setField(QStringLiteral("layerHeightMm"), 0.2);
+        resins->setField(QStringLiteral("antiAliasing"), 2);
+#endif
         slicing->slice();
         waitFor([=] { return !slicing->busy(); }, 80000, QStringLiteral("slicing finished"));
     });

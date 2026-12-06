@@ -76,5 +76,5 @@ class SliceController;
 // Ctrl+click selection, Delete + undo, tilt marks the model, slicing shows the raft and stems, project round
 // trip, timings; exit 0/1.
 void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
-                        SupportController* supports, SliceController* slicing, ProjectController* project,
-                        const QString& screenshot);
+                        SupportController* supports, ResinController* resins, SliceController* slicing,
+                        ProjectController* project, const QString& screenshot);
