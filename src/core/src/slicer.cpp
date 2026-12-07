@@ -198,6 +198,9 @@ std::shared_ptr<const SliceHollow> makeSliceHollow(const HollowState* state, con
     auto h = std::make_shared<SliceHollow>();
     h->wallMm = state->wall;
     h->holes = holeCylinders(*state, linear, translation);
+    if (state->infill.enabled) {
+        h->infill = state->infill;
+    }
     return h;
 }
 
@@ -450,6 +453,16 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
         hp.originY = in.screenDepthMm / 2;
         hp.wallMm = o->hollow->wallMm;
         hp.holes = o->hollow->holes;
+        if (const auto& infill = o->hollow->infill) {
+            const Boundsd b = transformedBounds(o->mesh->positions(), o->linear);
+            if (b.valid) {
+                const Vec3d c = b.center() + o->translation;
+                hp.lattice = InfillLattice{{c.x, c.y, b.min.z + o->translation.z},
+                                           infill->cellMm,
+                                           infill->strutMm * 0.5,
+                                           infill->braces};
+            }
+        }
         hp.cavityCellMm = in.cavityCellMm;
         hp.tag = o->tag;
         hp.threads = threads;

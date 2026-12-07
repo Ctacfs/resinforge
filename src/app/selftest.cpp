@@ -2803,6 +2803,7 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     auto checkStart = std::make_shared<QElapsedTimer>();
     auto saved = std::make_shared<core::HollowState>();
     const QString projectPath = QFileInfo(screenshot).absolutePath() + QStringLiteral("/hollow.rfproj");
+    auto ringArea = std::make_shared<double>(0);
 
     steps->push_back([=] {
         waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
@@ -2991,6 +2992,43 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
             QStringLiteral("middle layer is a 2 mm ring (%1 mm², expected %2)").arg(area).arg(outer - inner));
         c->expect(slicing->stats().value(QStringLiteral("trapped")).toInt() == 0,
                   QStringLiteral("no closed cavity in the slice"));
+        *ringArea = area;
+        // Infill: the section appears with Hollow on; on/off is one undo step; values are clamped; estimate.
+        QQuickItem* section = findItem(window->contentItem(), QStringLiteral("infillSection"));
+        c->expect(section && section->isVisible(), QStringLiteral("Infill section shown while Hollow is on"));
+        c->expect(!hollow->infillEnabled(), QStringLiteral("Infill off by default"));
+        hollow->setInfillEnabled(true);
+        c->expect(object().hollow->infill.enabled && hollow->infillEnabled(), QStringLiteral("Infill on"));
+        c->near(hollow->infillCell(), 8.0, QStringLiteral("default cell size"));
+        c->near(hollow->infillStrut(), 1.2, QStringLiteral("default strut diameter"));
+        c->expect(hollow->infillBraces(), QStringLiteral("cross braces on by default"));
+        c->near(hollow->infillShare(), 0.118, QStringLiteral("estimate with braces"), 0.01);
+        hollow->setInfillBraces(false);
+        c->near(hollow->infillShare(), 0.018, QStringLiteral("estimate, pillars only"), 0.005);
+        scene->undo();
+        c->expect(hollow->infillBraces(), QStringLiteral("braces change undone"));
+        scene->undo();
+        c->expect(!hollow->infillEnabled(), QStringLiteral("Infill on undone"));
+        hollow->setInfillEnabled(true);
+        hollow->setInfillStrut(10.0);
+        c->expect(hollow->infillStrut() < hollow->infillCell() * 0.5,
+                  QStringLiteral("strut clamped below half the cell (%1 mm)").arg(hollow->infillStrut()));
+        hollow->setInfillStrut(1.2);
+        c->expect(slicing->outdated(), QStringLiteral("infill marks the slice outdated"));
+        slicing->slice();
+        waitFor([=] { return !slicing->busy() && slicing->hasResult() && !slicing->outdated(); }, 120000,
+                QStringLiteral("sliced with infill"));
+    });
+    steps->push_back([=] {
+        const auto r = slicing->result();
+        const auto& layer = r->layers[std::size_t(std::lround(center->z / r->layerHeightMm))];
+        const double area = layer.litPixels() * r->pixelWidthMm * r->pixelDepthMm;
+        const double inner = M_PI * (*radius - 2) * (*radius - 2);
+        c->expect(
+            area > *ringArea + 0.04 * inner,
+            QStringLiteral("lattice in the middle layer (%1 mm², ring %2 mm²)").arg(area).arg(*ringArea));
+        c->expect(slicing->stats().value(QStringLiteral("trapped")).toInt() == 0,
+                  QStringLiteral("the lattice closes no cavity"));
         *saved = *object().hollow;
         project->saveAs(QUrl::fromLocalFile(projectPath));
         waitFor([=] { return !project->busy(); }, 20000, QStringLiteral("project saved"));
@@ -3006,7 +3044,8 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
             20000, QStringLiteral("project reopened"));
     });
     steps->push_back([=] {
-        c->expect(*object().hollow == *saved, QStringLiteral("hollow settings and holes round trip"));
+        c->expect(*object().hollow == *saved, QStringLiteral("hollow settings, holes and infill round trip"));
+        c->expect(object().hollow->infill.enabled, QStringLiteral("infill reopened"));
         // Supports: none where the whole contact patch falls into the bottom hole, one just beside it.
         window->setProperty("mode", QStringLiteral("supports"));
         waitFor([=] { return supports->placed().has_value(); }, 20000, QStringLiteral("BVH prepared again"));

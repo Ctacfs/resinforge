@@ -1,12 +1,15 @@
 #include "mesh_generators.hpp"
 #include "resinforge/core/hollow.hpp"
+#include "resinforge/core/islands.hpp"
 #include "resinforge/core/printstats.hpp"
 #include "resinforge/core/scene.hpp"
 #include "resinforge/core/slicer.hpp"
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <gtest/gtest.h>
+#include <optional>
 #include <thread>
 
 using namespace resinforge;
@@ -15,6 +18,17 @@ using core::SliceInput;
 using core::Vec3d;
 
 namespace {
+
+// True on CI runners (GitHub Actions sets CI). MSVC deprecates std::getenv (C4996).
+[[maybe_unused]] bool onCi()
+{
+#ifdef _MSC_VER
+    std::size_t size = 0;
+    return getenv_s(&size, nullptr, 0, "CI") == 0 && size > 0;
+#else
+    return std::getenv("CI") != nullptr;
+#endif
+}
 
 std::shared_ptr<const core::Mesh> share(core::Mesh m)
 {
@@ -35,7 +49,8 @@ SliceInput screen(double layer = 0.1, int aa = 1)
 }
 
 core::SliceObject object(std::shared_ptr<const core::Mesh> mesh, Vec3d t, double wall,
-                         std::vector<core::HoleCylinder> holes = {}, bool hollow = true)
+                         std::vector<core::HoleCylinder> holes = {}, bool hollow = true,
+                         std::optional<core::InfillSettings> infill = {})
 {
     core::SliceObject o;
     o.mesh = std::move(mesh);
@@ -44,6 +59,7 @@ core::SliceObject object(std::shared_ptr<const core::Mesh> mesh, Vec3d t, double
         auto h = std::make_shared<core::SliceHollow>();
         h->wallMm = wall;
         h->holes = std::move(holes);
+        h->infill = infill;
         o.hollow = h;
     }
     o.tag = 7;
@@ -300,6 +316,113 @@ TEST(Hollow, CancelStops)
     EXPECT_FALSE(core::slice(in, nullptr, stop.get_token()));
 }
 
+TEST(Infill, SettingsAndFillShare)
+{
+    core::InfillSettings f;
+    EXPECT_FALSE(f.enabled);
+    EXPECT_TRUE(f.validate().empty());
+    EXPECT_NEAR(core::infillFillShare(f), 0.118, 0.003);
+    f.braces = false;
+    EXPECT_NEAR(core::infillFillShare(f), 0.0177, 0.001);
+    f.cellMm = 2.0;
+    EXPECT_FALSE(f.validate().empty());
+    f.cellMm = 8.0;
+    f.strutMm = 6.0;
+    EXPECT_FALSE(f.validate().empty());
+    f.cellMm = 4.0;
+    f.strutMm = 2.0; // not thinner than half the cell
+    EXPECT_FALSE(f.validate().empty());
+    core::HollowState s;
+    s.infill = f;
+    EXPECT_FALSE(s.validate().empty());
+    s.infill = {};
+    EXPECT_TRUE(s.validate().empty());
+}
+
+TEST(Infill, LatticeGeometry)
+{
+    core::InfillLattice L{{10, 20, 5}, 8.0, 0.6, true};
+    EXPECT_TRUE(core::insideLattice(L, {10, 20, 7}));      // pillar at the anchor
+    EXPECT_TRUE(core::insideLattice(L, {18.5, 20, 33}));   // next pillar, inside the radius
+    EXPECT_FALSE(core::insideLattice(L, {18.7, 20, 33}));  // just outside it (and off the braces)
+    EXPECT_FALSE(core::insideLattice(L, {14, 24, 9}));     // middle of a cell
+    EXPECT_TRUE(core::insideLattice(L, {12, 20, 7}));      // brace in the plane y = 20 (u = w = 2)
+    EXPECT_TRUE(core::insideLattice(L, {10, 22, 3}));      // brace in the plane x = 10 (v = 2, w = -2)
+    EXPECT_FALSE(core::insideLattice(L, {12, 20, 9}));     // u = 2, w = 4: between the braces
+    EXPECT_TRUE(core::insideLattice(L, {12, 20, 9}, 1.0)); // ... unless the radius is enlarged
+    L.braces = false;
+    EXPECT_FALSE(core::insideLattice(L, {12, 20, 7}));
+}
+
+TEST(Infill, LatticeInACubeLayer)
+{
+    // Lifted 40 mm cube (z 5..45), wall 2 mm, default infill: anchor (0, 0, 5). At z = 23 (w = 18 ≡ s/4)
+    // pillars and brace sections do not touch, so the lit cavity area matches the lattice area on the pixel
+    // grid.
+    core::InfillSettings f;
+    f.enabled = true;
+    SliceInput in = screen();
+    in.objects.push_back(
+        object(share(test::makeBox({-20, -20, 0}, {20, 20, 40})), {0, 0, 5}, 2.0, {}, true, f));
+    const auto r = core::slice(in);
+    ASSERT_TRUE(r);
+    EXPECT_EQ(pixelAt(*r, 0, 0, 23), 255); // pillar at the anchor
+    EXPECT_EQ(pixelAt(*r, 8, -8, 23), 255);
+    EXPECT_EQ(pixelAt(*r, 4, 4, 23), 0); // middle of a cell
+    const core::InfillLattice L{{0, 0, 5}, 8.0, 0.6, true};
+    const int layer = int(23 / r->layerHeightMm);
+    const double z = (layer + 0.5) * r->layerHeightMm;
+    int lit = 0, expected = 0;
+    for (int py = 0; py < 1000; ++py) {
+        const double y = (py + 0.5) * r->pixelDepthMm - 50.0;
+        for (int px = 0; px < 1000; ++px) {
+            const double x = (px + 0.5) * r->pixelWidthMm - 50.0;
+            if (std::abs(x) > 17.0 || std::abs(y) > 17.0) {
+                continue;
+            }
+            lit += r->layers[std::size_t(layer)].pixel(px, py) != 0 ? 1 : 0;
+            expected += core::insideLattice(L, {x, y, z}) ? 1 : 0;
+        }
+    }
+    ASSERT_GT(expected, 1000);
+    EXPECT_NEAR(double(lit), double(expected), expected * 0.03);
+    // Analytic: in |x|, |y| ≤ 17 there are 25 pillar circles and, in each of the 10 brace planes, sections at
+    // u ≡ ±2 (mod 8): 8 ellipses of π·r·r√2 per plane.
+    const double analytic = core::kPiD * 0.36 * (25.0 + 80.0 * std::sqrt(2.0));
+    EXPECT_NEAR(lit * 0.01, analytic, analytic * 0.03);
+    // The lattice does not split the cavity: still one closed cavity, and the lattice adds no islands.
+    EXPECT_EQ(r->trapped.size(), 1u);
+    SliceInput plain = in;
+    plain.objects = {object(share(test::makeBox({-20, -20, 0}, {20, 20, 40})), {0, 0, 5}, 2.0)};
+    const auto rp = core::slice(plain);
+    ASSERT_TRUE(rp);
+    EXPECT_EQ(core::findIslands(*r).size(), core::findIslands(*rp).size());
+}
+
+TEST(Infill, NothingHangsAboveABottomHole)
+{
+    // Lifted sphere with a bottom hole right under the anchor pillar: the pillar above the hole is dropped,
+    // no lattice island remains, and the hole keeps the cavity open.
+    core::InfillSettings f;
+    f.enabled = true;
+    auto sphere = share(test::makeSphere(40000, 20.0f));
+    const Vec3d t{0, 0, 25};
+    core::HoleCylinder hole{{0, 0, 4.5}, {0, 0, 10}, 1.5}; // 5 mm wall + cavity bottom at z = 7
+    SliceInput in = screen();
+    in.objects.push_back(object(sphere, t, 2.0, {hole}, true, f));
+    const auto r = core::slice(in);
+    ASSERT_TRUE(r);
+    EXPECT_TRUE(r->trapped.empty());
+    EXPECT_EQ(pixelAt(*r, 0, 0, 8), 0);    // inside the hole
+    EXPECT_EQ(pixelAt(*r, 0, 0, 11), 0);   // the pillar above the hole is not printed in the air
+    EXPECT_EQ(pixelAt(*r, 8, 0, 20), 255); // a pillar elsewhere is
+    SliceInput plain = screen();
+    plain.objects.push_back(object(sphere, t, 2.0, {hole}));
+    const auto rp = core::slice(plain);
+    ASSERT_TRUE(rp);
+    EXPECT_LE(core::findIslands(*r).size(), core::findIslands(*rp).size());
+}
+
 TEST(LayerImage, MaxOfIsTheUnion)
 {
     core::LayerImage a(4, 2), b(4, 2);
@@ -357,4 +480,20 @@ TEST(HollowPerf, BenchmarkModel)
         rs->seconds, rh->seconds, rh->hollowSeconds, double(rh->hollowBufferBytes) / 1e6, rc->seconds,
         std::thread::hardware_concurrency());
     EXPECT_LE(rh->hollowBufferBytes, std::size_t(150) << 20);
+
+    // Default infill: at most 25 % over the hollowed slice (checked locally in release builds, not on CI).
+    core::InfillSettings f;
+    f.enabled = true;
+    SliceInput filled = solid;
+    filled.objects = {object(mesh, {0, 0, 25}, 2.0, holes, true, f)};
+    const auto rf = core::slice(filled);
+    ASSERT_TRUE(rf);
+    EXPECT_TRUE(rf->trapped.empty());
+    std::printf("[ perf ] infill: hollowed %.2f s, with infill %.2f s (+%.0f %%)\n", rh->seconds, rf->seconds,
+                (rf->seconds / rh->seconds - 1.0) * 100.0);
+#if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
+    if (!onCi()) {
+        EXPECT_LE(rf->seconds, rh->seconds * 1.25 + 0.05);
+    }
+#endif
 }

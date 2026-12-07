@@ -12,7 +12,7 @@ A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 - **No bloat.** No ads, no accounts, no cloud lock-in. Works fully offline.
   Any future online features (e.g. a resin database) are opt-in and off by default.
 - **3D mouse support** (3Dconnexion SpaceMouse) out of the box.
-- **Hollowing with drain holes**, manual supports, anti-aliased slicing.
+- **Hollowing with drain holes and infill**, manual supports, anti-aliased slicing.
 - **Cross-platform:** Linux (native Wayland), Windows, macOS.
 - Works alongside [UVtools](https://github.com/sn4k3/UVtools): one click to open the sliced file there.
 
@@ -154,8 +154,10 @@ selected* puts the panel values on the selected holes. For models printed direct
 **channel** from the active hole to another point of the surface (the plate closes a hole in the bottom face).
 Holes are stored on the model, follow its transforms, and are drawn semi-transparent in every mode. With *Trapped
 resin* on (View block), a background check lists **closed cavities** (no path to the outside) about a second after a
-change; the Slice panel warns about them too. Everything is undoable and saved in projects. Supports, rafts and other
-models are never hollowed.
+change; the Slice panel warns about them too. **Infill** (off by default) fills the cavity with vertical pillars and
+45° cross braces (cell size 8 mm, strut diameter 1.2 mm by default; the panel shows the share of the cavity it fills),
+so the cavity ceiling needs no supports inside; lattice pieces that would hang in the air are left out, so the infill
+adds no islands. Everything is undoable and saved in projects. Supports, rafts and other models are never hollowed.
 
 ## Supports mode
 

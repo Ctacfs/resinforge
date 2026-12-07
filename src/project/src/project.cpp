@@ -174,9 +174,15 @@ QJsonObject hollowToJson(const core::HollowState& state)
         }
         holes.push_back(o);
     }
+    const core::InfillSettings& f = state.infill;
+    const QJsonObject infill{{QStringLiteral("enabled"), f.enabled},
+                             {QStringLiteral("cell"), f.cellMm},
+                             {QStringLiteral("strut"), f.strutMm},
+                             {QStringLiteral("braces"), f.braces}};
     return {{QStringLiteral("enabled"), state.enabled},
             {QStringLiteral("wall"), state.wall},
-            {QStringLiteral("holes"), holes}};
+            {QStringLiteral("holes"), holes},
+            {QStringLiteral("infill"), infill}};
 }
 
 bool hollowFromJson(const QJsonObject& o, core::HollowState& state)
@@ -217,6 +223,17 @@ bool hollowFromJson(const QJsonObject& o, core::HollowState& state)
         state.holes.push_back(std::move(h));
     }
     state.nextId = maxId + 1;
+    if (o.contains(QStringLiteral("infill"))) { // older projects: Infill off with the default values
+        const QJsonObject fo = o.value(QStringLiteral("infill")).toObject();
+        const QJsonValue cell = fo.value(QStringLiteral("cell")), strut = fo.value(QStringLiteral("strut"));
+        if (!cell.isDouble() || !strut.isDouble()) {
+            return false;
+        }
+        state.infill.enabled = fo.value(QStringLiteral("enabled")).toBool();
+        state.infill.cellMm = cell.toDouble();
+        state.infill.strutMm = strut.toDouble();
+        state.infill.braces = fo.value(QStringLiteral("braces")).toBool(true);
+    }
     return state.validate().empty();
 }
 
@@ -352,7 +369,8 @@ QByteArray toJson(const ProjectDoc& doc)
         if (m.supports && !m.supports->supports.empty()) {
             o.insert(QStringLiteral("supports"), supportsToJson(*m.supports));
         }
-        if (m.hollow && (m.hollow->enabled || !m.hollow->holes.empty())) {
+        if (m.hollow &&
+            (m.hollow->enabled || !m.hollow->holes.empty() || m.hollow->infill != core::InfillSettings{})) {
             o.insert(QStringLiteral("hollow"), hollowToJson(*m.hollow));
         }
         models.push_back(o);

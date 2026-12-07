@@ -23,6 +23,7 @@ struct SliceHollow
 {
     double wallMm = 2.0;
     std::vector<HoleCylinder> holes;
+    std::optional<InfillSettings> infill; // set when the infill is on; anchored to the object's world bounds
 };
 
 // Slice description of a model's hollowing (null unless the state is enabled), holes in world space.

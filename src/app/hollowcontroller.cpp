@@ -222,6 +222,61 @@ void HollowController::setWall(double mm)
     }
 }
 
+core::InfillSettings HollowController::infill() const
+{
+    const core::SceneObject* o = target();
+    return o && o->hollow ? o->hollow->infill : core::InfillSettings{};
+}
+
+double HollowController::infillShare() const
+{
+    return core::infillFillShare(infill());
+}
+
+void HollowController::editInfill(const std::function<void(core::InfillSettings&)>& change)
+{
+    const core::SceneObject* o = target();
+    if (!o) {
+        return;
+    }
+    core::HollowState s = o->hollow ? *o->hollow : core::HollowState{};
+    change(s.infill);
+    // Struts stay thinner than half the cell (0.1 mm steps).
+    using F = core::InfillSettings;
+    s.infill.cellMm = std::clamp(std::round(s.infill.cellMm * 2.0) / 2.0, F::kMinCell, F::kMaxCell);
+    const double maxStrut = std::min(F::kMaxStrut, std::floor((s.infill.cellMm * 0.5 - 0.05) * 10.0) / 10.0);
+    s.infill.strutMm = std::clamp(std::round(s.infill.strutMm * 10.0) / 10.0, F::kMinStrut, maxStrut);
+    if (o->hollow && s.infill == o->hollow->infill) {
+        emit targetChanged(); // let the fields snap back to the stored value
+        return;
+    }
+    edit(o->id, std::move(s));
+}
+
+void HollowController::setInfillEnabled(bool on)
+{
+    editInfill([on](core::InfillSettings& f) { f.enabled = on; });
+}
+
+void HollowController::setInfillCell(double mm)
+{
+    if (std::isfinite(mm)) {
+        editInfill([mm](core::InfillSettings& f) { f.cellMm = mm; });
+    }
+}
+
+void HollowController::setInfillStrut(double mm)
+{
+    if (std::isfinite(mm)) {
+        editInfill([mm](core::InfillSettings& f) { f.strutMm = mm; });
+    }
+}
+
+void HollowController::setInfillBraces(bool on)
+{
+    editInfill([on](core::InfillSettings& f) { f.braces = on; });
+}
+
 // --- selection ---------------------------------------------------------------------------------------------
 
 void HollowController::setMessage(const QString& text)

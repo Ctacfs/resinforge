@@ -4,7 +4,9 @@
 #include <QBuffer>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
@@ -346,6 +348,10 @@ TEST(Project, HollowRoundTrip)
         }
         state->holes.push_back(h);
     }
+    state->infill.enabled = true;
+    state->infill.cellMm = 10.0;
+    state->infill.strutMm = 1.5;
+    state->infill.braces = false;
     project::ModelRecord m;
     m.source = QStringLiteral("m1");
     m.name = QStringLiteral("a.stl");
@@ -361,6 +367,23 @@ TEST(Project, HollowRoundTrip)
     QByteArray json = project::toJson(doc);
     json.replace("\"wall\": 2.4", "\"wall\": 40");
     EXPECT_FALSE(project::fromJson(json, back, &error));
+    json = project::toJson(doc);
+    json.replace("\"cell\": 10", "\"cell\": 1");
+    EXPECT_FALSE(project::fromJson(json, back, &error));
+    // Projects saved before the infill existed open with Infill off and the defaults.
+    QJsonDocument jd = QJsonDocument::fromJson(project::toJson(doc));
+    QJsonObject root = jd.object();
+    QJsonArray models = root.value(QStringLiteral("models")).toArray();
+    QJsonObject mo = models[0].toObject();
+    QJsonObject ho = mo.value(QStringLiteral("hollow")).toObject();
+    ho.remove(QStringLiteral("infill"));
+    mo.insert(QStringLiteral("hollow"), ho);
+    models[0] = mo;
+    root.insert(QStringLiteral("models"), models);
+    ASSERT_TRUE(project::fromJson(QJsonDocument(root).toJson(), back, &error)) << error.toStdString();
+    ASSERT_TRUE(back.models[0].hollow);
+    EXPECT_EQ(back.models[0].hollow->infill, core::InfillSettings{});
+    EXPECT_EQ(back.models[0].hollow->holes.size(), 3u);
     doc.models[0].hollow.reset();
     ASSERT_TRUE(project::fromJson(project::toJson(doc), back, &error));
     EXPECT_FALSE(back.models[0].hollow);

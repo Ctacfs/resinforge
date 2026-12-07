@@ -29,11 +29,30 @@ struct DrainHole
     bool operator==(const DrainHole&) const = default;
 };
 
+// Lattice inside the cavity: vertical pillars on a square grid plus 45° cross braces (see add-infill).
+struct InfillSettings
+{
+    bool enabled = false;
+    double cellMm = 8.0;  // pillar spacing and brace node spacing
+    double strutMm = 1.2; // pillar and brace diameter
+    bool braces = true;
+
+    static constexpr double kMinCell = 3.0, kMaxCell = 30.0;
+    static constexpr double kMinStrut = 0.5, kMaxStrut = 5.0;
+
+    [[nodiscard]] std::string validate() const; // empty when valid
+    bool operator==(const InfillSettings&) const = default;
+};
+
+// Approximate share (0..1) of the cavity volume the lattice fills (overlaps at nodes ignored).
+double infillFillShare(const InfillSettings& infill);
+
 struct HollowState
 {
     bool enabled = false;
     double wall = 2.0; // mm
     std::vector<DrainHole> holes;
+    InfillSettings infill;
     HoleId nextId = 1;
 
     static constexpr double kMinWall = 0.5, kMaxWall = 10.0;
@@ -77,6 +96,24 @@ bool patchInsideHoles(const std::vector<HoleCylinder>& holes, Vec3d point, Vec3d
 bool insideCylinder(const HoleCylinder& c, Vec3d p);
 
 // A closed cavity: empty space inside a hollowed model without a path to the outside.
+// World-space lattice: grid lines through `anchor` (X, Y) and nodes every cell from anchor.z.
+struct InfillLattice
+{
+    Vec3d anchor;
+    double cellMm = 8.0;
+    double radiusMm = 0.6;
+    bool braces = true;
+};
+
+// True when p is within the strut radius + extra of a pillar or (with braces) a brace.
+bool insideLattice(const InfillLattice& lattice, Vec3d p, double extra = 0.0);
+
+// Sets out[i] = 1 where insideLattice(lattice, {x0 + (i + 0.5)·dx, y, z}, extra) holds, for i in [0, n)
+// (other entries are left untouched). The lattice along a row is a union of periodic intervals, so this is
+// O(n / cell).
+void latticeRow(const InfillLattice& lattice, double y, double z, double x0, double dx, int n,
+                std::uint8_t* out, double extra = 0.0);
+
 struct TrappedCavity
 {
     std::uint64_t object = 0; // tag of the slice object
@@ -92,6 +129,7 @@ struct HollowLayerParams
     double originX = 0, originY = 0;
     double wallMm = 2.0;
     std::vector<HoleCylinder> holes;
+    std::optional<InfillLattice> lattice;  // kept inside the cavity where supported from below
     double cavityCellMm = 0.1;             // target cavity grid cell (rounded to whole pixels / layers)
     double minTrappedMm3 = 1.0;            // smaller closed cavities are ignored
     std::size_t memoryBudget = 100u << 20; // bytes for the distance buffers
