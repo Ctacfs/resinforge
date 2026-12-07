@@ -6,13 +6,14 @@ Left panel View block: per-category visibility and transparency of models, plate
 ## Requirements
 ### Requirement: View block
 The left panel SHALL contain a View block with a row per display category — Models, Plate (grid and build volume
-outline), Raft, Support stems (stems, joints, bases and model-to-model ends) and Support tips — each with a
+outline), Raft, Support stems (stems, joints, bases and model-to-model ends), Support tips and Drain holes — each with a
 three-state switch: visible, semi-transparent or hidden. The block SHALL provide one transparency slider (opacity
 of semi-transparent categories, 10–90 %, default 35 %), an Overhangs switch with an angle (in the Supports mode,
 highlight downward model faces whose slope from the horizontal is below the angle, as in PrusaSlicer's support
 threshold; on by default, 45°, 10–80°), an
 Islands switch (automatic island check; on by default) with the minimum island size in pixels (smaller regions are
-ignored as anti-aliasing specks; default 2, 1–100), the Fit and Reset view commands and the SpaceMouse status.
+ignored as anti-aliasing specks; default 2, 1–100), a
+Trapped resin switch (automatic closed-cavity check in the Hollow mode; on by default), the Fit and Reset view commands and the SpaceMouse status.
 The settings SHALL apply immediately and persist between runs; they SHALL NOT be stored in project files.
 
 #### Scenario: Hide the raft
@@ -38,6 +39,10 @@ The settings SHALL apply immediately and persist between runs; they SHALL NOT be
 #### Scenario: Overhang angle
 - **WHEN** the user lowers the angle to 30°
 - **THEN** a smaller part of the sphere bottom (only the flatter faces) is tinted in the next frame
+
+#### Scenario: Turn off the trapped resin check
+- **WHEN** the user turns Trapped resin off in the Hollow mode
+- **THEN** a running check is cancelled, the closed cavity list is hidden, and real slices still report closed cavities in the Slice panel
 
 ### Requirement: Display only
 Visibility and transparency SHALL affect only the viewport. Slicing, export, the build volume check, project files

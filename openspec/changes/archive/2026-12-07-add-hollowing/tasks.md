@@ -23,4 +23,4 @@
 
 - [x] 4.1 GUI self-test `--self-test-hollow`: hollow ring in a layer, hole placement/drag/removal and undo, holes follow a rotation, channel on a model on the plate, trapped resin appears and disappears, supports stay solid, project round trip
 - [x] 4.2 README, CLAUDE.md (self-test option, layout), `docs/perf/hollowing.md`
-- [ ] 4.3 Manual check by the user
+- [x] 4.3 Manual check by the user

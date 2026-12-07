@@ -6,7 +6,8 @@ Automatic detection of unsupported islands on the sliced model and supports, sho
 ## Requirements
 ### Requirement: Island detection
 The application SHALL find islands: connected lit regions of a layer (pixels at least half lit) that do not overlap
-any lit pixel of the previous layer, on a slice of all models with their valid supports and rafts at the current
+any lit pixel of the previous layer, on a slice of all models (hollowed models with their cavities, drain holes
+and channels) with their valid supports and rafts at the current
 printer and resin layer height. Regions of the first layer (on the plate) and regions smaller than the minimum island
 size from the View block SHALL NOT count as islands. For each island
 the layer, height, area and center SHALL be known.
@@ -18,6 +19,10 @@ the layer, height, area and center SHALL be known.
 #### Scenario: Supported
 - **WHEN** a support is placed at that lowest point
 - **THEN** that island is no longer reported
+
+#### Scenario: Cavity ceiling
+- **WHEN** a lifted, supported sphere is hollowed without infill
+- **THEN** an island is reported at the top of its cavity (the first layer of the ceiling)
 
 ### Requirement: Automatic check
 While Islands is on in the View block and the Supports mode is active, the check SHALL run in the background about one second after the last change
