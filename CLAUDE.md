@@ -92,6 +92,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 | `macos` | Apple Clang + Qt 6.8, `release`, unit tests | manual, or PRs labeled `ci:macos` |
 
 - CI builds with `-DRESINFORGE_WARNINGS_AS_ERRORS=ON`.
+- Speed budgets are not enforced on CI (`CI` is set by GitHub Actions): self-tests only log timings and wait 10×
+  longer. Run both suites locally before pushing; that is where performance is checked.
 - Windows/macOS triggers are limited because the repo is private (paid minutes). When it becomes
   public, remove the `if:` on `windows` and run `macos` on every PR.
 - GUI smoke tests locally (they open windows unless run headless):
