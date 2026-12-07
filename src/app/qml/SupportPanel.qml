@@ -289,7 +289,8 @@ Pane {
                     font.bold: true
                     wrapMode: Text.WordWrap
                     color: Islands.checked && Islands.count > 0 ? "#ff8a80" : palette.windowText
-                    text: !Islands.checked ? qsTr("Islands: checking…")
+                    text: Islands.stale ? qsTr("%n island(s), updating…", "", Islands.count)
+                          : !Islands.checked ? qsTr("Islands: checking…")
                           : Islands.count === 0 ? qsTr("No islands")
                           : qsTr("%n island(s)", "", Islands.count)
                 }
@@ -304,7 +305,8 @@ Pane {
                 objectName: "islandList"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(contentHeight, 160)
-                visible: Islands.enabled && Islands.checked && Islands.count > 0
+                visible: Islands.enabled && (Islands.checked || Islands.stale) && Islands.count > 0
+                opacity: Islands.stale ? 0.5 : 1.0 // the last result while it is recomputed
                 clip: true
                 model: Islands.islands
                 ScrollBar.vertical: ScrollBar {}

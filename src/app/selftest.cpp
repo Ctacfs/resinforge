@@ -2166,8 +2166,21 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
                 QStringLiteral("check after Islands back on"));
     });
     steps->push_back([=] {
+        // While the result is recomputed the last markers stay (greyed) and follow their model.
+        const auto before = islands->markerPositions();
+        TransformController* transform = TransformController::instance();
+        scene->selectObject(scene->scene().objects().front().id, Qt::NoModifier);
+        const double x0 = transform->posX();
+        transform->setPosition(0, x0 + 5.0);
+        const auto moved = islands->markerPositions();
+        c->expect(islands->stale() && viewport->islandMarkersShown() && moved.size() == before.size() &&
+                      !moved.empty() && std::abs(moved[0].x - before[0].x - 5.0) < 1e-6 &&
+                      std::abs(moved[0].y - before[0].y) < 1e-6,
+                  QStringLiteral("stale island markers kept and moved with the model"));
+        scene->undo();
         // Support it: the island goes away.
         clickUp(0.3, 0.2);
+        c->expect(islands->stale(), QStringLiteral("stale markers while re-checking"));
         waitFor([=] { return islands->checked() && !islands->checking(); }, 60000,
                 QStringLiteral("re-check after supporting"));
     });
@@ -2818,6 +2831,10 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
               checkStart->elapsed(), HollowController::kDebounceMs, hollow->trapped()[0].volumeMm3);
         // A hole on the side reaches the cavity (depth = wall + 1 mm).
         clickFrom({-1, 0, 0}, 0);
+        auto* viewport = window->findChild<ViewportItem*>(QStringLiteral("viewport"));
+        c->expect(hollow->stale() && viewport && viewport->trappedMarkersShown() &&
+                      hollow->markerPositions().size() == 1,
+                  QStringLiteral("stale cavity marker kept while re-checking"));
         const auto hs = holes();
         c->expect(hs.size() == 1, QStringLiteral("hole placed (%1)").arg(hs.size()));
         c->expect(hollow->selectedCount() == 1, QStringLiteral("new hole selected"));

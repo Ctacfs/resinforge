@@ -452,17 +452,17 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
     // drawn with the depth test (the model hides them; the island list keeps them findable).
     m_markerFirst = m_gizmoVertices.size();
     std::vector<core::Vec3d> markers; // islands (Supports mode) and closed cavities (Hollow mode)
+    bool staleMarkers = false;        // the last result while a new one is computed: grey
     if (const IslandController* islands = IslandController::instance();
         islands && item->islandMarkersShown()) {
-        for (const auto& i : islands->islands()) {
-            markers.push_back(i.center);
-        }
+        markers = islands->markerPositions();
+        staleMarkers = islands->stale();
     }
     if (const HollowController* hollow = HollowController::instance();
         hollow && item->trappedMarkersShown()) {
-        for (const auto& t : hollow->trapped()) {
-            markers.push_back(t.center);
-        }
+        const auto positions = hollow->markerPositions();
+        markers.insert(markers.end(), positions.begin(), positions.end());
+        staleMarkers = staleMarkers || hollow->stale();
     }
     if (!markers.empty()) {
         core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
@@ -480,8 +480,10 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
             for (int f = 0; f < 8; ++f) {
                 const float shade = f < 4 ? 1.0f : 0.7f;
                 for (int corner : faces[f]) {
+                    const float r = staleMarkers ? 0.6f : 0.95f;
+                    const float gb = staleMarkers ? 0.6f : 0.15f;
                     m_gizmoVertices.push_back(
-                        {v[corner].x, v[corner].y, v[corner].z, 0.95f * shade, 0.15f * shade, 0.15f * shade});
+                        {v[corner].x, v[corner].y, v[corner].z, r * shade, gb * shade, gb * shade});
                 }
             }
         }

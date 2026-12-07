@@ -6,6 +6,7 @@
 // default-constructible so QML uses this instance.
 
 #include "resinforge/core/hollow.hpp"
+#include "resinforge/core/markers.hpp"
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/scene.hpp"
 
@@ -46,6 +47,8 @@ class HollowController : public QObject
     Q_PROPERTY(bool checkEnabled READ checkEnabled NOTIFY trappedChanged)
     Q_PROPERTY(bool checking READ checking NOTIFY trappedChanged)
     Q_PROPERTY(bool checked READ checked NOTIFY trappedChanged)
+    // The last result is shown (greyed) while a new one is computed.
+    Q_PROPERTY(bool stale READ stale NOTIFY trappedChanged)
     Q_PROPERTY(QVariantList trapped READ trappedList NOTIFY trappedChanged) // {name, volume, x, y, z}
 
 public:
@@ -117,6 +120,10 @@ public:
     bool checked() const { return m_checked; }
     QVariantList trappedList() const;
     const std::vector<resinforge::core::TrappedCavity>& trapped() const { return m_trapped; }
+    bool stale() const { return !m_checked && !m_trapped.empty(); }
+    // Marker positions with the models' current transforms (markers of removed or no longer hollowed models
+    // are dropped).
+    std::vector<resinforge::core::Vec3d> markerPositions() const;
     Q_INVOKABLE void focusTrapped(int index);
     Q_INVOKABLE void checkNow();
     static constexpr int kDebounceMs = 1000;
@@ -199,4 +206,5 @@ private:
     std::vector<double> m_resultKey;
     bool m_checked = false;
     std::vector<resinforge::core::TrappedCavity> m_trapped;
+    std::vector<resinforge::core::AnchoredMarker> m_trappedAnchors; // per cavity
 };

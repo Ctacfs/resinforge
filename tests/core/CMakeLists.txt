@@ -12,6 +12,7 @@ add_executable(resinforge_core_tests
     bvh_test.cpp
     support_test.cpp
     islands_test.cpp
+    markers_test.cpp
     printer_test.cpp
     resin_test.cpp
     slicer_test.cpp

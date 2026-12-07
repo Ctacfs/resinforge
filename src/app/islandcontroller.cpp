@@ -4,6 +4,7 @@
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
+#include "resultmarkers.h"
 #include "scenecontroller.h"
 #include "supportcontroller.h"
 
@@ -27,6 +28,7 @@ struct IslandController::Job
     SliceController::Fingerprint fingerprint;
     int minPixels = 2;
     std::shared_ptr<const core::SliceResult> cached; // reuse instead of slicing (same fingerprint)
+    std::vector<core::AnchorFrame> frames;           // model transforms the result refers to
     std::jthread thread;                             // last member: joined first on destruction
 };
 
@@ -96,6 +98,12 @@ QVariantList IslandController::islandList() const
     return out;
 }
 
+std::vector<core::Vec3d> IslandController::markerPositions() const
+{
+    SceneController* scene = SceneController::instance();
+    return scene ? anchoredPositions(*scene, m_anchors) : std::vector<core::Vec3d>{};
+}
+
 void IslandController::schedule()
 {
     if (!enabled()) {
@@ -151,6 +159,7 @@ void IslandController::start()
     auto job = std::make_shared<Job>();
     job->fingerprint = m_slicing->fingerprint();
     job->minPixels = m_preferences->view().islandMinPixels;
+    job->frames = anchorFrames(*scene);
     if (m_slice && m_sliceFingerprint == job->fingerprint) {
         job->cached = m_slice;
     } else {
@@ -218,6 +227,10 @@ void IslandController::finish(Job* job, std::vector<core::Island> islands,
     m_retired.push_back(std::move(m_job));
     m_job.reset();
     m_islands = std::move(islands);
+    m_anchors.clear();
+    for (const core::Island& i : m_islands) {
+        m_anchors.push_back(core::anchorMarker(i.center, job->frames));
+    }
     m_checked = true;
     emit islandsChanged();
     emit stateChanged();
@@ -243,6 +256,7 @@ void IslandController::clear()
 {
     if (!m_islands.empty() || m_checked) {
         m_islands.clear();
+        m_anchors.clear();
         m_checked = false;
         emit islandsChanged();
     }
@@ -253,6 +267,13 @@ void IslandController::focus(int index)
     if (index < 0 || index >= count()) {
         return;
     }
-    const core::Vec3d c = m_islands[std::size_t(index)].center;
+    core::Vec3d c = m_islands[std::size_t(index)].center;
+    if (SceneController* scene = SceneController::instance();
+        scene && std::size_t(index) < m_anchors.size()) {
+        const auto pos = anchoredPositions(*scene, {m_anchors[std::size_t(index)]});
+        if (!pos.empty()) {
+            c = pos[0]; // where the island is now (a stale result follows its model)
+        }
+    }
     emit focusRequested(QVector3D(float(c.x), float(c.y), float(c.z)));
 }
