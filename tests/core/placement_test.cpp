@@ -21,6 +21,19 @@ using namespace resinforge::core;
 #endif
 
 namespace {
+// True on CI runners (GitHub Actions sets CI). MSVC deprecates std::getenv (C4996).
+[[maybe_unused]] bool onCi()
+{
+#ifdef _MSC_VER
+    std::size_t size = 0;
+    return getenv_s(&size, nullptr, 0, "CI") == 0 && size > 0;
+#else
+    return std::getenv("CI") != nullptr;
+#endif
+}
+} // namespace
+
+namespace {
 
 // Axis-aligned box mesh (12 triangles) spanning [lo, hi].
 std::vector<float> boxPositions(Vec3d lo, Vec3d hi)
@@ -261,7 +274,7 @@ TEST(BoundsPerf, TwoMillionTriangles)
                 best);
     RecordProperty("bounds_ms", std::to_string(best));
 #if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__) && !RESINFORGE_HAS_ASAN
-    if (!std::getenv("CI")) {  // speed budgets are checked locally, not on shared CI runners
+    if (!onCi()) {             // speed budgets are checked locally, not on shared CI runners
         EXPECT_LT(best, 50.0); // budget is 5 ms on the reference machine
     }
 #endif
