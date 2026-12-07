@@ -1,0 +1,202 @@
+#pragma once
+
+// Hollow mode (QML singleton `Hollow`, openspec "hollowing"): the selected model's Hollow switch and wall,
+// drain holes (place, select, drag along the surface, remove, Apply to selected), E channels, hole display
+// and the automatic closed-cavity ("trapped resin") check on a coarse slice. Created in main(); not
+// default-constructible so QML uses this instance.
+
+#include "resinforge/core/hollow.hpp"
+#include "resinforge/core/mesh.hpp"
+#include "resinforge/core/scene.hpp"
+
+#include <QObject>
+#include <QTimer>
+#include <QVariantList>
+#include <QVector3D>
+#include <QtQml/qqmlregistration.h>
+#include <memory>
+#include <optional>
+#include <unordered_map>
+#include <vector>
+
+class QQmlEngine;
+class QJSEngine;
+class Preferences;
+class SceneController;
+class SupportController;
+
+class HollowController : public QObject
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Hollow)
+    QML_SINGLETON
+
+    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
+    Q_PROPERTY(bool hasTarget READ hasTarget NOTIFY targetChanged)
+    Q_PROPERTY(QString targetName READ targetName NOTIFY targetChanged)
+    Q_PROPERTY(bool hollowEnabled READ hollowEnabled NOTIFY targetChanged)
+    Q_PROPERTY(double wall READ wall NOTIFY targetChanged)
+    Q_PROPERTY(int holeCount READ holeCount NOTIFY targetChanged)
+    Q_PROPERTY(double holeDiameter READ holeDiameter WRITE setHoleDiameter NOTIFY newHoleChanged)
+    Q_PROPERTY(double holeDepth READ holeDepth WRITE setHoleDepth NOTIFY newHoleChanged)
+    Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
+    Q_PROPERTY(bool channelSelected READ channelSelected NOTIFY selectionChanged)
+    Q_PROPERTY(bool growing READ growing NOTIFY toolChanged)
+    Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+    Q_PROPERTY(bool checkEnabled READ checkEnabled NOTIFY trappedChanged)
+    Q_PROPERTY(bool checking READ checking NOTIFY trappedChanged)
+    Q_PROPERTY(bool checked READ checked NOTIFY trappedChanged)
+    Q_PROPERTY(QVariantList trapped READ trappedList NOTIFY trappedChanged) // {name, volume, x, y, z}
+
+public:
+    HollowController(SceneController* scene, SupportController* supports, Preferences* preferences,
+                     QObject* parent = nullptr);
+    ~HollowController() override;
+    static HollowController* instance();
+    static HollowController* create(QQmlEngine*, QJSEngine*);
+
+    bool active() const { return m_active; }
+    void setActive(bool active);
+    bool hasTarget() const { return target() != nullptr; }
+    QString targetName() const;
+    bool hollowEnabled() const;
+    double wall() const;
+    int holeCount() const;
+    double holeDiameter() const { return m_diameter; }
+    void setHoleDiameter(double mm);
+    double holeDepth() const;
+    void setHoleDepth(double mm);
+    int selectedCount() const { return static_cast<int>(m_selection.size()); }
+    bool channelSelected() const { return m_channel.has_value(); }
+    bool growing() const { return m_growing; }
+    QString message() const { return m_message; }
+
+    Q_INVOKABLE void setHollowEnabled(bool on);
+    Q_INVOKABLE void setWall(double mm);
+    Q_INVOKABLE int applyToSelected();
+    Q_INVOKABLE int deleteSelected();
+    Q_INVOKABLE void clearSelection();
+    Q_INVOKABLE void cancel(); // Esc: drag, E, then the selection
+    Q_INVOKABLE void startGrow();
+    Q_INVOKABLE void stopGrow();
+
+    // Viewport (world rays, Hollow mode).
+    void click(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir, bool ctrl);
+    bool beginDrag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    void drag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    void endDrag(bool cancel);
+    bool dragging() const { return m_drag.has_value(); }
+    // Rotation handles of the selected holes (world; drawn and hit in screen space like the Free edit
+    // handles).
+    struct Handle
+    {
+        resinforge::core::Vec3d world;
+        bool highlighted = false; // active or being dragged
+        std::pair<resinforge::core::ObjectId, resinforge::core::HoleId> hole;
+    };
+    std::vector<Handle> handles() const;
+    // Drag of handle `handle` (index into handles()): turns the hole about its contact point. `dir`: view
+    // ray.
+    bool beginRotate(int handle, resinforge::core::Vec3d dir);
+    // Selected holes back along the surface normal (one undo step per model). Returns how many changed.
+    Q_INVOKABLE int resetDirection();
+
+    struct DisplayItem
+    {
+        resinforge::core::ObjectId owner = 0;
+        std::shared_ptr<const resinforge::core::Mesh> mesh;
+        enum Style { Normal, Selected, Active } style = Normal;
+    };
+    std::vector<DisplayItem> displayItems();
+    using HoleRef = std::pair<resinforge::core::ObjectId, resinforge::core::HoleId>;
+    std::vector<HoleRef> selection() const { return m_selection; }
+
+    // Trapped resin check.
+    bool checkEnabled() const;
+    bool checking() const { return m_job != nullptr || m_debounce.isActive(); }
+    bool checked() const { return m_checked; }
+    QVariantList trappedList() const;
+    const std::vector<resinforge::core::TrappedCavity>& trapped() const { return m_trapped; }
+    Q_INVOKABLE void focusTrapped(int index);
+    Q_INVOKABLE void checkNow();
+    static constexpr int kDebounceMs = 1000;
+
+signals:
+    void activeChanged();
+    void targetChanged();
+    void newHoleChanged();
+    void selectionChanged();
+    void toolChanged();
+    void messageChanged();
+    void geometryChanged();
+    void trappedChanged();
+    void focusRequested(QVector3D point);
+    void holeAdded(bool ok); // tests
+    void checkFinished();    // tests
+
+private:
+    struct Job;
+    struct Drag
+    {
+        resinforge::core::ObjectId object = 0;
+        resinforge::core::HoleId hole = 0;
+        bool rotate = false;
+        resinforge::core::Vec3d planePoint, planeNormal; // rotate: the handle's drag plane
+    };
+    struct Cache
+    {
+        const resinforge::core::HollowState* state = nullptr;
+        resinforge::core::Mat3d linear;
+        resinforge::core::Vec3d translation;
+        std::vector<resinforge::core::HoleId> selected;
+        resinforge::core::HoleId active = 0;
+        std::shared_ptr<const resinforge::core::Mesh> normal, selectedMesh, activeMesh;
+    };
+    struct Pick
+    {
+        resinforge::core::ObjectId object = 0;
+        resinforge::core::HoleId hole = 0;
+        int channel = -1; // -1: the hole itself
+        double t = 0;
+    };
+
+    const resinforge::core::SceneObject* target() const;
+    std::optional<Pick> pickHole(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir) const;
+    void edit(resinforge::core::ObjectId id, resinforge::core::HollowState state, const std::string& key = {},
+              bool gesture = false);
+    void setSelection(std::vector<HoleRef> s);
+    void setMessage(const QString& text);
+    void onSceneChanged();
+    void schedule();
+    void startCheck();
+    void cancelCheck();
+    void finishCheck(Job* job, std::vector<resinforge::core::TrappedCavity> trapped);
+    std::vector<double> checkKey() const;
+
+    SceneController* m_scene;
+    SupportController* m_supports;
+    Preferences* m_preferences;
+    bool m_active = false;
+    bool m_growing = false;
+    double m_diameter = 3.0;
+    double m_depth = 3.0;
+    bool m_depthEdited = false;
+    QString m_message;
+    std::vector<HoleRef> m_selection; // last element is the active hole
+    struct ChannelRef
+    {
+        resinforge::core::ObjectId object = 0;
+        resinforge::core::HoleId hole = 0;
+        int channel = 0;
+    };
+    std::optional<ChannelRef> m_channel;
+    std::optional<Drag> m_drag;
+    std::unordered_map<resinforge::core::ObjectId, Cache> m_display;
+
+    QTimer m_debounce;
+    std::shared_ptr<Job> m_job;
+    std::vector<std::shared_ptr<Job>> m_retired;
+    std::vector<double> m_resultKey;
+    bool m_checked = false;
+    std::vector<resinforge::core::TrappedCavity> m_trapped;
+};

@@ -69,7 +69,7 @@ undo history.
 
 ## Transform mode
 
-The mode bar at the top switches between *Transform*, *Supports* and *Slice* (Ctrl+1, Ctrl+2, Ctrl+3; Cmd on macOS). In Transform mode the right panel moves, rotates and scales the selected model (with
+The mode bar at the top switches between *Transform*, *Hollow*, *Supports* and *Slice* (Ctrl+1 … Ctrl+4; Cmd on macOS). In Transform mode the right panel moves, rotates and scales the selected model (with
 none or several selected it shows a hint):
 
 - **Move**: X/Y are the model's footprint center relative to the plate center, Z its lowest point
@@ -133,14 +133,29 @@ place for travel as `; resinforge.…` comment lines, so a round trip keeps ever
 
 ## Left panel: View and Plates
 
-The **View** block sets each kind of object — models, plate, raft, support stems, support tips — to visible (●),
+The **View** block sets each kind of object — models, plate, raft, support stems, support tips, drain holes — to visible (●),
 semi-transparent (◐) or hidden (○); one slider sets the opacity of semi-transparent objects. Hidden objects are not
 clickable. While support stems or tips are semi-transparent or hidden, the Place tool clicks through supports onto the model (Edit and Ctrl+click still select semi-transparent supports). It is
 display only: slicing and export do not change. Two Supports-mode aids live here too: **Overhangs** (tint downward
 faces flatter than the angle, default 45°) and **Islands** (automatic island check, with the minimum island size in
-pixels, default 2). Fit, Reset view and the SpaceMouse status are here as well. The
+pixels, default 2), plus **Trapped resin** for the Hollow mode. Fit, Reset view and the SpaceMouse status are here as well. The
 **Plates** block lists the models of the plate and has "Clear plate". Both blocks collapse; everything is remembered
 between runs.
+
+## Hollow mode
+
+The Hollow panel edits the selected model (or the only one): the **Hollow** switch and the **wall thickness** (default
+2 mm). Slicing then clears the inside of the model farther than the wall from its surface (measured in 3D, across
+layers), so floors and ceilings keep the wall too; parts thinner than twice the wall stay solid. A click on the model
+places a **drain hole** (diameter and depth from the panel, default 3 mm and wall + 1 mm) along the surface normal;
+click a hole to select it (Ctrl+click adds), drag a selected hole to slide it, drag the handle at the end of its tail
+to tilt it about its contact point (up to 80° from the surface; *Reset direction* undoes that), **X** or Delete removes, *Apply to
+selected* puts the panel values on the selected holes. For models printed directly on the plate, **E** adds a
+**channel** from the active hole to another point of the surface (the plate closes a hole in the bottom face).
+Holes are stored on the model, follow its transforms, and are drawn semi-transparent in every mode. With *Trapped
+resin* on (View block), a background check lists **closed cavities** (no path to the outside) about a second after a
+change; the Slice panel warns about them too. Everything is undoable and saved in projects. Supports, rafts and other
+models are never hollowed.
 
 ## Supports mode
 

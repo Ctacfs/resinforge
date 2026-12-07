@@ -5,8 +5,8 @@ Organizes the main window into work modes (Transform, Supports, Slice), each wit
 
 ## Requirements
 ### Requirement: Mode bar
-The main window SHALL show a mode bar with the modes "Transform", "Supports" and "Slice", exactly one of which is active. Switching the mode SHALL change the side panel and the viewport tools to those of the selected mode without reloading the model or changing the camera. Ctrl+1, Ctrl+2 and Ctrl+3 (Cmd on macOS) SHALL switch to
-Transform, Supports and Slice, and each mode button's tooltip SHALL name its shortcut.
+The main window SHALL show a mode bar with the modes "Transform", "Hollow", "Supports" and "Slice", exactly one of which is active. Switching the mode SHALL change the side panel and the viewport tools to those of the selected mode without reloading the model or changing the camera. Ctrl+1, Ctrl+2, Ctrl+3 and Ctrl+4 (Cmd on macOS) SHALL
+switch to Transform, Hollow, Supports and Slice, and each mode button's tooltip SHALL name its shortcut.
 
 #### Scenario: Default mode
 - **WHEN** the application starts
@@ -15,6 +15,10 @@ Transform, Supports and Slice, and each mode button's tooltip SHALL name its sho
 #### Scenario: Unavailable modes
 - **WHEN** a mode is not implemented yet (none in this version)
 - **THEN** its button is visible but disabled, and its tooltip says that the mode is not available yet
+
+#### Scenario: Hollow mode
+- **WHEN** the user clicks "Hollow"
+- **THEN** the Hollow panel with the shell settings of the selected model and the drain holes is shown, and clicks on a model place drain holes
 
 #### Scenario: Supports mode
 - **WHEN** the user clicks "Supports"
@@ -25,8 +29,8 @@ Transform, Supports and Slice, and each mode button's tooltip SHALL name its sho
 - **THEN** the Slice panel with the resin profile is shown, also when no model is on the plate
 
 #### Scenario: Mode shortcuts
-- **WHEN** the user presses Ctrl+2, also while a number field has focus
-- **THEN** the Supports mode becomes active; hovering the "Supports" button shows "Supports (Ctrl+2)"
+- **WHEN** the user presses Ctrl+3, also while a number field has focus
+- **THEN** the Supports mode becomes active; hovering the "Supports" button shows "Supports (Ctrl+3)"
 
 ### Requirement: Panel without a model
 Mode panels SHALL stay visible when no model is loaded. Controls that act on models SHALL be disabled when no model is loaded; settings that do not depend on models (such as the resin profile in the Slice panel) SHALL stay enabled. When models are on the plate but there is not exactly one selected model, the Transform panel SHALL show a hint ("Select a model" with none selected, "Select a single model" with several selected) and disable the controls that act on a single model; controls that act on the whole plate stay enabled.

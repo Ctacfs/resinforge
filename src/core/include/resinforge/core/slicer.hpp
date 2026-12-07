@@ -4,6 +4,7 @@
 // Layer i is the cross-section at (i + 0.5) * layerHeight, filled with the nonzero winding rule. Image pixel
 // (0, 0) is at the minimum X / minimum Y corner of the printer's screen, which is centered on the plate.
 
+#include "resinforge/core/hollow.hpp"
 #include "resinforge/core/layerimage.hpp"
 #include "resinforge/core/mathd.hpp"
 #include "resinforge/core/mesh.hpp"
@@ -17,11 +18,31 @@
 
 namespace resinforge::core {
 
+// A hollowed model: wall thickness and its drain holes and channels (world space).
+struct SliceHollow
+{
+    double wallMm = 2.0;
+    std::vector<HoleCylinder> holes;
+};
+
+// Slice description of a model's hollowing (null unless the state is enabled), holes in world space.
+std::shared_ptr<const SliceHollow> makeSliceHollow(const HollowState* state, const Mat3d& linear,
+                                                   const Vec3d& translation);
+
 struct SliceObject
 {
+    SliceObject() = default;
+    SliceObject(std::shared_ptr<const Mesh> m, const Mat3d& l, const Vec3d& t,
+                std::shared_ptr<const SliceHollow> h = {}, std::uint64_t objectTag = 0)
+        : mesh(std::move(m)), linear(l), translation(t), hollow(std::move(h)), tag(objectTag)
+    {
+    }
+
     std::shared_ptr<const Mesh> mesh;
     Mat3d linear; // world = linear * local + translation
     Vec3d translation;
+    std::shared_ptr<const SliceHollow> hollow; // set: rasterized on its own, hollowed and cut, then merged
+    std::uint64_t tag = 0;                     // reported in TrappedCavity::object
 };
 
 struct SliceInput
@@ -32,7 +53,8 @@ struct SliceInput
     double screenWidthMm = 0;
     double screenDepthMm = 0;
     double layerHeightMm = 0.05;
-    int antiAliasing = 1; // 1, 2, 4, 8: sub-rows per pixel row
+    int antiAliasing = 1;      // 1, 2, 4, 8: sub-rows per pixel row
+    double cavityCellMm = 0.1; // cavity grid of hollowed objects
 
     static SliceInput forPrinter(const PrinterProfile& printer, double layerHeightMm, int antiAliasing);
 };
@@ -45,7 +67,10 @@ struct SliceResult
     double layerHeightMm = 0;
     double pixelWidthMm = 0;
     double pixelDepthMm = 0;
-    double seconds = 0; // wall time of the slice
+    double seconds = 0;                 // wall time of the slice
+    std::vector<TrappedCavity> trapped; // closed cavities of hollowed objects
+    double hollowSeconds = 0; // part of `seconds` spent on hollowed objects (incl. their rasterization)
+    std::size_t hollowBufferBytes = 0; // peak cavity buffers of one hollowed object
 
     [[nodiscard]] std::size_t memoryBytes() const;
     [[nodiscard]] double layerAreaMm2(std::size_t layer) const

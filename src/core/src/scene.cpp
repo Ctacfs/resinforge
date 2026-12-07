@@ -81,7 +81,8 @@ std::optional<Vec2d> Scene::freeSpotFor(const SceneObject& object, const std::ve
 
 ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
                           std::shared_ptr<const ModelSource> source,
-                          std::shared_ptr<const SupportSet> supports)
+                          std::shared_ptr<const SupportSet> supports,
+                          std::shared_ptr<const HollowState> hollow)
 {
     SceneObject obj;
     obj.id = m_nextId++;
@@ -90,6 +91,7 @@ ObjectId Scene::addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, co
     obj.placement = placement;
     obj.source = std::move(source);
     obj.supports = std::move(supports);
+    obj.hollow = std::move(hollow);
     const ObjectId id = obj.id;
     SceneState next = m_history.current();
     next.objects.push_back(std::move(obj));
@@ -343,6 +345,28 @@ bool Scene::setSupports(const std::vector<std::pair<ObjectId, Support>>& support
             o.supports = std::move(set);
             changed = true;
         }
+    }
+    if (changed || gesture) {
+        commit(std::move(next), objectKey(mergeKey, 0), gesture);
+    }
+    return changed;
+}
+
+bool Scene::setHollow(ObjectId id, std::shared_ptr<const HollowState> hollow, const std::string& mergeKey,
+                      bool gesture)
+{
+    SceneState next = m_history.current();
+    bool changed = false;
+    for (SceneObject& o : next.objects) {
+        if (o.id != id) {
+            continue;
+        }
+        const bool same = (!o.hollow && !hollow) || (o.hollow && hollow && *o.hollow == *hollow);
+        if (!same) {
+            o.hollow = std::move(hollow);
+            changed = true;
+        }
+        break;
     }
     if (changed || gesture) {
         commit(std::move(next), objectKey(mergeKey, 0), gesture);

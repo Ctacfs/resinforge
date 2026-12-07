@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace resinforge::core {
@@ -31,7 +32,8 @@ struct SupportParams
     double baseDiameter = 3.0;     // mm, widened foot on the raft
     double baseHeight = 0.8;       // mm
     double branchDiameter = 0.7;   // mm, branches of tree supports
-    double maxBranchAngle = 45.0;  // degrees from vertical; steeper tips (moved trunk tops) and branches are flagged
+    double maxBranchAngle =
+        45.0; // degrees from vertical; steeper tips (moved trunk tops) and branches are flagged
 
     // Field limits (validation of profiles and imported values).
     static constexpr double kMinDiameter = 0.05;
@@ -96,8 +98,9 @@ struct Support
     SupportTip a;
     SupportTip b; // Bridge only
     SupportParams params;
-    // Top of the vertical trunk in mesh coordinates; nullopt: at the end of tip a's cone along the normal. When set,
-    // tip a's cone runs from the contact straight to the trunk top (the cone end and the trunk top are one point).
+    // Top of the vertical trunk in mesh coordinates; nullopt: at the end of tip a's cone along the normal.
+    // When set, tip a's cone runs from the contact straight to the trunk top (the cone end and the trunk top
+    // are one point).
     std::optional<Vec3d> trunkTop;
     std::vector<SupportBranch> branches; // columns only
     bool operator==(const Support&) const = default;
@@ -165,7 +168,7 @@ struct BuiltSupport
     Vec3d contactB,
         tipB;       // bridge: second end; model-to-model: the hit on the model below and the tip end above it
     Vec3d foot;     // column on the raft: bottom of the trunk (on the raft top)
-    Vec3d trunkTop;        // columns: top of the vertical trunk (== tipA: the main tip's cone ends there)
+    Vec3d trunkTop; // columns: top of the vertical trunk (== tipA: the main tip's cone ends there)
     bool tipSteep = false; // columns: the main tip (contact -> trunk top) is steeper than the maximum angle
     struct Branch
     {
@@ -238,6 +241,10 @@ Mesh buildRaft(const std::vector<Support>& supports, const std::vector<BuiltSupp
 
 // Preview of a tip (ghost under the cursor): contact at `contact` (world), along the unit `normal`.
 Mesh buildTipPreview(Vec3d contact, Vec3d normal, const SupportParams& params);
+// Closed cylinders (a, b, radius) as one mesh (drain holes).
+Mesh buildCylinders(const std::vector<std::tuple<Vec3d, Vec3d, double>>& cylinders);
+// Ray distance to a capsule (segment a-b, radius r): nullopt on a miss.
+std::optional<double> rayCapsule(Vec3d a, Vec3d b, double r, Vec3d origin, Vec3d dir);
 // Preview of a branch: tip at `contact`/`normal` and a branch from its cone end to `node` (world).
 Mesh buildBranchPreview(Vec3d contact, Vec3d normal, Vec3d node, const SupportParams& params);
 

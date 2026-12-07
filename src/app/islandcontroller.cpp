@@ -1,5 +1,6 @@
 #include "islandcontroller.h"
 
+#include "backgroundwork.h"
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
@@ -166,7 +167,7 @@ void IslandController::start()
         bool ok = false;
         std::shared_ptr<const core::SliceResult> slice = raw->cached;
         if (!slice) {
-            if (auto fresh = core::slice(input, nullptr, stop)) {
+            if (auto fresh = core::slice(input, nullptr, stop, backgroundThreads())) {
                 slice = std::make_shared<const core::SliceResult>(std::move(*fresh));
             }
         }

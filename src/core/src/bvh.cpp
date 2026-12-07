@@ -231,8 +231,15 @@ std::optional<RayHit> Bvh::intersect(Vec3 o, Vec3 d, float tMin, float tMax) con
                 }
                 const float t = dot(e2, qv) * invDet;
                 if (t > tMin && t < bestT) {
+                    // Slivers (near-zero area, e.g. at a sphere pole) give unreliable t and normals: skip
+                    // them; their neighbors cover the same surface.
+                    const Vec3 n = cross(e1, e2);
+                    const float n2 = dot(n, n);
+                    if (n2 <= 1e-10f * dot(e1, e1) * dot(e2, e2)) {
+                        continue;
+                    }
                     bestT = t;
-                    best = RayHit{t, tri, normalize(cross(e1, e2))};
+                    best = RayHit{t, tri, n * (1.0f / std::sqrt(n2))};
                 }
             }
             continue;

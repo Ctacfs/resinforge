@@ -176,6 +176,8 @@ TEST_F(SettingsStoreTest, View)
         v.overhangAngle = 30;
         v.islands = false;
         v.islandMinPixels = 20;
+        v.trapped = false;
+        v.setMode(core::ViewCategory::Holes, core::Visibility::Visible);
         store.save(v);
     }
     const auto v = SettingsStore(path()).loadView();
@@ -190,6 +192,9 @@ TEST_F(SettingsStoreTest, View)
     EXPECT_DOUBLE_EQ(v.overhangAngle, 30.0);
     EXPECT_FALSE(v.islands);
     EXPECT_EQ(v.islandMinPixels, 20);
+    EXPECT_FALSE(v.trapped);
+    EXPECT_EQ(v.mode(core::ViewCategory::Holes), core::Visibility::Visible);
+    EXPECT_EQ(core::ViewSettings{}.mode(core::ViewCategory::Holes), core::Visibility::Transparent);
     writeRaw(QStringLiteral("[view]\nopacity=7\nstems=sideways\noverhangAngle=95\nislandMinPixels=0\n"));
     const auto c = SettingsStore(path()).loadView();
     EXPECT_DOUBLE_EQ(c.opacity, 0.9);

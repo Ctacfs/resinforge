@@ -386,6 +386,13 @@ void Preferences::setViewIslands(bool value)
     updateView(v);
 }
 
+void Preferences::setViewTrapped(bool value)
+{
+    auto v = m_view;
+    v.trapped = value;
+    updateView(v);
+}
+
 void Preferences::setViewIslandMinPixels(int value)
 {
     auto v = m_view;

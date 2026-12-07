@@ -140,12 +140,20 @@ core::SliceInput SliceController::makeInput(bool withSupports) const
         core::SliceInput::forPrinter(m_printers->current(), resin.layerHeightMm, resin.antiAliasing);
     for (const auto& o : m_scene->scene().objects()) {
         const core::WorldTransform w = m_scene->worldTransform(o);
-        in.objects.push_back({o.mesh, w.linear, w.translation});
+        core::SliceObject so;
+        so.mesh = o.mesh;
+        so.linear = w.linear;
+        so.translation = w.translation;
+        so.hollow = core::makeSliceHollow(o.hollow.get(), w.linear, w.translation);
+        so.tag = o.id;
+        in.objects.push_back(std::move(so));
     }
     if (withSupports) {
         if (SupportController* s = SupportController::instance()) {
             for (auto& mesh : s->sliceMeshes()) {
-                in.objects.push_back({std::move(mesh), core::Mat3d{}, core::Vec3d{}});
+                core::SliceObject so;
+                so.mesh = std::move(mesh);
+                in.objects.push_back(std::move(so));
             }
         }
     }
@@ -159,6 +167,8 @@ SliceController::Fingerprint SliceController::fingerprint() const
     // Supports by identity (snapshots replace a support set on every change) plus the raft/lift settings.
     for (const auto& o : m_scene->scene().objects()) {
         f.meshes.push_back(o.supports && !o.supports->supports.empty() ? o.supports.get() : nullptr);
+        // Hollow state by identity too (replaced on every change), only while it changes the layers.
+        f.meshes.push_back(o.hollowed() ? o.hollow.get() : nullptr);
     }
     const core::SupportPlate& plate = m_scene->scene().plate();
     f.numbers.insert(f.numbers.end(), {double(plate.raft), double(plate.raftMerged), plate.raftThickness,
@@ -203,7 +213,8 @@ void SliceController::updateStats()
                {QStringLiteral("largestAreaMm2"), s.largestAreaMm2},
                {QStringLiteral("printSeconds"), s.printSeconds},
                {QStringLiteral("printTime"), formatDuration(s.printSeconds)},
-               {QStringLiteral("sliceSeconds"), m_result->seconds}};
+               {QStringLiteral("sliceSeconds"), m_result->seconds},
+               {QStringLiteral("trapped"), static_cast<int>(m_result->trapped.size())}};
     emit statsChanged();
 }
 

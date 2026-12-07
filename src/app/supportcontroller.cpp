@@ -1,6 +1,7 @@
 #include "supportcontroller.h"
 
 #include "preferences.h"
+#include "resinforge/core/hollow.hpp"
 #include "scenecontroller.h"
 
 #include <QCoreApplication>
@@ -577,6 +578,17 @@ std::optional<core::SurfaceHit> castVisible(const std::vector<core::PlacedObject
     }
     return core::castRay(objects, origin, dir);
 }
+// True when the whole contact patch of a support at `surface` falls into a drain hole of a hollowed model
+// (the holes are cut there, so the support would hold nothing).
+bool onDrainHole(const core::PlacedObject& placed, const core::SurfaceHit& surface, double radius)
+{
+    const core::SceneObject& o = *placed.object;
+    if (!o.hollowed() || o.hollow->holes.empty()) {
+        return false;
+    }
+    return core::patchInsideHoles(core::holeCylinders(*o.hollow, placed.linear, placed.translation),
+                                  surface.world, surface.worldNormal, radius);
+}
 } // namespace
 
 std::optional<std::pair<core::ObjectId, core::SupportPick>> SupportController::pickAny(core::Vec3d origin,
@@ -657,6 +669,11 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
         return;
     }
     const core::SceneObject& obj = *(*all)[surface->objectIndex].object;
+    if (onDrainHole((*all)[surface->objectIndex], *surface, m_effective.params.contactDiameter * 0.5)) {
+        setMessage(tr("Not placed: the contact is inside a drain hole"));
+        emit supportAdded(false);
+        return;
+    }
     const std::string paramError = m_effective.params.validate();
     if (!paramError.empty()) {
         setMessage(tr("Support profile: %1").arg(QString::fromStdString(paramError)));
@@ -820,6 +837,11 @@ core::BranchPlan SupportController::planAt(const std::vector<core::PlacedObject>
 void SupportController::addBranchAt(const std::vector<core::PlacedObject>& all,
                                     const core::SurfaceHit& surface)
 {
+    if (onDrainHole(all[surface.objectIndex], surface, m_effective.params.contactDiameter * 0.5)) {
+        setMessage(tr("No branch: the contact is inside a drain hole"));
+        emit supportAdded(false);
+        return;
+    }
     core::ObjectId owner = 0;
     const core::BranchPlan plan = planAt(all, surface, &owner);
     if (!plan.branch) {
@@ -1305,7 +1327,8 @@ void SupportController::dragTip(core::Vec3d origin, core::Vec3d dir)
             for (const core::SupportBranch& sb : d.start.branches) {
                 highestNode = std::max(highestNode, d.startTrunkTop.z - sb.nodeDepth);
             }
-            // Free between the highest node and just below the contact (the main tip's cone ends at the trunk top).
+            // Free between the highest node and just below the contact (the main tip's cone ends at the trunk
+            // top).
             z = std::min(z, built->contactA.z - core::kMinTipDrop);
             z = std::max(z, highestNode + 0.5);
             const double dz = z - d.startTrunkTop.z;

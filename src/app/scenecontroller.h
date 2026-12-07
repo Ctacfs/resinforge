@@ -37,7 +37,8 @@ public:
         EmbeddedRole, // stored inside the project file
         LinkedRole,   // has a source file it can be linked to
         SupportCountRole,
-        SupportsChangedRole // tilted or scaled after the supports were placed
+        SupportsChangedRole, // tilted or scaled after the supports were placed
+        HollowedRole         // Hollow on
     };
 
     explicit ModelListModel(SceneController* scene);
@@ -61,6 +62,7 @@ struct MissingModel
     resinforge::core::Placement placement;
     resinforge::project::SourceRecord source;
     std::shared_ptr<const resinforge::core::SupportSet> supports;
+    std::shared_ptr<const resinforge::core::HollowState> hollow;
 };
 
 // A loaded model file: the mesh (vertices centered once) and where it came from.

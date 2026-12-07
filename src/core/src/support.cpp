@@ -720,12 +720,21 @@ Mesh buildBranchPreview(Vec3d contact, Vec3d normal, Vec3d node, const SupportPa
     return Mesh(std::move(out));
 }
 
-std::optional<SupportPick> pickSupport(const std::vector<BuiltSupport>& built, Vec3d origin, Vec3d dir)
+Mesh buildCylinders(const std::vector<std::tuple<Vec3d, Vec3d, double>>& cylinders)
+{
+    std::vector<float> out;
+    Builder b(out);
+    for (const auto& [p0, p1, r] : cylinders) {
+        b.frustum(p0, r, p1, r);
+    }
+    return Mesh(std::move(out));
+}
+
+std::optional<double> rayCapsule(Vec3d a, Vec3d b, double r, Vec3d origin, Vec3d dir)
 {
     dir = normalize(dir);
-    std::optional<SupportPick> best;
     // Closest approach between the ray and segment [a, b]; hit when nearer than r.
-    auto capsule = [&](Vec3d a, Vec3d b, double r) -> std::optional<double> {
+    {
         const Vec3d u = b - a;
         const Vec3d w0 = origin - a;
         const double aa = dot(u, u), bb = dot(u, dir), dd = dot(u, w0), ee = dot(dir, w0);
@@ -742,7 +751,14 @@ std::optional<SupportPick> pickSupport(const std::vector<BuiltSupport>& built, V
             return std::nullopt;
         }
         return std::max(0.0, tc - std::sqrt(r * r - dist2));
-    };
+    }
+}
+
+std::optional<SupportPick> pickSupport(const std::vector<BuiltSupport>& built, Vec3d origin, Vec3d dir)
+{
+    dir = normalize(dir);
+    std::optional<SupportPick> best;
+    auto capsule = [&](Vec3d a, Vec3d b, double r) { return rayCapsule(a, b, r, origin, dir); };
     using Part = SupportPick::Part;
     for (const BuiltSupport& s : built) {
         const double r = std::max(s.stemRadius * 1.3, 0.5);

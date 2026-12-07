@@ -1,5 +1,6 @@
 #include "viewportrenderer.h"
 
+#include "hollowcontroller.h"
 #include "islandcontroller.h"
 #include "supportcontroller.h"
 #include "viewportitem.h"
@@ -425,18 +426,52 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
             }
         }
     }
+    // Drain hole rotation handles (Hollow mode), drawn the same way.
+    if (const HollowController* hollow = HollowController::instance(); hollow && hollow->active()) {
+        core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
+        for (const HollowController::Handle& h : hollow->handles()) {
+            const core::Vec3 c{static_cast<float>(h.world.x), static_cast<float>(h.world.y),
+                               static_cast<float>(h.world.z)};
+            const float s = gv.worldPerPixel(c) * (h.highlighted ? 9.0f : 7.0f);
+            const float rgb[3] = {h.highlighted ? 1.0f : 0.25f, h.highlighted ? 0.95f : 0.85f,
+                                  h.highlighted ? 0.4f : 1.0f};
+            const core::Vec3 v[6] = {{c.x + s, c.y, c.z}, {c.x - s, c.y, c.z}, {c.x, c.y + s, c.z},
+                                     {c.x, c.y - s, c.z}, {c.x, c.y, c.z + s}, {c.x, c.y, c.z - s}};
+            static constexpr int faces[8][3] = {{0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4},
+                                                {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}};
+            for (int f = 0; f < 8; ++f) {
+                const float shade = f < 4 ? 1.0f : 0.7f;
+                for (int corner : faces[f]) {
+                    m_gizmoVertices.push_back({v[corner].x, v[corner].y, v[corner].z, rgb[0] * shade,
+                                               rgb[1] * shade, rgb[2] * shade});
+                }
+            }
+        }
+    }
     // Island markers (Supports mode): small red octahedra of constant screen size after the gizmo vertices,
     // drawn with the depth test (the model hides them; the island list keeps them findable).
     m_markerFirst = m_gizmoVertices.size();
+    std::vector<core::Vec3d> markers; // islands (Supports mode) and closed cavities (Hollow mode)
     if (const IslandController* islands = IslandController::instance();
         islands && item->islandMarkersShown()) {
+        for (const auto& i : islands->islands()) {
+            markers.push_back(i.center);
+        }
+    }
+    if (const HollowController* hollow = HollowController::instance();
+        hollow && item->trappedMarkersShown()) {
+        for (const auto& t : hollow->trapped()) {
+            markers.push_back(t.center);
+        }
+    }
+    if (!markers.empty()) {
         core::GizmoView gv{cam, static_cast<float>(item->width()), static_cast<float>(item->height())};
-        const auto& list = islands->islands();
+        const auto& list = markers;
         const std::size_t n = std::min<std::size_t>(list.size(), kMaxIslandMarkers);
         m_gizmoVertices.reserve(m_gizmoVertices.size() + n * 24);
         for (std::size_t k = 0; k < n; ++k) {
-            const core::Vec3 c{static_cast<float>(list[k].center.x), static_cast<float>(list[k].center.y),
-                               static_cast<float>(list[k].center.z)};
+            const core::Vec3 c{static_cast<float>(list[k].x), static_cast<float>(list[k].y),
+                               static_cast<float>(list[k].z)};
             const float s = gv.worldPerPixel(c) * 6.0f;
             const core::Vec3 v[6] = {{c.x + s, c.y, c.z}, {c.x - s, c.y, c.z}, {c.x, c.y + s, c.z},
                                      {c.x, c.y - s, c.z}, {c.x, c.y, c.z + s}, {c.x, c.y, c.z - s}};

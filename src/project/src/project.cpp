@@ -154,6 +154,72 @@ QJsonObject supportsToJson(const core::SupportSet& set)
             {QStringLiteral("changedAfterSupports"), set.changedAfterSupports}};
 }
 
+QJsonObject hollowToJson(const core::HollowState& state)
+{
+    QJsonArray holes;
+    for (const core::DrainHole& h : state.holes) {
+        QJsonObject o = tipToJson(h.at);
+        o.insert(QStringLiteral("id"), qint64(h.id));
+        o.insert(QStringLiteral("diameter"), h.diameter);
+        o.insert(QStringLiteral("depth"), h.depth);
+        if (h.axis) {
+            o.insert(QStringLiteral("axis"), vec3(*h.axis));
+        }
+        if (!h.channels.empty()) {
+            QJsonArray channels;
+            for (const core::SupportTip& c : h.channels) {
+                channels.push_back(tipToJson(c));
+            }
+            o.insert(QStringLiteral("channels"), channels);
+        }
+        holes.push_back(o);
+    }
+    return {{QStringLiteral("enabled"), state.enabled},
+            {QStringLiteral("wall"), state.wall},
+            {QStringLiteral("holes"), holes}};
+}
+
+bool hollowFromJson(const QJsonObject& o, core::HollowState& state)
+{
+    state = {};
+    state.enabled = o.value(QStringLiteral("enabled")).toBool();
+    const QJsonValue wall = o.value(QStringLiteral("wall"));
+    if (!wall.isDouble()) {
+        return false;
+    }
+    state.wall = wall.toDouble();
+    core::HoleId maxId = 0;
+    for (const QJsonValue& v : o.value(QStringLiteral("holes")).toArray()) {
+        const QJsonObject ho = v.toObject();
+        core::DrainHole h;
+        h.id = static_cast<core::HoleId>(ho.value(QStringLiteral("id")).toInteger());
+        const QJsonValue d = ho.value(QStringLiteral("diameter")), depth = ho.value(QStringLiteral("depth"));
+        if (h.id == 0 || !tipFromJson(ho, h.at) || !d.isDouble() || !depth.isDouble()) {
+            return false;
+        }
+        h.diameter = d.toDouble();
+        h.depth = depth.toDouble();
+        if (ho.contains(QStringLiteral("axis"))) {
+            core::Vec3d axis;
+            if (!readVec3(ho.value(QStringLiteral("axis")), axis)) {
+                return false;
+            }
+            h.axis = axis;
+        }
+        for (const QJsonValue& cv : ho.value(QStringLiteral("channels")).toArray()) {
+            core::SupportTip c;
+            if (!tipFromJson(cv.toObject(), c)) {
+                return false;
+            }
+            h.channels.push_back(c);
+        }
+        maxId = std::max(maxId, h.id);
+        state.holes.push_back(std::move(h));
+    }
+    state.nextId = maxId + 1;
+    return state.validate().empty();
+}
+
 bool supportsFromJson(const QJsonObject& o, core::SupportSet& set)
 {
     set = {};
@@ -286,6 +352,9 @@ QByteArray toJson(const ProjectDoc& doc)
         if (m.supports && !m.supports->supports.empty()) {
             o.insert(QStringLiteral("supports"), supportsToJson(*m.supports));
         }
+        if (m.hollow && (m.hollow->enabled || !m.hollow->holes.empty())) {
+            o.insert(QStringLiteral("hollow"), hollowToJson(*m.hollow));
+        }
         models.push_back(o);
     }
     QJsonObject root{{QStringLiteral("format"), kFormatName},
@@ -378,6 +447,13 @@ bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error)
                 return fail(QStringLiteral("model %1 has invalid supports").arg(m.name));
             }
             m.supports = std::move(set);
+        }
+        if (o.contains(QStringLiteral("hollow"))) {
+            auto state = std::make_shared<core::HollowState>();
+            if (!hollowFromJson(o.value(QStringLiteral("hollow")).toObject(), *state)) {
+                return fail(QStringLiteral("model %1 has invalid hollow settings").arg(m.name));
+            }
+            m.hollow = std::move(state);
         }
         doc.models.push_back(std::move(m));
     }

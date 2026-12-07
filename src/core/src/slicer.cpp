@@ -1,5 +1,7 @@
 #include "resinforge/core/slicer.hpp"
 
+#include "resinforge/core/hollow.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -187,6 +189,18 @@ bool cutTriangle(const float* v, float zp, float& ax, float& ay, float& bx, floa
 
 } // namespace
 
+std::shared_ptr<const SliceHollow> makeSliceHollow(const HollowState* state, const Mat3d& linear,
+                                                   const Vec3d& translation)
+{
+    if (!state || !state->enabled) {
+        return nullptr;
+    }
+    auto h = std::make_shared<SliceHollow>();
+    h->wallMm = state->wall;
+    h->holes = holeCylinders(*state, linear, translation);
+    return h;
+}
+
 SliceInput SliceInput::forPrinter(const PrinterProfile& printer, double layerHeightMm, int antiAliasing)
 {
     SliceInput in;
@@ -208,50 +222,49 @@ std::size_t SliceResult::memoryBytes() const
     return total;
 }
 
-std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, std::stop_token stop,
-                                 int threads)
-{
-    const auto t0 = std::chrono::steady_clock::now();
-    if (in.resolutionX <= 0 || in.resolutionY <= 0 || in.screenWidthMm <= 0 || in.screenDepthMm <= 0 ||
-        in.layerHeightMm <= 0) {
-        return std::nullopt;
-    }
-    if (threads <= 0) {
-        threads = int(std::max(1u, std::thread::hardware_concurrency()));
-    }
-    const int subRows = std::clamp(in.antiAliasing, 1, 16);
+namespace {
 
-    // 1. World-space triangles (in pixel units for X/Y, mm for Z).
+// Rasterizes `objects` into `out` (layerCount layers, already sized). Returns false when stopped.
+bool rasterizeObjects(const SliceInput& in, const std::vector<const SliceObject*>& objects, int layerCount,
+                      std::vector<LayerImage>& out, SliceProgress* progress, std::stop_token stop,
+                      int threads)
+{
+    const int subRows = std::clamp(in.antiAliasing, 1, 16);
     std::size_t triCount = 0;
-    for (const auto& o : in.objects) {
-        triCount += o.mesh ? o.mesh->triangleCount() : 0;
+    for (const SliceObject* o : objects) {
+        triCount += o->mesh ? o->mesh->triangleCount() : 0;
     }
     if (triCount == 0) {
-        return std::nullopt;
+        for (LayerImage& l : out) {
+            l = LayerImage(in.resolutionX, in.resolutionY);
+            l.appendDarkRows(in.resolutionY);
+        }
+        return true;
     }
+    // 1. World-space triangles (in pixel units for X/Y, mm for Z).
     const double sx = in.resolutionX / in.screenWidthMm, sy = in.resolutionY / in.screenDepthMm;
     const double ox = in.screenWidthMm / 2, oy = in.screenDepthMm / 2;
     std::vector<float> tris(triCount * 9);
     {
         std::size_t base = 0;
         std::vector<std::jthread> pool;
-        for (const auto& o : in.objects) {
-            if (!o.mesh) {
+        for (const SliceObject* o : objects) {
+            if (!o->mesh) {
                 continue;
             }
-            const auto& pos = o.mesh->positions();
+            const auto& pos = o->mesh->positions();
             const std::size_t n = pos.size() / 3; // vertices
             const std::size_t chunk = std::max<std::size_t>(1, (n + threads - 1) / std::size_t(threads));
             for (std::size_t start = 0; start < n; start += chunk) {
                 const std::size_t end = std::min(n, start + chunk);
-                pool.emplace_back([&, start, end, base, m = o.linear, t = o.translation] {
+                pool.emplace_back([&, start, end, base, m = o->linear, t = o->translation] {
                     for (std::size_t i = start; i < end; ++i) {
                         const Vec3d p{pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]};
                         const Vec3d w = m * p + t;
-                        float* out = &tris[base * 3 + 3 * i];
-                        out[0] = float((w.x + ox) * sx);
-                        out[1] = float((w.y + oy) * sy);
-                        out[2] = float(w.z);
+                        float* dst = &tris[base * 3 + 3 * i];
+                        dst[0] = float((w.x + ox) * sx);
+                        dst[1] = float((w.y + oy) * sy);
+                        dst[2] = float(w.z);
                     }
                 });
             }
@@ -259,20 +272,10 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
         }
     }
     if (stop.stop_requested()) {
-        return std::nullopt;
-    }
-
-    // 2. Layers and per-triangle layer ranges (a triangle crosses layer i when zmin < z_i <= zmax).
-    float zMax = 0;
-    for (std::size_t t = 0; t < triCount; ++t) {
-        const float* v = &tris[9 * t];
-        zMax = std::max({zMax, v[2], v[5], v[8]});
+        return false;
     }
     const double lh = in.layerHeightMm;
-    const int layerCount = std::max(0, int(std::ceil(double(zMax) / lh - 1e-9)));
-    if (layerCount == 0) {
-        return std::nullopt;
-    }
+    // 2. Layers and per-triangle layer ranges (a triangle crosses layer i when zmin < z_i <= zmax).
     std::vector<int> firstLayer(triCount), lastLayer(triCount);
     std::vector<int> bucketStart(std::size_t(layerCount) + 1, 0);
     for (std::size_t t = 0; t < triCount; ++t) {
@@ -303,17 +306,6 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
 
     // 3. Rasterize: contiguous layer chunks handed out dynamically; each worker keeps an incremental active
     //    triangle list within its chunk.
-    SliceResult result;
-    result.layers.resize(std::size_t(layerCount));
-    result.width = in.resolutionX;
-    result.height = in.resolutionY;
-    result.layerHeightMm = lh;
-    result.pixelWidthMm = in.screenWidthMm / in.resolutionX;
-    result.pixelDepthMm = in.screenDepthMm / in.resolutionY;
-    if (progress) {
-        progress->layersTotal = layerCount;
-        progress->layersDone = 0;
-    }
     const int chunkLayers = std::max(1, std::min(64, layerCount / (threads * 4) + 1));
     std::atomic<int> nextChunk{0};
     std::atomic<bool> stopped{false};
@@ -375,7 +367,7 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
                         edges.push_back({bx, by, ax, ay, -1});
                     }
                 }
-                result.layers[std::size_t(layer)] = raster.rasterize(edges);
+                out[std::size_t(layer)] = raster.rasterize(edges);
                 if (progress) {
                     progress->layersDone.fetch_add(1, std::memory_order_relaxed);
                 }
@@ -388,8 +380,106 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
             pool.emplace_back(worker);
         }
     }
-    if (stopped || stop.stop_requested()) {
+    return !(stopped || stop.stop_requested());
+}
+
+} // namespace
+
+std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, std::stop_token stop,
+                                 int threads)
+{
+    const auto t0 = std::chrono::steady_clock::now();
+    if (in.resolutionX <= 0 || in.resolutionY <= 0 || in.screenWidthMm <= 0 || in.screenDepthMm <= 0 ||
+        in.layerHeightMm <= 0) {
         return std::nullopt;
+    }
+    if (threads <= 0) {
+        threads = int(std::max(1u, std::thread::hardware_concurrency()));
+    }
+    // Layer count from the highest point of all objects; hollowed objects are rasterized on their own.
+    std::vector<const SliceObject*> solid, hollowed;
+    double zMax = 0;
+    std::size_t triCount = 0;
+    for (const SliceObject& o : in.objects) {
+        if (!o.mesh || o.mesh->triangleCount() == 0) {
+            continue;
+        }
+        triCount += o.mesh->triangleCount();
+        const auto& pos = o.mesh->positions();
+        const Vec3d row{o.linear.m[2][0], o.linear.m[2][1], o.linear.m[2][2]};
+        for (std::size_t i = 0; i + 2 < pos.size(); i += 3) {
+            zMax = std::max(zMax, row.x * pos[i] + row.y * pos[i + 1] + row.z * pos[i + 2] + o.translation.z);
+        }
+        (o.hollow ? hollowed : solid).push_back(&o);
+    }
+    if (triCount == 0) {
+        return std::nullopt;
+    }
+    const double lh = in.layerHeightMm;
+    const int layerCount = std::max(0, int(std::ceil(float(zMax) / lh - 1e-9)));
+    if (layerCount == 0) {
+        return std::nullopt;
+    }
+    SliceResult result;
+    result.layers.resize(std::size_t(layerCount));
+    result.width = in.resolutionX;
+    result.height = in.resolutionY;
+    result.layerHeightMm = lh;
+    result.pixelWidthMm = in.screenWidthMm / in.resolutionX;
+    result.pixelDepthMm = in.screenDepthMm / in.resolutionY;
+    if (progress) {
+        progress->layersTotal = layerCount * int(1 + 2 * hollowed.size());
+        progress->layersDone = 0;
+    }
+    if (!rasterizeObjects(in, solid, layerCount, result.layers, progress, stop, threads)) {
+        return std::nullopt;
+    }
+    for (const SliceObject* o : hollowed) {
+        const auto th = std::chrono::steady_clock::now();
+        std::vector<LayerImage> own(static_cast<std::size_t>(layerCount));
+        if (!rasterizeObjects(in, {o}, layerCount, own, progress, stop, threads)) {
+            return std::nullopt;
+        }
+        HollowLayerParams hp;
+        hp.width = in.resolutionX;
+        hp.height = in.resolutionY;
+        hp.pixelWidthMm = result.pixelWidthMm;
+        hp.pixelDepthMm = result.pixelDepthMm;
+        hp.layerHeightMm = lh;
+        hp.originX = in.screenWidthMm / 2;
+        hp.originY = in.screenDepthMm / 2;
+        hp.wallMm = o->hollow->wallMm;
+        hp.holes = o->hollow->holes;
+        hp.cavityCellMm = in.cavityCellMm;
+        hp.tag = o->tag;
+        hp.threads = threads;
+        auto hr = hollowLayers(own, hp, stop);
+        if (!hr) {
+            return std::nullopt;
+        }
+        result.trapped.insert(result.trapped.end(), hr->trapped.begin(), hr->trapped.end());
+        result.hollowBufferBytes = std::max(result.hollowBufferBytes, hr->peakBufferBytes);
+        for (int i = 0; i < layerCount; ++i) {
+            LayerImage& dst = result.layers[std::size_t(i)];
+            LayerImage& src = own[std::size_t(i)];
+            if (src.empty()) {
+                continue;
+            }
+            dst = dst.empty() ? std::move(src) : LayerImage::maxOf(dst, src);
+        }
+        if (progress) {
+            progress->layersDone.fetch_add(layerCount, std::memory_order_relaxed);
+        }
+        result.hollowSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - th).count();
+    }
+    if (!hollowed.empty()) {
+        // A drain hole can cut away the top of a model: no empty layers at the end of the print.
+        while (!result.layers.empty() && result.layers.back().litPixels() <= 0.0) {
+            result.layers.pop_back();
+        }
+        if (result.layers.empty()) {
+            return std::nullopt;
+        }
     }
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return result;

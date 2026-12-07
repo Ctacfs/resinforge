@@ -21,7 +21,8 @@ ColumnLayout {
             { name: "plate", label: qsTr("Plate") },
             { name: "raft", label: qsTr("Raft") },
             { name: "stems", label: qsTr("Support stems") },
-            { name: "tips", label: qsTr("Support tips") }
+            { name: "tips", label: qsTr("Support tips") },
+            { name: "holes", label: qsTr("Drain holes") }
         ]
         RowLayout {
             id: catRow
@@ -138,6 +139,16 @@ ColumnLayout {
             ToolTip.delay: 500
             ToolTip.text: qsTr("Minimum island size in pixels; smaller regions are ignored as anti-aliasing specks")
         }
+    }
+    CheckBox {
+        objectName: "viewTrapped"
+        text: qsTr("Trapped resin")
+        checked: Preferences.viewTrapped
+        onToggled: Preferences.viewTrapped = checked
+        Layout.fillWidth: true
+        ToolTip.visible: hovered
+        ToolTip.delay: 500
+        ToolTip.text: qsTr("In the Hollow mode, check for closed cavities automatically after changes (resin trapped without a drain hole)")
     }
 
     RowLayout {

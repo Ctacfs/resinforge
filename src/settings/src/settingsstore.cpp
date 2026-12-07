@@ -194,7 +194,8 @@ core::ProjectSettings SettingsStore::loadProject() const
 }
 
 namespace {
-constexpr const char* kViewKeys[core::kViewCategoryCount] = {"models", "plate", "raft", "stems", "tips"};
+constexpr const char* kViewKeys[core::kViewCategoryCount] = {"models", "plate", "raft",
+                                                             "stems",  "tips",  "holes"};
 } // namespace
 
 core::ViewSettings SettingsStore::loadView() const
@@ -202,7 +203,9 @@ core::ViewSettings SettingsStore::loadView() const
     core::ViewSettings r;
     for (int i = 0; i < core::kViewCategoryCount; ++i) {
         const QString v = readString(*m_settings, QStringLiteral("view/") + QLatin1String(kViewKeys[i]));
-        if (v == QLatin1String("transparent")) {
+        if (v == QLatin1String("visible")) {
+            r.modes[static_cast<std::size_t>(i)] = core::Visibility::Visible;
+        } else if (v == QLatin1String("transparent")) {
             r.modes[static_cast<std::size_t>(i)] = core::Visibility::Transparent;
         } else if (v == QLatin1String("hidden")) {
             r.modes[static_cast<std::size_t>(i)] = core::Visibility::Hidden;
@@ -218,6 +221,7 @@ core::ViewSettings SettingsStore::loadView() const
     r.overhangs = readBool(*m_settings, QStringLiteral("view/overhangs"), r.overhangs);
     r.overhangAngle = readFloat(*m_settings, QStringLiteral("view/overhangAngle"), float(r.overhangAngle));
     r.islands = readBool(*m_settings, QStringLiteral("view/islands"), r.islands);
+    r.trapped = readBool(*m_settings, QStringLiteral("view/trapped"), r.trapped);
     r.islandMinPixels = static_cast<int>(
         readFloat(*m_settings, QStringLiteral("view/islandMinPixels"), float(r.islandMinPixels)));
     r.clamp();
@@ -242,6 +246,7 @@ void SettingsStore::save(const core::ViewSettings& v)
     m_settings->setValue(QStringLiteral("view/overhangAngle"), clamped.overhangAngle);
     m_settings->setValue(QStringLiteral("view/islands"), clamped.islands);
     m_settings->setValue(QStringLiteral("view/islandMinPixels"), clamped.islandMinPixels);
+    m_settings->setValue(QStringLiteral("view/trapped"), clamped.trapped);
     writeSchemaVersion();
 }
 

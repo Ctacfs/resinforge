@@ -68,6 +68,7 @@ class Preferences : public QObject
     Q_PROPERTY(bool viewOverhangs READ viewOverhangs WRITE setViewOverhangs NOTIFY viewChanged)
     Q_PROPERTY(double viewOverhangAngle READ viewOverhangAngle WRITE setViewOverhangAngle NOTIFY viewChanged)
     Q_PROPERTY(bool viewIslands READ viewIslands WRITE setViewIslands NOTIFY viewChanged)
+    Q_PROPERTY(bool viewTrapped READ viewTrapped WRITE setViewTrapped NOTIFY viewChanged)
     Q_PROPERTY(
         int viewIslandMinPixels READ viewIslandMinPixels WRITE setViewIslandMinPixels NOTIFY viewChanged)
     // True when the current values differ from the last applied (saved) ones.
@@ -110,10 +111,12 @@ public:
     bool viewOverhangs() const { return m_view.overhangs; }
     double viewOverhangAngle() const { return m_view.overhangAngle; }
     bool viewIslands() const { return m_view.islands; }
+    bool viewTrapped() const { return m_view.trapped; }
     int viewIslandMinPixels() const { return m_view.islandMinPixels; }
     void setViewOverhangs(bool v);
     void setViewOverhangAngle(double v);
     void setViewIslands(bool v);
+    void setViewTrapped(bool v);
     void setViewIslandMinPixels(int v);
     const resinforge::core::ModelSettings& models() const { return m_models; }
     const resinforge::core::ProjectSettings& project() const { return m_project; }

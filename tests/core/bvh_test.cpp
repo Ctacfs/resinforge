@@ -30,6 +30,10 @@ std::optional<core::RayHit> bruteForce(const core::Mesh& mesh, Vec3 o, Vec3 d)
         const Vec3 qv = core::cross(tv, e1);
         const float v = core::dot(d, qv) / det;
         const float tt = core::dot(e2, qv) / det;
+        const Vec3 n = core::cross(e1, e2);
+        if (core::dot(n, n) <= 1e-10f * core::dot(e1, e1) * core::dot(e2, e2)) {
+            continue; // slivers are skipped (see Bvh::intersect)
+        }
         if (u >= 0 && v >= 0 && u + v <= 1 && tt > 0 && (!best || tt < best->t)) {
             best = core::RayHit{tt, static_cast<std::uint32_t>(i), {}};
         }
@@ -73,6 +77,20 @@ TEST(Bvh, NormalPointsOutwardOnASphere)
     ASSERT_TRUE(inside); // from inside: hits the bottom
     EXPECT_NEAR(inside->t, 20.0f, 0.2f);
     EXPECT_FALSE(bvh.intersect(center + Vec3{0, 0, -100}, {0, 0, 1}, 0.0f, 50.0f)); // tMax
+}
+
+TEST(Bvh, RayThroughThePoleHitsTheSurface)
+{
+    // The pole of a UV sphere is a fan of slivers: a ray exactly through it must still hit the bottom, facing
+    // down.
+    auto mesh = std::make_shared<const core::Mesh>(test::makeSphere(50000, 30.0f));
+    core::Bvh bvh(mesh);
+    for (const float x : {0.0f, 0.01f, 0.3f}) {
+        const auto hit = bvh.intersect({x, 0, -100}, {0, 0, 1});
+        ASSERT_TRUE(hit);
+        EXPECT_NEAR(hit->t, 70.0f, 0.05f) << x;
+        EXPECT_LT(hit->normal.z, -0.95f) << x;
+    }
 }
 
 TEST(Bvh, EmptyMesh)

@@ -4,6 +4,7 @@
 // undo/redo history. See openspec design "add-multiple-models" (D1-D4). No Qt dependency.
 
 #include "resinforge/core/history.hpp"
+#include "resinforge/core/hollow.hpp"
 #include "resinforge/core/layout.hpp"
 #include "resinforge/core/mesh.hpp"
 #include "resinforge/core/placement.hpp"
@@ -42,11 +43,14 @@ struct SceneObject
     std::shared_ptr<const ModelSource> source; // shared like the mesh; may be null (generated meshes)
     std::shared_ptr<const SupportSet>
         supports; // null or empty: no supports; replaced (never mutated) on change
+    std::shared_ptr<const HollowState>
+        hollow; // null: solid, no drain holes; replaced (never mutated) on change
 
+    [[nodiscard]] bool hollowed() const { return hollow && hollow->enabled; }
     bool operator==(const SceneObject& o) const
     {
         return id == o.id && mesh == o.mesh && name == o.name && placement == o.placement &&
-               source == o.source && supports == o.supports;
+               source == o.source && supports == o.supports && hollow == o.hollow;
     }
 };
 
@@ -103,7 +107,8 @@ public:
     // Adds with an exact placement (no free-spot search), e.g. a located missing model of a project.
     ObjectId addPlaced(std::shared_ptr<const Mesh> mesh, std::string name, const Placement& placement,
                        std::shared_ptr<const ModelSource> source = {},
-                       std::shared_ptr<const SupportSet> supports = {});
+                       std::shared_ptr<const SupportSet> supports = {},
+                       std::shared_ptr<const HollowState> hollow = {});
     // Replaces the whole scene (a project was opened): new ids, empty history and selection.
     void replaceAll(std::vector<SceneObject> objects, SupportPlate plate = {});
     // Points every object using `from` to `to` (embed / link); one history step.
@@ -134,6 +139,10 @@ public:
     // Returns true if changed.
     bool setSupports(const std::vector<std::pair<ObjectId, Support>>& supports,
                      const std::string& mergeKey = {}, bool gesture = false);
+    // Replaces an object's hollow settings and drain holes (null: solid, no holes). mergeKey/gesture as in
+    // setSupports. Returns true if changed.
+    bool setHollow(ObjectId id, std::shared_ptr<const HollowState> hollow, const std::string& mergeKey = {},
+                   bool gesture = false);
     // Changes the raft/lift settings and re-lifts every supported model.
     void setSupportPlate(SupportPlate plate);
 

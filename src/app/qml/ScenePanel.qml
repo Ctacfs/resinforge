@@ -97,6 +97,7 @@ Pane {
                 required property bool linked
                 required property int supportCount
                 required property bool supportsChanged
+                required property bool hollowed
 
                 width: ListView.view.width
                 highlighted: selected
@@ -126,6 +127,15 @@ Pane {
                         font.bold: row.selected
                         font.italic: row.missing
                         opacity: row.missing ? 0.6 : 1
+                    }
+                    Label {
+                        objectName: "hollowMark"
+                        text: "◌"
+                        visible: row.hollowed
+                        opacity: 0.7
+                        ToolTip.visible: hollowHover.hovered
+                        ToolTip.text: qsTr("Hollowed")
+                        HoverHandler { id: hollowHover }
                     }
                     Label {
                         objectName: "supportsMark"

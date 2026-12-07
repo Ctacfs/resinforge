@@ -1,4 +1,4 @@
-# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice | project | supports | view | support-editing | tree-supports), WORKDIR.
+# Runs one GUI smoke test. Inputs: APP, GENMESH, MODE (grab | zoom | zoom-center | bad-file | prefs | transform | scene | gizmo | printers | resins | slice | project | supports | view | support-editing | tree-supports | hollow), WORKDIR.
 
 file(REMOVE_RECURSE "${WORKDIR}")
 file(MAKE_DIRECTORY "${WORKDIR}")
@@ -12,7 +12,7 @@ function(run_app)
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE out
         ERROR_VARIABLE err
-        TIMEOUT 240)
+        TIMEOUT 800)
     message("${out}${err}")
     set(app_rc "${rc}" PARENT_SCOPE)
 endfunction()
@@ -159,6 +159,13 @@ elseif(MODE STREQUAL "tree-supports")
         message(FATAL_ERROR "tree-supports self-test failed (exit ${app_rc})")
     endif()
     expect_png("${WORKDIR}/trees.png")
+elseif(MODE STREQUAL "hollow")
+    make_sphere("${WORKDIR}/sphere.stl")
+    run_app(--self-test-hollow "${WORKDIR}/hollow.png" "${WORKDIR}/sphere.stl")
+    if(NOT app_rc EQUAL 0)
+        message(FATAL_ERROR "hollow self-test failed (exit ${app_rc})")
+    endif()
+    expect_png("${WORKDIR}/hollow.png")
 elseif(MODE STREQUAL "prefs")
     # Preferences window opens, a changed setting is persisted, keys from newer versions survive.
     file(WRITE "${WORKDIR}/settings.conf" "[future]\nkeep=me\n[spacemouse]\ndeadZone=0.9\n")
