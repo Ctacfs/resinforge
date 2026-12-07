@@ -161,7 +161,8 @@ Pane {
                     font.bold: true
                     wrapMode: Text.WordWrap
                     color: Hollow.checked && Hollow.trapped.length > 0 ? "#ff8a80" : palette.windowText
-                    text: !Hollow.checked ? qsTr("Trapped resin: checking…")
+                    text: Hollow.stale ? qsTr("%n closed cavity(ies), updating…", "", Hollow.trapped.length)
+                          : !Hollow.checked ? qsTr("Trapped resin: checking…")
                           : Hollow.trapped.length === 0 ? qsTr("No closed cavities")
                           : qsTr("%n closed cavity(ies)", "", Hollow.trapped.length)
                 }
@@ -176,7 +177,8 @@ Pane {
                 objectName: "trappedList"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(contentHeight, 160)
-                visible: Hollow.checkEnabled && Hollow.checked && Hollow.trapped.length > 0
+                visible: Hollow.checkEnabled && (Hollow.checked || Hollow.stale) && Hollow.trapped.length > 0
+                opacity: Hollow.stale ? 0.5 : 1.0 // the last result while it is recomputed
                 clip: true
                 model: Hollow.trapped
                 ScrollBar.vertical: ScrollBar {}

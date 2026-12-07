@@ -6,6 +6,7 @@ add_library(resinforge_core STATIC
     src/placement.cpp
     src/layout.cpp
     src/scene.cpp
+    src/markers.cpp
     src/gizmo.cpp
     src/bvh.cpp
     src/support.cpp

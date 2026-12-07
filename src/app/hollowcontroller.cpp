@@ -5,6 +5,7 @@
 #include "printercontroller.h"
 #include "resinforge/core/slicer.hpp"
 #include "resinforge/core/support.hpp"
+#include "resultmarkers.h"
 #include "scenecontroller.h"
 #include "supportcontroller.h"
 
@@ -56,7 +57,8 @@ struct HollowController::Job
     std::stop_source stop;
     std::atomic<bool> done{false};
     std::vector<double> key;
-    std::jthread thread; // last member: joined first on destruction
+    std::vector<core::AnchorFrame> frames; // model transforms the result refers to
+    std::jthread thread;                   // last member: joined first on destruction
 };
 
 HollowController::HollowController(SceneController* scene, SupportController* supports,
@@ -728,8 +730,20 @@ void HollowController::focusTrapped(int index)
     if (index < 0 || index >= int(m_trapped.size())) {
         return;
     }
-    const core::Vec3d c = m_trapped[std::size_t(index)].center;
+    core::Vec3d c = m_trapped[std::size_t(index)].center;
+    if (std::size_t(index) < m_trappedAnchors.size()) {
+        const auto pos = anchoredPositions(*m_scene, {m_trappedAnchors[std::size_t(index)]});
+        if (!pos.empty()) {
+            c = pos[0]; // where the cavity is now (a stale result follows its model)
+        }
+    }
     emit focusRequested(QVector3D(float(c.x), float(c.y), float(c.z)));
+}
+
+std::vector<core::Vec3d> HollowController::markerPositions() const
+{
+    return anchoredPositions(*m_scene, m_trappedAnchors,
+                             [](const core::SceneObject& o) { return o.hollowed(); });
 }
 
 std::vector<double> HollowController::checkKey() const
@@ -762,6 +776,7 @@ void HollowController::schedule()
         if (m_checked || !m_trapped.empty()) {
             m_checked = false;
             m_trapped.clear();
+            m_trappedAnchors.clear();
         }
         emit trappedChanged();
         return;
@@ -807,9 +822,11 @@ void HollowController::startCheck()
     }
     auto job = std::make_shared<Job>();
     job->key = checkKey();
+    job->frames = anchorFrames(*m_scene);
     if (input.objects.empty()) {
         m_resultKey = job->key;
         m_trapped.clear();
+        m_trappedAnchors.clear();
         m_checked = true;
         emit trappedChanged();
         emit checkFinished();
@@ -850,6 +867,10 @@ void HollowController::finishCheck(Job* job, std::vector<core::TrappedCavity> tr
     m_retired.push_back(std::move(m_job));
     m_job.reset();
     m_trapped = std::move(trapped);
+    m_trappedAnchors.clear();
+    for (const core::TrappedCavity& t : m_trapped) {
+        m_trappedAnchors.push_back(core::anchorMarker(t.center, job->frames, t.object));
+    }
     m_checked = true;
     emit trappedChanged();
     emit checkFinished();

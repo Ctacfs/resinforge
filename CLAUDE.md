@@ -138,7 +138,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   `qml/SupportPanel.qml`; `src/core/islands.hpp` — island detection on a slice result; App: `IslandController`
   (QML `Islands`: debounced background slice + detection in the Supports mode, the last slice reused when only
   the minimum size changes, markers drawn with the depth test
-  after opaque models, jump to an island); support meshes are extra `RenderItem`s with a style (not counted
+  after opaque models, jump to an island; while re-checking the last result stays greyed, its markers anchored to their
+  models via `src/core/markers.hpp`); support meshes are extra `RenderItem`s with a style (not counted
   as model uploads) and extra slice objects.
 - `src/core/hollow.hpp` — hollowing: `HollowState` on `SceneObject::hollow` (wall, drain holes with channels, tips in
   mesh coordinates), hole/channel cylinders, `hollowLayers` (3D cavity on a ~0.1 mm grid from the layer stack, hole

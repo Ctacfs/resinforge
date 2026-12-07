@@ -1256,11 +1256,11 @@ bool ViewportItem::overhangsShown() const
 bool ViewportItem::trappedMarkersShown() const
 {
     const HollowController* hollow = HollowController::instance();
-    return hollow && hollow->checkEnabled() && hollow->checked();
+    return hollow && hollow->checkEnabled() && (hollow->checked() || hollow->stale());
 }
 
 bool ViewportItem::islandMarkersShown() const
 {
     const IslandController* islands = IslandController::instance();
-    return islands && islands->enabled() && islands->checked();
+    return islands && islands->enabled() && (islands->checked() || islands->stale());
 }

@@ -5,6 +5,7 @@
 // while the View setting is on. Created in main(); not default-constructible so QML uses this instance.
 
 #include "resinforge/core/islands.hpp"
+#include "resinforge/core/markers.hpp"
 #include "slicecontroller.h"
 
 #include <QObject>
@@ -29,6 +30,8 @@ class IslandController : public QObject
     Q_PROPERTY(bool enabled READ enabled NOTIFY stateChanged)   // View setting on and Supports mode
     Q_PROPERTY(bool checking READ checking NOTIFY stateChanged) // a check is pending or running
     Q_PROPERTY(bool checked READ checked NOTIFY islandsChanged) // results are for the current scene
+    // The last result is shown (greyed) while a new one is computed.
+    Q_PROPERTY(bool stale READ stale NOTIFY islandsChanged)
     Q_PROPERTY(int count READ count NOTIFY islandsChanged)
     Q_PROPERTY(QVariantList islands READ islandList NOTIFY islandsChanged) // {layer, z, area, x, y}
 
@@ -42,6 +45,9 @@ public:
     bool enabled() const;
     bool checking() const { return m_job != nullptr || m_debounce.isActive(); }
     bool checked() const { return m_checked; }
+    bool stale() const { return !m_checked && !m_islands.empty(); }
+    // Marker positions with the models' current transforms (markers of removed models are dropped).
+    std::vector<resinforge::core::Vec3d> markerPositions() const;
     int count() const { return static_cast<int>(m_islands.size()); }
     QVariantList islandList() const;
     const std::vector<resinforge::core::Island>& islands() const { return m_islands; }
@@ -81,4 +87,5 @@ private:
     int m_resultMinPixels = -1;
     bool m_checked = false;
     std::vector<resinforge::core::Island> m_islands;
+    std::vector<resinforge::core::AnchoredMarker> m_anchors; // per island
 };
