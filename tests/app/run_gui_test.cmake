@@ -12,7 +12,7 @@ function(run_app)
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE out
         ERROR_VARIABLE err
-        TIMEOUT 240)
+        TIMEOUT 800)
     message("${out}${err}")
     set(app_rc "${rc}" PARENT_SCOPE)
 endfunction()

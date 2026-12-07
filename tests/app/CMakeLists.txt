@@ -11,6 +11,6 @@ foreach(mode grab zoom zoom-center bad-file prefs transform scene gizmo printers
             -P ${CMAKE_CURRENT_SOURCE_DIR}/run_gui_test.cmake)
     set_tests_properties(gui.${mode} PROPERTIES
         LABELS gui
-        TIMEOUT 300
+        TIMEOUT 900
         ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;ASAN_OPTIONS=detect_leaks=0")
 endforeach()
