@@ -15,5 +15,5 @@
 ## 3. Verification
 
 - [x] 3.1 Release and dev (ASan/UBSan) suites pass, GUI tests serially
-- [ ] 3.2 Manual check by the user: place supports on islands one by one, move a model while checking, Hollow mode
+- [x] 3.2 Manual check by the user: place supports on islands one by one, move a model while checking, Hollow mode
   with a hole

@@ -81,7 +81,9 @@ the View block and the Hollow mode is active, the check SHALL run in the backgro
 second after the last change, cancel and restart on further changes, use at most half of the hardware threads (navigation, including the
 SpaceMouse, keeps its frame rate) and never block the UI; the Hollow panel SHALL
 list closed cavities (model, volume) and a click on one SHALL frame it. Every real slice SHALL run the check and the
-Slice panel SHALL show the number of closed cavities as a warning (export stays possible).
+Slice panel SHALL show the number of closed cavities as a warning (export stays possible). Until a new result
+arrives, the last one SHALL stay visible as stale (grey markers, a dimmed list, "updating…"); stale markers SHALL stay
+attached to their model and SHALL disappear when the model is removed or its Hollow is turned off.
 
 #### Scenario: No hole
 - **WHEN** a lifted model is hollowed without holes
@@ -90,6 +92,10 @@ Slice panel SHALL show the number of closed cavities as a warning (export stays 
 #### Scenario: Hole added
 - **WHEN** a hole reaching the cavity is placed
 - **THEN** the closed cavity disappears from the list
+
+#### Scenario: Last result while checking
+- **WHEN** a hole is placed while a closed cavity is shown
+- **THEN** the cavity marker stays, drawn grey, until the new result removes it
 
 ### Requirement: Hollowing performance
 On the reference machine slicing the 1 M triangle, 50 mm benchmark model hollowed with a 2 mm wall and 4 holes SHALL
