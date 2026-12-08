@@ -3,9 +3,11 @@
 #include "resinforge/core/hollow.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <thread>
 
 namespace resinforge::core {
@@ -159,6 +161,67 @@ private:
     std::vector<ActiveEdge> m_active;
     std::vector<Crossing> m_cross;
 };
+
+// Capsules around oriented outline segments (pixel space): the band ∂F ⊕ disc(r) as counter-clockwise polygons, r in
+// mm converted per axis. Appended to `edges` with the same winding convention as the fill (nonzero union). The arcs
+// use as few vertices as keep the chord error under half a pixel.
+void appendCapsules(const std::vector<std::array<float, 4>>& segments, double r, double sx, double sy,
+                    std::vector<Edge>& edges)
+{
+    const double rpx = r * std::max(sx, sy);
+    const double maxStep = rpx > 0.5 ? 2.0 * std::acos(1.0 - 0.5 / rpx) : std::numbers::pi;
+    const int arc = std::clamp(int(std::ceil(std::numbers::pi / maxStep)), 1, 16); // segments per half-circle
+    // Unit offsets of the arc vertices around b in the segment frame (u along, n to the left): angle −90°…+90°.
+    std::array<std::array<double, 2>, 17> table{};
+    for (int i = 0; i <= arc; ++i) {
+        const double a = -std::numbers::pi / 2 + std::numbers::pi * i / arc;
+        table[std::size_t(i)] = {std::cos(a), std::sin(a)};
+    }
+    auto push = [&](float ax, float ay, float bx, float by) {
+        if (ay < by) {
+            edges.push_back({ax, ay, bx, by, +1});
+        } else if (ay > by) {
+            edges.push_back({bx, by, ax, ay, -1});
+        }
+    };
+    for (const auto& s : segments) {
+        const double ax = s[0] / sx, ay = s[1] / sy, bx = s[2] / sx, by = s[3] / sy; // mm
+        double ux = bx - ax, uy = by - ay;
+        const double len = std::hypot(ux, uy);
+        if (len > 1e-12) {
+            ux /= len;
+            uy /= len;
+        } else {
+            ux = 1;
+            uy = 0;
+        }
+        const double nx = -uy, ny = ux;
+        // Right side a→b, arc around b, left side b→a, arc around a (counter-clockwise).
+        float fx = 0, fy = 0, px = 0, py = 0;
+        bool first = true;
+        auto vertex = [&](double x, double y) {
+            const float vx = float(x * sx), vy = float(y * sy);
+            if (first) {
+                fx = vx;
+                fy = vy;
+                first = false;
+            } else {
+                push(px, py, vx, vy);
+            }
+            px = vx;
+            py = vy;
+        };
+        for (int i = 0; i <= arc; ++i) {
+            const auto& t = table[std::size_t(i)];
+            vertex(bx + r * (t[0] * ux + t[1] * nx), by + r * (t[0] * uy + t[1] * ny));
+        }
+        for (int i = 0; i <= arc; ++i) { // around a, rotated by 180°
+            const auto& t = table[std::size_t(i)];
+            vertex(ax - r * (t[0] * ux + t[1] * nx), ay - r * (t[0] * uy + t[1] * ny));
+        }
+        push(px, py, fx, fy);
+    }
+}
 
 // Intersection of the triangle with the plane z = zp. Vertices with z >= zp count as above, so edges shared
 // by neighbouring triangles always agree and the cross-section is watertight.
@@ -326,6 +389,8 @@ bool rasterizeObjects(const SliceInput& in, const std::vector<const SliceObject*
         LayerRasterizer raster(in.resolutionX, in.resolutionY, subRows);
         std::vector<std::uint32_t> active;
         std::vector<Edge> edges;
+        std::vector<Edge> band;
+        std::vector<std::array<float, 4>> outline; // oriented segments incl. horizontal ones (for the band)
         for (;;) {
             const int c0 = nextChunk.fetch_add(chunkLayers);
             if (c0 >= layerCount || stopped) {
@@ -354,7 +419,9 @@ bool rasterizeObjects(const SliceInput& in, const std::vector<const SliceObject*
                                             [&](std::uint32_t t) { return lastLayer[t] < layer; }),
                              active.end());
                 const float zp = float((layer + 0.5) * lh);
+                const double offset = in.offsetMm(layer);
                 edges.clear();
+                outline.clear();
                 for (const std::uint32_t t : active) {
                     const float* v = &tris[9 * std::size_t(t)];
                     float ax, ay, bx, by;
@@ -370,6 +437,9 @@ bool rasterizeObjects(const SliceInput& in, const std::vector<const SliceObject*
                         std::swap(ax, bx);
                         std::swap(ay, by);
                     }
+                    if (offset != 0) {
+                        outline.push_back({ax, ay, bx, by});
+                    }
                     if (ay == by) {
                         continue; // horizontal in pixel space: no sub-row crossing
                     }
@@ -381,6 +451,13 @@ bool rasterizeObjects(const SliceInput& in, const std::vector<const SliceObject*
                     }
                 }
                 out[std::size_t(layer)] = raster.rasterize(edges);
+                if (offset != 0 && !outline.empty()) {
+                    band.clear();
+                    appendCapsules(outline, std::abs(offset), sx, sy, band);
+                    const LayerImage b = raster.rasterize(band);
+                    out[std::size_t(layer)] = offset > 0 ? LayerImage::maxOf(out[std::size_t(layer)], b)
+                                                         : LayerImage::minusOf(out[std::size_t(layer)], b);
+                }
                 if (progress) {
                     progress->layersDone.fetch_add(1, std::memory_order_relaxed);
                 }

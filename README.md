@@ -98,7 +98,9 @@ Supports mode's island check and the Slice mode share the result when the settin
 does not slice twice. Each layer is rasterized at the printer's
 resolution with the resin's anti-aliasing (nonzero winding, so overlapping models and nested shells fill
 correctly). The panel then shows the estimated print time, layer count and height, resin volume and the
-largest layer. Exposure and motion changes only update the statistics. *Layers* switches the view to a 2D
+largest layer. Exposure and motion changes only update the statistics. *Size compensation* in the resin offsets
+every layer's outline: *XY compensation* grows (positive) or shrinks (negative) the solid, so holes change the other
+way, and *Elephant foot* shrinks the bottom layers in addition; drain holes keep their size. *Layers* switches the view to a 2D
 preview of one layer: the layer slider on the right edge of the view (or ↑/↓, PgUp/PgDn, mouse wheel on the
 slider), wheel zoom towards the cursor, drag to pan, double-click to fit. The slider's label and the info line show
 when the layer is finished ("after 1 h 12 min of 2 h 43 min", from the print time model, updated on resin edits).

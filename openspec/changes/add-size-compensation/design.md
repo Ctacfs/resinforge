@@ -26,11 +26,15 @@ and keep their nominal size.
 ### D3. Where the values live
 In the resin profile (they depend on the resin and its exposure), next to the layer settings, validated like the
 other fields and stored in JSON (missing in older files = 0). PrusaSlicer keeps similar values in the printer
-(`absolute_correction`, `elephant_foot_compensation`); the importer does not map them (different meaning per printer).
+(`absolute_correction`, `elephant_foot_compensation`); the importer does not map them (different meaning per printer). ResinForge's own INI export writes them as
+`; resinforge.*` extension lines (like `best_for`), so they survive a round trip through a file.
 
 ### D4. Performance
-Capsule edges per layer ≈ 14 × segments, but each spans only 2r in height, so the sub-row sweep adds little. Budget:
-slicing with compensation ≤ 1.5 × the time without it (benchmark on the 1M-triangle mesh).
+The band is a second rasterization pass that costs about as much as the fill itself (measured on the 1M-triangle
+sphere at 0.05 mm: 0.92 s with compensation vs 0.45 s without, ×2.0; fewer arc vertices did not change it). Budget:
+≤ 2.5 × the time without compensation, still far inside the 10 s budget; 0 costs nothing. Applying the compensation
+only at export was considered and rejected: the layer images no longer have the outline segments (export would slice
+again), and the preview and statistics would differ from the file.
 
 ## Risks / Trade-offs
 

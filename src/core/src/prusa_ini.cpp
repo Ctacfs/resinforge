@@ -586,6 +586,9 @@ std::string exportPrusaResin(const ResinProfile& p)
     o << "; resinforge.bottomLightOffS = " << formatDouble(p.bottomLightOffS) << "\n";
     // Not compatible_printers: PrusaSlicer would hide the material for printers named differently there.
     o << "; resinforge.best_for = " << escape(joinList(p.bestFor)) << "\n";
+    // No PrusaSlicer equivalent in the material (its corrections live in the printer): extension lines.
+    o << "; resinforge.xyCompensationMm = " << formatDouble(p.xyCompensationMm) << "\n";
+    o << "; resinforge.elephantFootMm = " << formatDouble(p.elephantFootMm) << "\n";
     return o.str();
 }
 

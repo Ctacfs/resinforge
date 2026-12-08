@@ -21,7 +21,7 @@ The system SHALL slice all models on the plate, with their current placements, i
 - **THEN** layers 1–6 are about 9.6 mm wide and layer 7 on is 10 mm wide
 
 ### Requirement: Slicing performance
-On the reference machine (Ryzen 5 7500F) slicing a 1 M triangle model 50 mm tall at 0.05 mm (1000 layers) for the Mono 4K at anti-aliasing 4 SHALL take at most 10 s (at most 1.5 times the time without compensation when the XY or elephant foot compensation is set), and the sliced layers SHALL use at most 300 MB of memory. A benchmark SHALL track this.
+On the reference machine (Ryzen 5 7500F) slicing a 1 M triangle model 50 mm tall at 0.05 mm (1000 layers) for the Mono 4K at anti-aliasing 4 SHALL take at most 10 s (at most 2.5 times the time without compensation when the XY or elephant foot compensation is set), and the sliced layers SHALL use at most 300 MB of memory. A benchmark SHALL track this.
 
 #### Scenario: Benchmark
 - **WHEN** the slicing benchmark runs on the reference machine

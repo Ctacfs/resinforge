@@ -46,6 +46,8 @@ public:
 
     // Per-pixel maximum of two images of the same size (union of coverage); linear in their runs.
     static LayerImage maxOf(const LayerImage& a, const LayerImage& b);
+    // Per-pixel min(a, 255 - b): `a` with the coverage of `b` removed; linear in their runs.
+    static LayerImage minusOf(const LayerImage& a, const LayerImage& b);
 
     // Writes the whole image into `out` (width × height bytes, row-major).
     void decode(std::span<std::uint8_t> out) const;
@@ -53,6 +55,8 @@ public:
 
 private:
     void push(std::uint8_t value, std::uint32_t length);
+    template <typename Op>
+    static LayerImage combine(const LayerImage& a, const LayerImage& b, Op op);
     // Appends a run at the current position, keeping the lit statistics (any length, may span rows).
     void appendRun(std::uint8_t value, std::uint64_t length);
 

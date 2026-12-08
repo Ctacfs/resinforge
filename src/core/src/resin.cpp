@@ -45,6 +45,8 @@ constexpr ResinNumberField kFields[] = {
     {"normalLiftHeightMm", 0.5, 30, false, RF_DOUBLE(normalLiftHeightMm)},
     {"normalLiftSpeedMmS", 0.1, 20, false, RF_DOUBLE(normalLiftSpeedMmS)},
     {"retractSpeedMmS", 0.1, 20, false, RF_DOUBLE(retractSpeedMmS)},
+    {"xyCompensationMm", -0.5, 0.5, false, RF_DOUBLE(xyCompensationMm)},
+    {"elephantFootMm", 0, 1.0, false, RF_DOUBLE(elephantFootMm)},
 };
 
 #undef RF_DOUBLE

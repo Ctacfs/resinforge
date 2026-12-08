@@ -84,7 +84,8 @@ void LayerImage::appendRun(std::uint8_t value, std::uint64_t length)
     }
 }
 
-LayerImage LayerImage::maxOf(const LayerImage& a, const LayerImage& b)
+template <typename Op>
+LayerImage LayerImage::combine(const LayerImage& a, const LayerImage& b, Op op)
 {
     LayerImage out(a.m_width, a.m_height);
     const std::uint64_t total = std::uint64_t(a.m_width) * std::uint64_t(a.m_height);
@@ -104,7 +105,7 @@ LayerImage LayerImage::maxOf(const LayerImage& a, const LayerImage& b)
         if (ib < b.m_runs.size()) {
             step = std::min(step, leftB);
         }
-        const std::uint8_t v = std::max(va, vb);
+        const std::uint8_t v = op(va, vb);
         if (v == curValue) {
             curLength += step;
         } else {
@@ -124,6 +125,16 @@ LayerImage LayerImage::maxOf(const LayerImage& a, const LayerImage& b)
     out.m_rowsAppended = out.m_height;
     out.shrink();
     return out;
+}
+
+LayerImage LayerImage::maxOf(const LayerImage& a, const LayerImage& b)
+{
+    return combine(a, b, [](std::uint8_t va, std::uint8_t vb) { return std::max(va, vb); });
+}
+
+LayerImage LayerImage::minusOf(const LayerImage& a, const LayerImage& b)
+{
+    return combine(a, b, [](std::uint8_t va, std::uint8_t vb) { return std::min(va, std::uint8_t(255 - vb)); });
 }
 
 void LayerImage::decode(std::span<std::uint8_t> out) const

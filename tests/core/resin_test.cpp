@@ -91,7 +91,7 @@ TEST(ResinProfile, FieldTableCoversEveryNumber)
         f.set(r, f.integer ? 1 : (v += 0.125));
         EXPECT_DOUBLE_EQ(f.get(r), f.integer ? 1 : v) << f.key;
     }
-    EXPECT_EQ(resinNumberFields().size(), 13u);
+    EXPECT_EQ(resinNumberFields().size(), 15u);
     EXPECT_NE(findResinNumberField("retractSpeedMmS"), nullptr);
     EXPECT_EQ(findResinNumberField("nope"), nullptr);
 }
@@ -142,6 +142,8 @@ TEST(PrusaIniResin, RoundTrip)
     p.transitionLayers = 3;
     p.antiAliasing = 8;
     p.normalExposureS = 2.2;
+    p.xyCompensationMm = -0.04;
+    p.elephantFootMm = 0.15;
     const std::string ini = exportPrusaResin(p);
     EXPECT_EQ(ini.find("compatible_printers"), std::string::npos);
     const ResinImport r = importPrusaResins(ini, "x");

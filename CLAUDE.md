@@ -134,7 +134,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   profile store (`printerprofilestore.hpp`, `resinprofilestore.hpp`). App: `PrinterController` (QML `Printers`),
   `ResinController` (QML `Resins`: effective = stored + pending edits), `qml/PrinterSelector.qml`,
   `qml/PrinterManager.qml`, `qml/SlicePanel.qml`.
-- `src/core/slicer.hpp` — slicing (world-space triangles, per-layer buckets, scanline nonzero winding, coverage
+- `src/core/slicer.hpp` — slicing (world-space triangles, per-layer buckets, scanline nonzero winding, size
+  compensation as a second pass over capsules around the outline segments merged with `LayerImage::maxOf`/`minusOf`, coverage
   AA, thread pool, stop token); `layerimage.hpp` — RLE layers; `printstats.hpp` — time/volume (`elapsedSeconds`: time to each layer). App:
   `SliceController` (QML `Slicing`: job, outdated fingerprint, stats, `layerInfo` with the time to a layer; `autoSlice`
   bound to the Slice mode: debounced slicing when not current, `held` after a cancel/failure; `adopt()` takes the
