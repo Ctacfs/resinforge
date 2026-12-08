@@ -203,6 +203,7 @@ void SliceController::checkOutdated()
 void SliceController::updateStats()
 {
     if (!m_result) {
+        m_elapsed.clear();
         if (!m_stats.isEmpty()) {
             m_stats.clear();
             emit statsChanged();
@@ -210,6 +211,7 @@ void SliceController::updateStats()
         return;
     }
     const core::PrintStats s = core::computeStats(m_resins->effective(), m_areas, m_result->layerHeightMm);
+    m_elapsed = core::elapsedSeconds(m_resins->effective(), int(m_areas.size()));
     m_stats = {{QStringLiteral("layers"), s.layers},
                {QStringLiteral("heightMm"), s.heightMm},
                {QStringLiteral("volumeMl"), s.volumeMl},
@@ -347,9 +349,17 @@ QVariantMap SliceController::layerInfo(int layer) const
     if (!m_result || layer < 0 || layer >= layerCount()) {
         return {};
     }
+    const std::size_t i = std::size_t(layer);
+    const double elapsed = i < m_elapsed.size() ? m_elapsed[i] : 0.0;
+    const double total = m_elapsed.empty() ? 0.0 : m_elapsed.back();
     return {{QStringLiteral("number"), layer + 1},
             {QStringLiteral("heightMm"), double(layer + 1) * m_result->layerHeightMm},
-            {QStringLiteral("areaMm2"), m_areas[std::size_t(layer)]}};
+            {QStringLiteral("areaMm2"), m_areas[std::size_t(layer)]},
+            {QStringLiteral("elapsedS"), elapsed},
+            {QStringLiteral("totalS"), total},
+            // "after 1 h 12 min of 2 h 43 min": when this layer is finished.
+            {QStringLiteral("elapsedText"),
+             tr("after %1 of %2").arg(formatDuration(elapsed), formatDuration(total))}};
 }
 
 QString SliceController::outputExtension() const

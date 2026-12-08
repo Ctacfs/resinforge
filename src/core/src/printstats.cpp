@@ -17,8 +17,10 @@ double layerExposure(const ResinProfile& r, int layer)
     return r.normalExposureS;
 }
 
-double printSeconds(const ResinProfile& r, int layers)
+std::vector<double> elapsedSeconds(const ResinProfile& r, int layers)
 {
+    std::vector<double> out;
+    out.reserve(std::size_t(std::max(layers, 0)));
     double total = 0;
     for (int i = 0; i < layers; ++i) {
         const bool bottom = i < r.bottomLayers;
@@ -26,8 +28,15 @@ double printSeconds(const ResinProfile& r, int layers)
         const double liftSpeed = bottom ? r.bottomLiftSpeedMmS : r.normalLiftSpeedMmS;
         const double lightOff = bottom ? r.bottomLightOffS : r.normalLightOffS;
         total += layerExposure(r, i) + lightOff + lift / liftSpeed + lift / r.retractSpeedMmS;
+        out.push_back(total);
     }
-    return total;
+    return out;
+}
+
+double printSeconds(const ResinProfile& r, int layers)
+{
+    const auto e = elapsedSeconds(r, layers);
+    return e.empty() ? 0.0 : e.back();
 }
 
 PrintStats computeStats(const ResinProfile& r, const std::vector<double>& areas, double layerHeightMm)

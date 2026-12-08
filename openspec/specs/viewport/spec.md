@@ -153,6 +153,11 @@ ends when a file is opened. Navigation with the clip active SHALL keep the rende
 - **WHEN** the clip is active and the user slices and exports
 - **THEN** the layers are complete and the slice result is not outdated by moving the handles
 
+#### Scenario: Layer preview
+- **WHEN** the layer preview is shown in the Slice mode
+- **THEN** the slider in the same place has a single handle over the sliced layers for the previewed layer, and the
+  3D view's range comes back unchanged when the 3D view is shown again
+
 ### Requirement: Section under the cursor
 While the Section under the cursor switch is on, in every mode, while the cursor is over a model and no drag (gizmo,
 hole, support, handle or navigation) is in progress, the viewport SHALL draw

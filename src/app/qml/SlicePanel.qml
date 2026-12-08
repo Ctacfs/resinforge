@@ -313,36 +313,6 @@ Pane {
             color: "#ffcc80"
             wrapMode: Text.Wrap
         }
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: Slicing.previewActive
-            spacing: 2
-            RowLayout {
-                Layout.fillWidth: true
-                Slider {
-                    id: layerSlider
-                    objectName: "layerSlider"
-                    Layout.fillWidth: true
-                    from: 0
-                    to: Math.max(0, Slicing.layerCount - 1)
-                    stepSize: 1
-                    snapMode: Slider.SnapAlways
-                    wheelEnabled: true
-                    value: Slicing.currentLayer
-                    onMoved: Slicing.currentLayer = Math.round(value)
-                    Keys.onUpPressed: Slicing.currentLayer = Slicing.currentLayer + 1
-                    Keys.onDownPressed: Slicing.currentLayer = Slicing.currentLayer - 1
-                }
-            }
-            Label {
-                objectName: "layerInfo"
-                Layout.fillWidth: true
-                readonly property var info: { Slicing.currentLayer; Slicing.layerCount; return Slicing.layerInfo(Slicing.currentLayer) }
-                text: info.number ? qsTr("Layer %1 / %2 · %3 mm · %4 mm²").arg(info.number).arg(Slicing.layerCount)
-                                        .arg(Number(info.heightMm).toFixed(3)).arg(Number(info.areaMm2).toFixed(1)) : ""
-                font.pixelSize: 12
-            }
-        }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: palette.mid; Layout.topMargin: 4; Layout.bottomMargin: 2 }
 
         Label { text: qsTr("Resin"); font.bold: true }
