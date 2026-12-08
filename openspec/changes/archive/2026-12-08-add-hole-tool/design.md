@@ -51,8 +51,8 @@ start at the mouth (the format does not change). For a hole in a bottom face thi
 the plate up to the side exit; the part below the plate does not exist, so it is an open groove there.
 
 ### D7. X for models
-`Main.qml` gets an X shortcut for *Delete* enabled when the Hollow/Supports X shortcuts are not (no selected
-hole/channel/support) and no text field has focus.
+`Main.qml` gets an X shortcut for removing the selected models, enabled only in the Transform mode (decided in the
+manual check: no accidental model removal in Hollow/Supports). Delete keeps its per-mode behavior.
 
 ## Risks / Trade-offs
 

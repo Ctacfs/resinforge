@@ -22,7 +22,8 @@ select tool by default and an explicit "Add hole" tool.
   the surface; with E on, a semi-transparent channel runs from the active hole toward the cursor, and a click adds it.
 - **Channels start at the hole's mouth** (the contact point) instead of the point of the hole axis at the end
   point's height: the old rule made channels start at the hole's inner end or at its side, which was confusing.
-- **X deletes the selected models** (like Delete) when the mode has no selected hole or support for X.
+- **X deletes the selected models** (like Delete) in the Transform mode only, to avoid removing models by accident
+  in Hollow/Supports where X removes holes/supports.
 
 ## Capabilities
 

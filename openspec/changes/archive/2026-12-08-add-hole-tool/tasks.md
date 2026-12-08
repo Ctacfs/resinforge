@@ -11,4 +11,4 @@
 - [x] 2.1 GUI self-test `--self-test-hollow`: Select click on the model selects it without a hole, empty click clears, Add hole places (sticky), H/Esc leave it, mode switch resets it; existing steps use Add hole
 - [x] 2.2 README, CLAUDE.md (tools done; previews, channel start, X)
 - [x] 2.3 Self-tests: hole and channel preview (geometry under a hover ray, matches the click), X deletes a model in Transform and not while a hole is selected
-- [ ] 2.4 Manual check by the user
+- [x] 2.4 Manual check by the user
