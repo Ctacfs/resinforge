@@ -41,10 +41,17 @@ Pane {
         property string unit
         property int decimals: 2
         property real step: 0.1
+        // Shown with its value but disabled when the current printer cannot use it.
+        readonly property bool supported: Printers.unsupported.indexOf(key) < 0
         Layout.fillWidth: true
         spacing: 1
         RowLayout {
+            objectName: "row_" + row.key
             Layout.fillWidth: true
+            HoverHandler { id: rowHover; enabled: !row.supported }
+            ToolTip.visible: rowHover.hovered && !row.supported
+            ToolTip.text: row.supported ? "" : Printers.unsupportedHint(row.key)
+            ToolTip.delay: 300
             Rectangle {
                 objectName: "marker_" + row.key
                 implicitWidth: 4
@@ -68,9 +75,11 @@ Pane {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 font.bold: root.isModified(row.key)
+                opacity: row.supported ? 1 : 0.45
             }
             NumberField {
                 objectName: "param_" + row.key
+                enabled: row.supported
                 Layout.preferredWidth: 90
                 decimals: row.decimals
                 step: row.step

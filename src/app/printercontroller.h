@@ -25,6 +25,10 @@ class PrinterController : public QObject
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY profilesChanged)
     Q_PROPERTY(QStringList outputFormats READ outputFormats CONSTANT)
     Q_PROPERTY(QString directory READ directory CONSTANT)
+    // Resin options the current printer does not support (resin field keys).
+    Q_PROPERTY(QStringList unsupported READ unsupported NOTIFY currentChanged)
+    // All resin options for the manager's checklist: [{key, label}].
+    Q_PROPERTY(QVariantList resinOptions READ resinOptions CONSTANT)
 
 public:
     using PersistFn = std::function<void(const QString&)>;
@@ -42,6 +46,10 @@ public:
     QStringList warnings() const { return m_store.warnings(); }
     QStringList outputFormats() const;
     QString directory() const { return m_store.directory(); }
+    QStringList unsupported() const;
+    QVariantList resinOptions() const;
+    // Tooltip for an unsupported option of the current printer ("" when supported).
+    Q_INVOKABLE QString unsupportedHint(const QString& key) const;
     const resinforge::settings::PrinterProfileStore& store() const { return m_store; }
     // Adds `profile` as a user profile (project import); returns its id or an empty string.
     QString importProfile(const resinforge::core::PrinterProfile& profile);

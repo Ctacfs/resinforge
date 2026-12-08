@@ -17,6 +17,20 @@ double layerExposure(const ResinProfile& r, int layer)
     return r.normalExposureS;
 }
 
+ResinProfile printerAdjusted(const ResinProfile& resin, const PrinterProfile& printer)
+{
+    ResinProfile r = resin;
+    for (const std::string& key : printer.unsupportedResinFields) {
+        const ResinNumberField* f = findResinNumberField(key);
+        const char* fallback = resinFieldFallback(key);
+        const ResinNumberField* to = fallback ? findResinNumberField(fallback) : nullptr;
+        if (f && to) {
+            f->set(r, to->get(r));
+        }
+    }
+    return r;
+}
+
 std::vector<double> elapsedSeconds(const ResinProfile& r, int layers)
 {
     std::vector<double> out;

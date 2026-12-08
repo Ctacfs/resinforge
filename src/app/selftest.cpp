@@ -825,6 +825,23 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
             }
         }
         c->expect(printers->profiles().size() == 3, QStringLiteral("three profiles listed"));
+        // Unsupported resin options: saved with the profile, reported for the current printer.
+        c->expect(printers->currentId() == *tinyId, QStringLiteral("tiny printer current"));
+        const QVariantMap un = printers->save(
+            *tinyId, {{QStringLiteral("unsupported"), QStringList{QStringLiteral("bottomLiftSpeedMmS")}}});
+        c->expect(un.value("ok").toBool() &&
+                      printers->unsupported() == QStringList{QStringLiteral("bottomLiftSpeedMmS")},
+                  QStringLiteral("unsupported option saved (%1)").arg(printers->unsupported().join(u',')));
+        c->expect(printers->unsupportedHint(QStringLiteral("bottomLiftSpeedMmS"))
+                      .contains(QStringLiteral("uses the lift speed for all layers")),
+                  QStringLiteral("hint names the fallback: %1")
+                      .arg(printers->unsupportedHint(QStringLiteral("bottomLiftSpeedMmS"))));
+        c->expect(printers->unsupportedHint(QStringLiteral("bottomExposureS")).isEmpty(),
+                  QStringLiteral("no hint for a supported option"));
+        if (auto* managerWindow = window->findChild<QQuickWindow*>(QStringLiteral("printerManager"))) {
+            c->expect(managerWindow->findChild<QObject*>(QStringLiteral("unsupportedOptions")) != nullptr,
+                      QStringLiteral("manager shows the unsupported options"));
+        }
         // 5. Deleting the current profile falls back to the built-in one.
         const QVariantMap rm = printers->remove(*tinyId);
         c->expect(rm.value("ok").toBool(), QStringLiteral("delete: %1").arg(rm.value("error").toString()));
@@ -968,6 +985,25 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
         c->expect(resins->profiles().size() == 2, QStringLiteral("built-in + imported resin listed"));
         later(100);
     });
+    // Unsupported option on the built-in Photon Mono 4K: shown disabled with a tooltip; supported ones stay enabled.
+    steps->push_back([=] {
+        printers->select(resinforge::settings::PrinterProfileStore::defaultId());
+        later(200);
+    });
+    steps->push_back([=] {
+        auto* bottomOff = window->findChild<QQuickItem*>(QStringLiteral("param_bottomLightOffS"));
+        auto* normalOff = window->findChild<QQuickItem*>(QStringLiteral("param_normalLightOffS"));
+        c->expect(bottomOff && bottomOff->isVisible() && !bottomOff->isEnabled(),
+                  QStringLiteral("bottom light-off delay shown disabled on the Mono 4K"));
+        c->expect(normalOff && normalOff->isEnabled(), QStringLiteral("normal light-off delay enabled"));
+        const QString hint = printers->unsupportedHint(QStringLiteral("bottomLightOffS"));
+        c->expect(hint.contains(QStringLiteral("does not support")) &&
+                      hint.contains(QStringLiteral("light-off delay for all layers")),
+                  QStringLiteral("tooltip: %1").arg(hint));
+        auto* row = window->findChild<QQuickItem*>(QStringLiteral("row_bottomLightOffS"));
+        c->expect(row != nullptr, QStringLiteral("row with the tooltip"));
+        later(100);
+    });
     QTimer::singleShot(500, window, [next] { (*next)(); });
 }
 
@@ -1085,7 +1121,10 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                   QStringLiteral("preview slider on the viewport edge at the current layer"));
         // Time to a layer: matches the timing model; shown in the slider label.
         const int layer10 = std::min(9, slicing->layerCount() - 1);
-        const auto elapsed = resinforge::core::elapsedSeconds(resins->effective(), slicing->layerCount());
+        // As the printer runs it (the Mono 4K has one light-off delay for all layers).
+        const auto elapsed = resinforge::core::elapsedSeconds(
+            resinforge::core::printerAdjusted(resins->effective(), PrinterController::instance()->current()),
+            slicing->layerCount());
         const QVariantMap info = slicing->layerInfo(layer10);
         c->expect(std::abs(info.value(QStringLiteral("elapsedS")).toDouble() - elapsed[std::size_t(layer10)]) < 1e-6 &&
                       std::abs(info.value(QStringLiteral("totalS")).toDouble() - *printSeconds) < 1e-6,

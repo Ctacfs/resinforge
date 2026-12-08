@@ -102,6 +102,28 @@ TEST(PrinterProfileStore, BrokenFilesAreSkippedAndUnknownKeysKept)
     EXPECT_TRUE(saved.contains("\"newFlag\": true")) << saved.toStdString();
 }
 
+TEST(PrinterProfileStore, UnsupportedResinOptions)
+{
+    QTemporaryDir tmp;
+    writeFile(tmp.path() + "/old.json",
+              R"({"format":1,"kind":"printer","name":"Old","resolution":[100,200],"screenMm":[10,20],)"
+              R"("buildHeightMm":50,"outputFormat":"pwma"})");
+    PrinterProfileStore store(tmp.path());
+    const auto* old = store.find("user:old");
+    ASSERT_TRUE(old);
+    EXPECT_TRUE(old->profile.unsupportedResinFields.empty()); // missing: everything supported
+    const auto* builtin = store.find("builtin:anycubic-photon-mono-4k");
+    ASSERT_TRUE(builtin);
+    EXPECT_FALSE(builtin->profile.supportsResinField("bottomLightOffS"));
+    EXPECT_TRUE(builtin->profile.supportsResinField("normalLightOffS"));
+    core::PrinterProfile p = old->profile;
+    p.unsupportedResinFields = {"bottomLiftSpeedMmS", "futureOption"};
+    ASSERT_TRUE(store.save(old->id, p).ok());
+    PrinterProfileStore reloaded(tmp.path());
+    ASSERT_TRUE(reloaded.find("user:old"));
+    EXPECT_EQ(reloaded.find("user:old")->profile.unsupportedResinFields, p.unsupportedResinFields);
+}
+
 TEST(SettingsStore, CurrentPrinterRoundTrip)
 {
     QTemporaryDir tmp;

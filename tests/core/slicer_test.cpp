@@ -241,6 +241,23 @@ TEST(PrintStats, ElapsedTimeToALayer)
     EXPECT_EQ(core::printSeconds(r, 0), 0.0);
 }
 
+TEST(PrintStats, UnsupportedBottomOptionUsesTheNormalValue)
+{
+    core::ResinProfile r = core::genericMono4KResin();
+    r.transitionLayers = 0;
+    r.bottomLightOffS = 5;
+    r.normalLightOffS = 1;
+    const core::ResinProfile adjusted = core::printerAdjusted(r, core::photonMono4K());
+    EXPECT_EQ(adjusted.bottomLightOffS, 1.0);
+    EXPECT_EQ(adjusted.bottomLiftHeightMm, r.bottomLiftHeightMm); // supported: unchanged
+    // Spec example: 1 s of light-off for every layer, bottom layers included.
+    const double expected = 6 * (35 + 1.0 + 8 + 8 / 3.0) + 94 * (2.5 + 1.0 + 3 + 2);
+    EXPECT_NEAR(core::printSeconds(adjusted, 100), expected, 1e-9);
+    core::PrinterProfile all = core::photonMono4K();
+    all.unsupportedResinFields.clear();
+    EXPECT_EQ(core::printerAdjusted(r, all), r);
+}
+
 TEST(PrintStats, TransitionLayersInterpolate)
 {
     core::ResinProfile r = core::genericMono4KResin();

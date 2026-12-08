@@ -1,9 +1,12 @@
 #include "printercontroller.h"
 
 #include "resinforge/core/prusa_ini.hpp"
+#include "resinforge/core/resin.hpp"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJSEngine>
 #include <QQmlEngine>
 #include <QSaveFile>
@@ -111,6 +114,69 @@ void PrinterController::select(const QString& id)
     setCurrent(id, true);
 }
 
+namespace {
+QStringList toStringList(const std::vector<std::string>& v)
+{
+    QStringList out;
+    for (const auto& s : v) {
+        out.append(QString::fromStdString(s));
+    }
+    return out;
+}
+
+// Labels of the resin options as the Slice panel shows them.
+QString resinOptionLabel(const QString& key)
+{
+    static const QHash<QString, const char*> labels{
+        {QStringLiteral("layerHeightMm"), QT_TRANSLATE_NOOP("PrinterController", "Layer height")},
+        {QStringLiteral("antiAliasing"), QT_TRANSLATE_NOOP("PrinterController", "Anti-aliasing")},
+        {QStringLiteral("transitionLayers"), QT_TRANSLATE_NOOP("PrinterController", "Transition layers")},
+        {QStringLiteral("bottomLayers"), QT_TRANSLATE_NOOP("PrinterController", "Bottom layer count")},
+        {QStringLiteral("bottomExposureS"), QT_TRANSLATE_NOOP("PrinterController", "Bottom exposure")},
+        {QStringLiteral("bottomLightOffS"), QT_TRANSLATE_NOOP("PrinterController", "Bottom light-off delay")},
+        {QStringLiteral("bottomLiftHeightMm"), QT_TRANSLATE_NOOP("PrinterController", "Bottom lift height")},
+        {QStringLiteral("bottomLiftSpeedMmS"), QT_TRANSLATE_NOOP("PrinterController", "Bottom lift speed")},
+        {QStringLiteral("normalExposureS"), QT_TRANSLATE_NOOP("PrinterController", "Exposure")},
+        {QStringLiteral("normalLightOffS"), QT_TRANSLATE_NOOP("PrinterController", "Light-off delay")},
+        {QStringLiteral("normalLiftHeightMm"), QT_TRANSLATE_NOOP("PrinterController", "Lift height")},
+        {QStringLiteral("normalLiftSpeedMmS"), QT_TRANSLATE_NOOP("PrinterController", "Lift speed")},
+        {QStringLiteral("retractSpeedMmS"), QT_TRANSLATE_NOOP("PrinterController", "Retract speed")},
+        {QStringLiteral("xyCompensationMm"), QT_TRANSLATE_NOOP("PrinterController", "XY compensation")},
+        {QStringLiteral("elephantFootMm"), QT_TRANSLATE_NOOP("PrinterController", "Elephant foot")}};
+    const auto it = labels.constFind(key);
+    return it == labels.constEnd() ? key : QCoreApplication::translate("PrinterController", it.value());
+}
+} // namespace
+
+QStringList PrinterController::unsupported() const
+{
+    return toStringList(current().unsupportedResinFields);
+}
+
+QVariantList PrinterController::resinOptions() const
+{
+    QVariantList out;
+    for (const auto& f : core::resinNumberFields()) {
+        const QString key = QString::fromLatin1(f.key);
+        out.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("label"), resinOptionLabel(key)}});
+    }
+    return out;
+}
+
+QString PrinterController::unsupportedHint(const QString& key) const
+{
+    const core::PrinterProfile& p = current();
+    if (p.supportsResinField(key.toStdString())) {
+        return {};
+    }
+    QString hint = tr("%1 does not support this option.").arg(QString::fromStdString(p.name));
+    if (const char* fallback = core::resinFieldFallback(key.toStdString())) {
+        hint += QLatin1Char(' ') + tr("It uses the %1 for all layers.")
+                                       .arg(resinOptionLabel(QString::fromLatin1(fallback)).toLower());
+    }
+    return hint;
+}
+
 QVariantMap PrinterController::toMap(const settings::PrinterEntry& e)
 {
     const core::PrinterProfile& p = e.profile;
@@ -128,7 +194,8 @@ QVariantMap PrinterController::toMap(const settings::PrinterEntry& e)
             {QStringLiteral("mirrorX"), p.mirrorX},
             {QStringLiteral("mirrorY"), p.mirrorY},
             {QStringLiteral("portrait"), p.orientation == core::ImageOrientation::Portrait},
-            {QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat)}};
+            {QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat)},
+            {QStringLiteral("unsupported"), toStringList(p.unsupportedResinFields)}};
 }
 
 core::PrinterProfile PrinterController::fromMap(const QVariantMap& m, core::PrinterProfile p)
@@ -163,6 +230,12 @@ core::PrinterProfile PrinterController::fromMap(const QVariantMap& m, core::Prin
     str("model", p.model);
     str("notes", p.notes);
     str("outputFormat", p.outputFormat);
+    if (m.contains(QStringLiteral("unsupported"))) {
+        p.unsupportedResinFields.clear();
+        for (const QString& k : m.value(QStringLiteral("unsupported")).toStringList()) {
+            p.unsupportedResinFields.push_back(k.toStdString());
+        }
+    }
     integer("resolutionX", p.resolutionX);
     integer("resolutionY", p.resolutionY);
     num("screenWidthMm", p.screenWidthMm);

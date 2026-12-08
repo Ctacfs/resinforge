@@ -7,6 +7,7 @@
 
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace resinforge::core {
@@ -34,6 +35,8 @@ struct PrinterProfile
     bool mirrorY = false;
     ImageOrientation orientation = ImageOrientation::Landscape;
     std::string outputFormat; // e.g. "pwma"
+    // Resin options (resin field keys) the machine or its file format cannot use; shown disabled.
+    std::vector<std::string> unsupportedResinFields;
     // Keys this version does not know (from a newer profile file), written back unchanged.
     std::map<std::string, std::string> extra;
 
@@ -43,6 +46,7 @@ struct PrinterProfile
     [[nodiscard]] std::vector<FieldError> validate() const;
     // Same machine parameters (ignores name and free-text fields)?
     [[nodiscard]] bool sameGeometry(const PrinterProfile& o) const;
+    [[nodiscard]] bool supportsResinField(std::string_view key) const;
 
     bool operator==(const PrinterProfile&) const = default;
 };
