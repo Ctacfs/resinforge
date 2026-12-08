@@ -1,0 +1,16 @@
+## 1. Collapsible panels
+
+- [ ] 1.1 Settings `ui/leftCollapsed`, `ui/rightCollapsed` (`SettingsStore`, `Preferences`); tests
+- [ ] 1.2 `SidePanelTab.qml` and the layout in `Main.qml`: tab instead of the panel, animated width, collapse buttons, Ctrl+[ / Ctrl+]
+- [ ] 1.3 Mode panel name on the right tab; mode switches keep the state; panel shortcuts keep working
+
+## 2. Rulers
+
+- [ ] 2.1 `LayerPreviewItem`: plate size in mm of the shown result
+- [ ] 2.2 `LayerRulers.qml`: top and left rulers, tick steps by zoom, cursor marks, X/Y readout from the front-left corner
+
+## 3. Tests and docs
+
+- [ ] 3.1 Self-test: collapse/expand by key and click, viewport width, no vertex upload, persistence; ruler scale (a known feature's position in mm), tick step changes with zoom
+- [ ] 3.2 README, CLAUDE.md
+- [ ] 3.3 Manual check by the user
