@@ -5,6 +5,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include "test_env.hpp"
+
 #include <gtest/gtest.h>
 #include <random>
 #include <vector>
@@ -21,16 +23,7 @@ using namespace resinforge::core;
 #endif
 
 namespace {
-// True on CI runners (GitHub Actions sets CI). MSVC deprecates std::getenv (C4996).
-[[maybe_unused]] bool onCi()
-{
-#ifdef _MSC_VER
-    std::size_t size = 0;
-    return getenv_s(&size, nullptr, 0, "CI") == 0 && size > 0;
-#else
-    return std::getenv("CI") != nullptr;
-#endif
-}
+using resinforge::test::onCi;
 } // namespace
 
 namespace {

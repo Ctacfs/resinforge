@@ -1,5 +1,6 @@
 #include "mesh_generators.hpp"
 #include "resinforge/core/contours.hpp"
+#include "test_env.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -57,7 +58,7 @@ TEST(Contours, PerfTwoMillionTriangles)
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::printf("contours of %zu triangles: %.1f ms, %zu segments\n", mesh.triangleCount(), ms, s.size());
 #if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
-    if (!std::getenv("CI")) {
+    if (!resinforge::test::onCi()) {
         EXPECT_LT(ms, 40.0); // the cursor section must show within 50 ms
     }
 #endif
