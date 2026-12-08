@@ -179,6 +179,11 @@ int main(int argc, char* argv[])
         QStringLiteral("Development: layer range clip, section under the cursor, view cube; screenshot, exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(viewportToolsTestOption);
+    QCommandLineOption panelsTestOption(
+        QStringLiteral("self-test-panels"),
+        QStringLiteral("Development: collapsible side panels and layer preview rulers; screenshot, exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(panelsTestOption);
     QCommandLineOption supportEditingTestOption(
         QStringLiteral("self-test-support-editing"),
         QStringLiteral("Development: island check, tip drag, G move, apply to selected, "
@@ -431,6 +436,12 @@ int main(int argc, char* argv[])
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runViewSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
                             &supports, &resins, &slicing, parser.value(viewTestOption));
+        }
+    }
+    if (parser.isSet(panelsTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runPanelsSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene, &slicing,
+                              &resins, parser.value(panelsTestOption));
         }
     }
     if (parser.isSet(viewportToolsTestOption) && !engine.rootObjects().isEmpty()) {

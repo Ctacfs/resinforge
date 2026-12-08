@@ -40,6 +40,8 @@ void LayerPreviewItem::reload()
     }
     if (result.get() != m_resultId) {
         m_resultId = result.get();
+        m_plateWidthMm = result->width * result->pixelWidthMm;
+        m_plateDepthMm = result->height * result->pixelDepthMm;
         emit viewChanged(); // aspect may differ
     }
     QElapsedTimer t;

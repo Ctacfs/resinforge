@@ -358,6 +358,20 @@ void Preferences::setViewCollapsed(bool value)
     updateView(v);
 }
 
+void Preferences::setLeftPanelCollapsed(bool value)
+{
+    auto v = m_view;
+    v.leftPanelCollapsed = value;
+    updateView(v);
+}
+
+void Preferences::setRightPanelCollapsed(bool value)
+{
+    auto v = m_view;
+    v.rightPanelCollapsed = value;
+    updateView(v);
+}
+
 void Preferences::setPlatesCollapsed(bool value)
 {
     auto v = m_view;

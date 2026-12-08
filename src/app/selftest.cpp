@@ -3428,3 +3428,196 @@ void runViewportToolsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scen
     });
     (*next)();
 }
+
+void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                       SliceController* slicing, ResinController* resins, const QString& screenshot)
+{
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    Preferences* prefs = Preferences::instance();
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-panels: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-panels:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > waitMs(timeoutMs)) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(30, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto findItem = std::make_shared<std::function<QQuickItem*(QQuickItem*, const QString&)>>();
+    *findItem = [findItem](QQuickItem* item, const QString& name) -> QQuickItem* {
+        if (item->objectName() == name) {
+            return item;
+        }
+        for (QQuickItem* child : item->childItems()) {
+            if (QQuickItem* found = (*findItem)(child, name)) {
+                return found;
+            }
+        }
+        return nullptr;
+    };
+    auto item = [=](const QString& name) { return (*findItem)(window->contentItem(), name); };
+    auto key = [=](Qt::Key k, Qt::KeyboardModifiers mods, const QString& text) {
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyPress, k, mods, text);
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyRelease, k, mods, text);
+    };
+    auto clickItem = [=](QQuickItem* it) {
+        const QPointF p = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, p, window->mapToGlobal(p), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress);
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, p, window->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease);
+    };
+    auto moveTo = [=](QPointF scenePos) {
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, scenePos, window->mapToGlobal(scenePos), Qt::NoButton, Qt::NoButton, QEvent::MouseMove);
+    };
+    auto width0 = std::make_shared<double>(0);
+    auto uploads = std::make_shared<quint64>(0);
+    auto stepAtFit = std::make_shared<double>(0);
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    steps->push_back([=] {
+        activateAndWait(window);
+        c->expect(!prefs->leftPanelCollapsed() && !prefs->rightPanelCollapsed(), QStringLiteral("panels open at start"));
+        auto* side = item(QStringLiteral("modePanelSide"));
+        c->expect(side && side->x() < viewport->mapToScene({0, 0}).x(), QStringLiteral("mode panel on the left"));
+        auto* common = item(QStringLiteral("scenePanelSide"));
+        c->expect(common && common->mapToScene({0, 0}).x() > viewport->mapToScene({viewport->width(), 0}).x() - 1,
+                  QStringLiteral("common panel on the right"));
+        auto* cube = item(QStringLiteral("viewCube"));
+        c->expect(cube && cube->mapToScene({0, 0}).x() > viewport->mapToScene({viewport->width() / 2, 0}).x(),
+                  QStringLiteral("view cube on the right"));
+        *width0 = viewport->width();
+        *uploads = viewport->vertexUploads();
+        key(Qt::Key_BracketLeft, Qt::ControlModifier, QStringLiteral("["));
+        c->expect(prefs->leftPanelCollapsed(), QStringLiteral("Ctrl+[ collapses the mode panel"));
+        later(500);
+    });
+    steps->push_back([=] {
+        c->expect(viewport->width() > *width0 + 300,
+                  QStringLiteral("viewport grows (%1 → %2)").arg(*width0).arg(viewport->width()));
+        auto* tab = item(QStringLiteral("modePanelSideTab"));
+        c->expect(tab && tab->isVisible(), QStringLiteral("left tab shown"));
+        // The collapsed mode panel's shortcuts still work: H in the Hollow mode.
+        window->setProperty("mode", QStringLiteral("hollow"));
+        auto* hollow = HollowController::instance();
+        const bool before = hollow && hollow->adding();
+        key(Qt::Key_H, Qt::NoModifier, QStringLiteral("h"));
+        c->expect(hollow && hollow->adding() != before, QStringLiteral("H works with the panel collapsed"));
+        if (hollow) {
+            hollow->setAdding(false);
+        }
+        window->setProperty("mode", QStringLiteral("transform"));
+        c->expect(prefs->leftPanelCollapsed(), QStringLiteral("mode switches keep it collapsed"));
+        if (tab) {
+            clickItem(tab);
+        }
+        c->expect(!prefs->leftPanelCollapsed(), QStringLiteral("a click on the tab expands it"));
+        key(Qt::Key_BracketRight, Qt::ControlModifier, QStringLiteral("]"));
+        c->expect(prefs->rightPanelCollapsed(), QStringLiteral("Ctrl+] collapses the common panel"));
+        later(500);
+    });
+    steps->push_back([=] {
+        c->expect(viewport->width() > *width0 + 200,
+                  QStringLiteral("viewport grows on the right (%1 → %2)").arg(*width0).arg(viewport->width()));
+        prefs->sync();
+        const auto stored = resinforge::settings::SettingsStore(prefs->fileName()).loadView();
+        c->expect(stored.rightPanelCollapsed && !stored.leftPanelCollapsed, QStringLiteral("collapse state persisted"));
+        key(Qt::Key_BracketRight, Qt::ControlModifier, QStringLiteral("]"));
+        c->expect(!prefs->rightPanelCollapsed(), QStringLiteral("Ctrl+] expands again"));
+        c->expect(viewport->vertexUploads() == *uploads,
+                  QStringLiteral("no vertex upload for panel changes (%1 → %2)")
+                      .arg(*uploads)
+                      .arg(viewport->vertexUploads()));
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+        resins->setField(QStringLiteral("layerHeightMm"), 0.2);
+        resins->setField(QStringLiteral("antiAliasing"), 2);
+#else
+        (void)resins;
+#endif
+        window->setProperty("mode", QStringLiteral("slice"));
+        slicing->slice();
+        waitFor([=] { return !slicing->busy() && slicing->hasResult(); }, 80000, QStringLiteral("slicing finished"));
+    });
+    steps->push_back([=] {
+        slicing->setPreviewActive(true);
+        later(400);
+    });
+    // Rulers: scale from the sliced plate, readout at a known point, finer ticks when zoomed in.
+    steps->push_back([=] {
+        auto* preview = item(QStringLiteral("layerPreview"));
+        auto* rulers = item(QStringLiteral("layerRulers"));
+        c->expect(preview && rulers && rulers->isVisible(), QStringLiteral("rulers shown in the preview"));
+        if (!preview || !rulers) {
+            finish();
+            return;
+        }
+        const double plateW = preview->property("plateWidthMm").toDouble();
+        const auto plate = PrinterController::instance()->current().buildVolume();
+        c->expect(std::abs(plateW - plate.width) < 0.01,
+                  QStringLiteral("plate width of the result %1 = printer %2").arg(plateW).arg(plate.width));
+        const QRectF img = preview->property("imageRect").toRectF();
+        // A point 30 mm right of and 20 mm above the front-left corner.
+        const double scale = img.width() / plateW;
+        const QPointF local(img.x() + 30 * scale, img.y() + img.height() - 20 * scale);
+        moveTo(preview->mapToScene(local));
+        QTimer::singleShot(100, window, [=] {
+            const double x = rulers->property("cursorXmm").toDouble(), y = rulers->property("cursorYmm").toDouble();
+            c->expect(std::abs(x - 30) < 0.2 && std::abs(y - 20) < 0.2,
+                      QStringLiteral("cursor readout X %1 Y %2 (expected 30, 20)").arg(x).arg(y));
+            *stepAtFit = rulers->property("step").toDouble();
+            // Zoom in a lot with the wheel over the preview.
+            for (int i = 0; i < 12; ++i) {
+                QWheelEvent wheel(local, preview->mapToGlobal(local), QPoint(), QPoint(0, 120), Qt::NoButton,
+                                  Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(preview, &wheel);
+            }
+            later(200);
+        });
+    });
+    steps->push_back([=] {
+        auto* rulers = item(QStringLiteral("layerRulers"));
+        const double step = rulers->property("step").toDouble();
+        qInfo("self-test-panels: ruler step at fit %.1f mm, zoomed %.1f mm", *stepAtFit, step);
+        c->expect(step < *stepAtFit, QStringLiteral("finer ticks when zoomed in (%1 → %2)").arg(*stepAtFit).arg(step));
+        const double x = rulers->property("cursorXmm").toDouble(), y = rulers->property("cursorYmm").toDouble();
+        c->expect(std::abs(x - 30) < 0.2 && std::abs(y - 20) < 0.2,
+                  QStringLiteral("zoom towards the cursor keeps the readout (X %1 Y %2)").arg(x).arg(y));
+        later(200);
+    });
+    (*next)();
+}

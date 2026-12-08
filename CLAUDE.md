@@ -65,6 +65,9 @@ Development options of the app (also usable for automated checks):
 - `--self-test-view <png>`: View block on an asymmetric sphere with supports: panel buttons, three model states by
   pixel, hidden models not clickable, clicks through hidden supports, slice not outdated by view changes,
   persistence, no vertex upload; exit 0/1.
+- `--self-test-panels <png>`: side panels on their sides, Ctrl+[ / Ctrl+] and tab click (viewport width, no upload, H
+  still works collapsed, persistence); layer preview rulers (plate width of the result, cursor readout in mm, finer
+  ticks when zoomed); exit 0/1.
 - `--self-test-viewport-tools <png>`: layer range clip (cap pixel from the top, picking through the cut, no upload),
   section under the cursor (area vs. the layer contour, 50 ms budget, switch, hidden by the wheel), view cube (Top,
   Front, edge click, orbit center kept), clip reset for a new file; exit 0/1.
@@ -97,6 +100,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 | `macos` | Apple Clang + Qt 6.8, `release`, unit tests | manual, or PRs labeled `ci:macos` |
 
 - CI builds with `-DRESINFORGE_WARNINGS_AS_ERRORS=ON`.
+- Check for CI with `resinforge::test::onCi()` (`tests/core/test_env.hpp`) or `onCi()` in self-tests, never
+  `std::getenv` (MSVC C4996 is an error with warnings as errors).
 - Speed budgets are not enforced on CI (`CI` is set by GitHub Actions): self-tests only log timings and wait 10×
   longer. Run both suites locally before pushing; that is where performance is checked.
 - Windows/macOS triggers are limited because the repo is private (paid minutes). When it becomes
@@ -170,6 +175,6 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 - `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML. `SceneController` (QML `Scene`)
   owns the scene, file loading and the model list; `TransformController` (QML `Transform`) edits the single selected
   model. QML singletons are created in `main()` and must not be default-constructible (QML would otherwise
-  construct its own instance instead of calling `create()`). Left panel: `qml/ScenePanel.qml`; mode panels:
+  construct its own instance instead of calling `create()`). Common panel (right): `qml/ScenePanel.qml`; side panels collapse via `qml/SidePanel.qml`; mode panels (left):
   `qml/*Panel.qml`.
 - `tests/app` — GUI smoke tests (CTest, opt-in via `RESINFORGE_GUI_TESTS`).

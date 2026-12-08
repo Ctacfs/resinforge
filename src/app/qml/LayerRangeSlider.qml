@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Layer range slider on the left edge of the viewport: two handles cut the view by height (bottom and top
+// Layer range slider on the right edge of the viewport (handle labels on its left): two handles cut the view by height (bottom and top
 // layer). The scale is layers of the viewport's layer height; the ends mean no clip. View only.
 Item {
     id: root
@@ -22,7 +22,7 @@ Item {
         orientation: Qt.Vertical
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.left: parent.left
+        anchors.right: parent.right
         width: 28
         from: 0
         to: root.viewport.layerCount
@@ -60,7 +60,7 @@ Item {
     component HandleLabel: Label {
         required property int layerNo
         required property real handleY
-        x: slider.width + 4
+        x: slider.x - width - 4
         y: slider.y + handleY - height / 2
         text: qsTr("%1\n%2 mm").arg(layerNo).arg((layerNo * root.viewport.layerHeight).toFixed(2))
         font.pixelSize: 11

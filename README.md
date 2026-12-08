@@ -60,7 +60,7 @@ the orbit button, wheel direction, zoom to cursor and orbit speed. The defaults 
 ## Models on the plate
 
 Open (several files at once) and drag & drop **add** models to the plate; each new model is placed at a
-free spot. The left panel lists all models (⚠ marks a model outside the build volume) and is the same in
+free spot. The common panel on the right lists all models (⚠ marks a model outside the build volume) and is the same in
 every mode; click a row or the model in the viewport to select it, Ctrl/Shift+click for several.
 *Arrange* (Transform mode, Move section) lays out all models in rows; the spacing field next to it is the same
 value as in *Preferences → Models* (5 mm by default);
@@ -69,7 +69,7 @@ undo history.
 
 ## Transform mode
 
-The mode bar at the top switches between *Transform*, *Hollow*, *Supports* and *Slice* (Ctrl+1 … Ctrl+4; Cmd on macOS). In Transform mode the right panel moves, rotates and scales the selected model (with
+The mode bar at the top switches between *Transform*, *Hollow*, *Supports* and *Slice* (Ctrl+1 … Ctrl+4; Cmd on macOS). In Transform mode the mode panel on the left moves, rotates and scales the selected model (with
 none or several selected it shows a hint):
 
 - **Move**: X/Y are the model's footprint center relative to the plate center, Z its lowest point
@@ -105,9 +105,12 @@ drag to pan, double-click to fit.
 16 grey levels (the format's limit); the printer profile's mirroring is applied (the built-in Mono 4K mirrors
 X, like PrusaSlicer's Anycubic profiles). Other formats will follow.
 
+In the layer preview, rulers along the top and left edges show mm from the plate's front-left corner (X to the right,
+Y up); they follow zoom and pan, and the cursor's X and Y are shown where they meet.
+
 ## Slice mode: resins
 
-The *Slice* mode's right panel holds the resin profile: layer height, anti-aliasing, transition layers,
+The *Slice* mode's panel holds the resin profile: layer height, anti-aliasing, transition layers,
 bottom and normal layers (count, exposure, light-off delay, lift height and speed) and retract speed.
 Resins tuned for the current printer (*Best for*) come first in the list; a hint appears when the chosen
 resin is not tuned for the printer. **Changes apply at once without touching the profile**: changed fields
@@ -131,7 +134,13 @@ SLA printers (for example PrusaSlicer's own `AnycubicSLA.ini`) and tells you whi
 *Export PrusaSlicer…* writes a profile PrusaSlicer can load as an SLA printer. Fields PrusaSlicer has no
 place for travel as `; resinforge.…` comment lines, so a round trip keeps everything.
 
-## Left panel: View and Plates
+## Side panels
+
+The panel of the active mode is on the left, under the mode buttons; the common panel (View, Plates) is on the right.
+Either collapses to a narrow tab (the ‹ / › button, a click on the tab, Ctrl+[ for the left one, Ctrl+] for the right
+one); the 3D view takes the space, and the state is remembered. Shortcuts of a collapsed mode panel keep working.
+
+## Common panel: View and Plates
 
 The **View** block sets each kind of object — models, plate, raft, support stems, support tips, drain holes — to visible (●),
 semi-transparent (◐) or hidden (○); one slider sets the opacity of semi-transparent objects. Hidden objects are not
@@ -144,13 +153,13 @@ between runs.
 
 ## Viewport tools
 
-- **Layer range slider** (left edge of the 3D view, every mode): two handles cut the view by height, in layers of the
+- **Layer range slider** (right edge of the 3D view, every mode): two handles cut the view by height, in layers of the
   current resin's layer height; the cut shows in orange. The wheel over the slider moves the nearer handle by one
   layer, a double-click returns it to its end. View only: slicing and export do not change; clicks go through the cut
   part. A newly opened file starts without a cut.
 - **Section under the cursor** (every mode, switch in the View block): the outline of the layer at the height of the
   point under the cursor, with its area, layer number and height. Hidden while dragging or navigating.
-- **View cube** (top left): turns with the camera; click a face to look at that side, an edge or a corner for the view
+- **View cube** (top right): turns with the camera; click a face to look at that side, an edge or a corner for the view
   between them. The orbit center stays.
 
 ## Hollow mode
