@@ -731,8 +731,12 @@ std::optional<core::HoleCylinder> HollowController::previewFor(core::Vec3d origi
         return std::nullopt;
     }
     dir = core::normalize(dir);
-    const auto surface =
-        viewHidden(core::ViewCategory::Models) ? std::nullopt : core::castRay(*all, origin, dir);
+    std::optional<core::SurfaceHit> surface;
+    if (!viewHidden(core::ViewCategory::Models)) {
+        surface = core::castRay(*all, origin, dir);
+    }
+    // Plain copies: GCC 13 reports the optional's members as maybe uninitialized otherwise.
+    const core::ObjectId hitObject = surface ? (*all)[surface->objectIndex].object->id : core::ObjectId{0};
     if (m_growing) {
         if (m_selection.empty()) {
             return std::nullopt;
@@ -745,7 +749,7 @@ std::optional<core::HoleCylinder> HollowController::previewFor(core::Vec3d origi
         }
         const core::WorldTransform w = m_scene->worldTransform(*obj);
         owner = objId;
-        if (surface && (*all)[surface->objectIndex].object->id == objId) {
+        if (surface && hitObject == objId) {
             core::DrainHole h = *hole;
             h.channels = {surface->local};
             return core::holeCylinders(h, w.linear, w.translation).back();
@@ -766,7 +770,11 @@ std::optional<core::HoleCylinder> HollowController::previewFor(core::Vec3d origi
     if (const auto hole = pickHole(origin, dir); hole && hole->t <= surface->t + 1.0) {
         return std::nullopt; // a click would select that hole
     }
-    const core::SceneObject& obj = *(*all)[surface->objectIndex].object;
+    const core::SceneObject* hit = m_scene->scene().find(hitObject);
+    if (!hit) {
+        return std::nullopt;
+    }
+    const core::SceneObject& obj = *hit;
     core::DrainHole h;
     h.at = surface->local;
     h.diameter = m_diameter;
