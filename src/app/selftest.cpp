@@ -2846,6 +2846,21 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     steps->push_back([=] {
         qInfo("self-test-hollow: trapped check in %lld ms (incl. %d ms debounce), %.0f mm³",
               checkStart->elapsed(), HollowController::kDebounceMs, hollow->trapped()[0].volumeMm3);
+        // Select tool (default): a click selects the model without a hole, empty space clears the selection.
+        auto* addButton = window->findChild<QObject*>(QStringLiteral("addHole"));
+        c->expect(!hollow->adding() && addButton && !addButton->property("checked").toBool(),
+                  QStringLiteral("Select tool by default"));
+        scene->clearSelection();
+        clickFrom({-1, 0, 0}, 0);
+        c->expect(holes().empty() && scene->scene().selection().size() == 1 && !hollow->stale(),
+                  QStringLiteral("Select click selects the model, no hole"));
+        hollow->click(*center + core::Vec3d{0, 200, 0}, {0, 1, 0}, false); // pointing away from the model
+        c->expect(scene->scene().selection().empty(),
+                  QStringLiteral("empty click clears the model selection"));
+        // Add hole (H): sticky, Esc leaves it.
+        hollow->toggleAdding();
+        c->expect(hollow->adding() && addButton && addButton->property("checked").toBool(),
+                  QStringLiteral("H turns Add hole on"));
         // A hole on the side reaches the cavity (depth = wall + 1 mm).
         clickFrom({-1, 0, 0}, 0);
         auto* viewport = window->findChild<ViewportItem*>(QStringLiteral("viewport"));
@@ -3046,8 +3061,15 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     steps->push_back([=] {
         c->expect(*object().hollow == *saved, QStringLiteral("hollow settings, holes and infill round trip"));
         c->expect(object().hollow->infill.enabled, QStringLiteral("infill reopened"));
+        // Esc leaves Add hole (after the selection is gone), and leaving the mode resets the tool.
+        hollow->setAdding(true);
+        hollow->clearSelection();
+        hollow->cancel();
+        c->expect(!hollow->adding(), QStringLiteral("Esc leaves Add hole"));
+        hollow->setAdding(true);
         // Supports: none where the whole contact patch falls into the bottom hole, one just beside it.
         window->setProperty("mode", QStringLiteral("supports"));
+        c->expect(!hollow->adding(), QStringLiteral("leaving the Hollow mode resets Add hole"));
         waitFor([=] { return supports->placed().has_value(); }, 20000, QStringLiteral("BVH prepared again"));
     });
     steps->push_back([=] {

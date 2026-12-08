@@ -49,6 +49,7 @@ class HollowController : public QObject
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool channelSelected READ channelSelected NOTIFY selectionChanged)
     Q_PROPERTY(bool growing READ growing NOTIFY toolChanged)
+    Q_PROPERTY(bool adding READ adding WRITE setAdding NOTIFY toolChanged) // Add hole tool (else Select)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(bool checkEnabled READ checkEnabled NOTIFY trappedChanged)
     Q_PROPERTY(bool checking READ checking NOTIFY trappedChanged)
@@ -83,6 +84,9 @@ public:
     int selectedCount() const { return static_cast<int>(m_selection.size()); }
     bool channelSelected() const { return m_channel.has_value(); }
     bool growing() const { return m_growing; }
+    bool adding() const { return m_adding; }
+    void setAdding(bool on);
+    Q_INVOKABLE void toggleAdding() { setAdding(!m_adding); }
     QString message() const { return m_message; }
 
     Q_INVOKABLE void setHollowEnabled(bool on);
@@ -94,7 +98,7 @@ public:
     Q_INVOKABLE int applyToSelected();
     Q_INVOKABLE int deleteSelected();
     Q_INVOKABLE void clearSelection();
-    Q_INVOKABLE void cancel(); // Esc: drag, E, then the selection
+    Q_INVOKABLE void cancel(); // Esc: drag, E, the Add hole tool, then the selection
     Q_INVOKABLE void startGrow();
     Q_INVOKABLE void stopGrow();
 
@@ -202,6 +206,7 @@ private:
     Preferences* m_preferences;
     bool m_active = false;
     bool m_growing = false;
+    bool m_adding = false; // Add hole tool; Select otherwise (reset when the mode is left)
     double m_diameter = 3.0;
     double m_depth = 3.0;
     bool m_depthEdited = false;

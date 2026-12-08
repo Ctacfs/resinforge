@@ -146,7 +146,8 @@ between runs.
 
 The Hollow panel edits the selected model (or the only one): the **Hollow** switch and the **wall thickness** (default
 2 mm). Slicing then clears the inside of the model farther than the wall from its surface (measured in 3D, across
-layers), so floors and ceilings keep the wall too; parts thinner than twice the wall stay solid. A click on the model
+layers), so floors and ceilings keep the wall too; parts thinner than twice the wall stay solid. A click on a model
+selects it; with **Add hole** on (button in the panel or **H**; it stays on until pressed again or Esc) a click
 places a **drain hole** (diameter and depth from the panel, default 3 mm and wall + 1 mm) along the surface normal;
 click a hole to select it (Ctrl+click adds), drag a selected hole to slide it, drag the handle at the end of its tail
 to tilt it about its contact point (up to 80° from the surface; *Reset direction* undoes that), **X** or Delete removes, *Apply to

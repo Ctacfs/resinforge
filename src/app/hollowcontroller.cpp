@@ -110,8 +110,9 @@ void HollowController::setActive(bool active)
     m_active = active;
     if (!active) {
         endDrag(true);
-        if (m_growing) {
+        if (m_growing || m_adding) {
             m_growing = false;
+            m_adding = false;
             emit toolChanged();
         }
     } else if (m_supports) {
@@ -334,6 +335,8 @@ void HollowController::cancel()
         endDrag(true);
     } else if (m_growing) {
         stopGrow();
+    } else if (m_adding) {
+        setAdding(false);
     } else {
         clearSelection();
     }
@@ -424,6 +427,16 @@ void HollowController::startGrow()
         emit toolChanged();
     }
     setMessage(tr("Click the model where the channel should come out (Esc stops)"));
+}
+
+void HollowController::setAdding(bool on)
+{
+    if (on == m_adding) {
+        return;
+    }
+    m_adding = on;
+    emit toolChanged();
+    setMessage({});
 }
 
 void HollowController::stopGrow()
@@ -520,9 +533,18 @@ void HollowController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
     }
     if (!surface) {
         clearSelection();
+        if (!m_adding) {
+            m_scene->clearSelection();
+        }
         return;
     }
     const core::SceneObject& obj = *(*all)[surface->objectIndex].object;
+    if (!m_adding) { // Select tool: the model only
+        clearSelection();
+        setMessage({});
+        m_scene->selectObject(obj.id, Qt::NoModifier);
+        return;
+    }
     core::HollowState s = obj.hollow ? *obj.hollow : core::HollowState{};
     core::DrainHole h;
     h.id = s.nextId++;

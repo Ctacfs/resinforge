@@ -45,8 +45,14 @@ Pane {
         onActivated: Hollow.startGrow()
     }
     Shortcut {
+        objectName: "addHoleShortcut"
+        sequence: "H"
+        enabled: root.visible
+        onActivated: Hollow.toggleAdding()
+    }
+    Shortcut {
         sequence: "Esc"
-        enabled: root.visible && (Hollow.selectedCount > 0 || Hollow.growing)
+        enabled: root.visible && (Hollow.selectedCount > 0 || Hollow.growing || Hollow.adding)
         onActivated: Hollow.cancel()
     }
 
@@ -147,6 +153,17 @@ Pane {
 
             MenuSeparator { Layout.fillWidth: true }
             Label { text: qsTr("Drain holes"); font.bold: true }
+            Button {
+                objectName: "addHole"
+                text: qsTr("Add hole")
+                checkable: true
+                checked: Hollow.adding
+                Layout.fillWidth: true
+                onToggled: Hollow.adding = checked
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Clicks on a model place drain holes while this is on (H; Esc leaves it)")
+            }
             ValueRow {
                 label: qsTr("Diameter")
                 key: "diameter"
@@ -186,7 +203,9 @@ Pane {
                 font.pointSize: 8.5
                 text: Hollow.growing
                       ? qsTr("E: click the model where a channel from the active hole should come out. Esc or right button stops.")
-                      : qsTr("Click the model to place a drain hole (it becomes active). Click a hole to select it, Ctrl+click to add to the selection; drag a selected hole to move it and the handle at the end of its tail to tilt it, X or Delete removes, E adds channels to the active hole (for models printed on the plate).")
+                      : Hollow.adding
+                      ? qsTr("Add hole: click the model to place a drain hole (it becomes active); H or Esc returns to selecting. Drag a selected hole to move it and the handle at the end of its tail to tilt it, X or Delete removes, E adds channels to the active hole (for models printed on the plate).")
+                      : qsTr("Click a model to select it, a hole to select the hole (Ctrl+click adds to the selection). Press Add hole (H) to place drain holes. Drag a selected hole to move it and the handle at the end of its tail to tilt it, X or Delete removes, E adds channels to the active hole.")
             }
             Label {
                 objectName: "hollowMessage"
