@@ -184,6 +184,12 @@ int main(int argc, char* argv[])
         QStringLiteral("Development: collapsible side panels and layer preview rulers; screenshot, exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(panelsTestOption);
+    QCommandLineOption autoSliceTestOption(
+        QStringLiteral("self-test-auto-slice"),
+        QStringLiteral("Development: automatic slicing in the Slice mode and the result shared with the island "
+                       "check; screenshot, exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(autoSliceTestOption);
     QCommandLineOption supportEditingTestOption(
         QStringLiteral("self-test-support-editing"),
         QStringLiteral("Development: island check, tip drag, G move, apply to selected, "
@@ -436,6 +442,11 @@ int main(int argc, char* argv[])
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runViewSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
                             &supports, &resins, &slicing, parser.value(viewTestOption));
+        }
+    }
+    if (parser.isSet(autoSliceTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runAutoSliceSelfTest(window, &scene, &resins, &slicing, parser.value(autoSliceTestOption));
         }
     }
     if (parser.isSet(panelsTestOption) && !engine.rootObjects().isEmpty()) {

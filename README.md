@@ -91,12 +91,14 @@ to snap (1 mm, the rotation step, 5 %); Esc or the right button cancels a drag; 
 
 ## Slice mode: slicing and layer preview
 
-*Slice* (top of the Slice panel) cuts all models on the plate into layers with the current printer and
-resin, in the background with a progress bar and *Cancel*. Each layer is rasterized at the printer's
+The Slice mode slices automatically: when you open it without a current result, and after a change of the models,
+printer, layer height or anti-aliasing once the value is committed (Enter or leaving the field), in the background with
+progress and *Cancel*. After a cancel it waits ("Not sliced", with a *Slice* button) until the next change. The
+Supports mode's island check and the Slice mode share the result when the settings match, so switching between them
+does not slice twice. Each layer is rasterized at the printer's
 resolution with the resin's anti-aliasing (nonzero winding, so overlapping models and nested shells fill
 correctly). The panel then shows the estimated print time, layer count and height, resin volume and the
-largest layer. Moving models or changing the printer, layer height or anti-aliasing marks the result as
-outdated; exposure and motion changes only update the statistics. *Layers* switches the view to a 2D
+largest layer. Exposure and motion changes only update the statistics. *Layers* switches the view to a 2D
 preview of one layer: the layer slider on the right edge of the view (or ↑/↓, PgUp/PgDn, mouse wheel on the
 slider), wheel zoom towards the cursor, drag to pan, double-click to fit. The slider's label and the info line show
 when the layer is finished ("after 1 h 12 min of 2 h 43 min", from the print time model, updated on resin edits).

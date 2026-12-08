@@ -56,6 +56,9 @@ Development options of the app (also usable for automated checks):
 - `--self-test-slice <png>`: slices the given model, checks layer count and a layer's area against the analytic
   value, the layer preview (viewport slider, wheel, time to a layer vs the timing model, 3D clip kept), statistics on resin edits, `.pwma` export + read back, outdated state (export
   blocked), cancel, empty plate; exit 0/1.
+- `--self-test-auto-slice <png>`: slicing on entering the Slice mode, typing does not slice and Enter does, two quick
+  changes slice once, cancel holds ("Not sliced"), Export disabled while slicing, result shared with the island check
+  both ways; exit 0/1.
 - `--self-test-project <png>`: save/reopen (placement, resin edits, modified marker and undo), bundle, missing
   and changed linked files with Locate, resin checksum warning, then a recovery copy and a simulated crash;
   `--self-test-recovery <png>` is the next start (restore offer, restore); exit 0/1.
@@ -133,7 +136,9 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   `qml/PrinterManager.qml`, `qml/SlicePanel.qml`.
 - `src/core/slicer.hpp` — slicing (world-space triangles, per-layer buckets, scanline nonzero winding, coverage
   AA, thread pool, stop token); `layerimage.hpp` — RLE layers; `printstats.hpp` — time/volume (`elapsedSeconds`: time to each layer). App:
-  `SliceController` (QML `Slicing`: job, outdated fingerprint, stats, `layerInfo` with the time to a layer),
+  `SliceController` (QML `Slicing`: job, outdated fingerprint, stats, `layerInfo` with the time to a layer; `autoSlice`
+  bound to the Slice mode: debounced slicing when not current, `held` after a cancel/failure; `adopt()` takes the
+  island check's slice with the same fingerprint, and the check reuses a current Slice result),
   `LayerPreviewItem` (QML `LayerPreview`; its layer slider is `LayerRangeSlider.qml` in single mode on the viewport's
   right edge; rulers `qml/LayerRulers.qml`).
 - `src/core/formats/anycubic.hpp` — Anycubic `.pwma` writer/reader (port of UVtools' `AnycubicFile`, PW0 RLE,

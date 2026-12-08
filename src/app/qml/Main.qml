@@ -730,6 +730,12 @@ ApplicationWindow {
                 anchors.bottomMargin: 60
                 implicitWidth: 200
             }
+            // Automatic slicing while the Slice mode is shown.
+            Binding {
+                target: Slicing
+                property: "autoSlice"
+                value: window.mode === "slice"
+            }
             Binding {
                 target: viewport
                 property: "layerHeight"

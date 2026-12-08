@@ -195,15 +195,33 @@ Pane {
         anchors.fill: parent
         spacing: 6
 
-        // --- Slicing: action, progress, outdated notice, statistics, layer preview ---
+        // --- Slicing (automatic in this mode): progress + Cancel, "Not sliced" + Slice after a cancel or a
+        // failure, statistics, layer preview ---
         RowLayout {
             Layout.fillWidth: true
+            Label {
+                objectName: "notSliced"
+                Layout.fillWidth: true
+                visible: !Slicing.busy && Slicing.held
+                text: qsTr("Not sliced")
+                color: "#ffb74d"
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: !Slicing.busy && !Slicing.held
+                text: Scene.count === 0 ? qsTr("Add a model to slice.") : (Slicing.hasResult ? qsTr("Sliced") : "")
+                opacity: 0.7
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: Slicing.busy
+                text: qsTr("Slicing… %1 %").arg(Math.round(Slicing.progress * 100))
+            }
             Button {
                 objectName: "sliceButton"
-                Layout.fillWidth: true
-                highlighted: !Slicing.busy && (!Slicing.hasResult || Slicing.outdated)
-                text: Slicing.busy ? qsTr("Cancel") : (Slicing.hasResult && !Slicing.outdated ? qsTr("Slice again") : qsTr("Slice"))
-                enabled: Slicing.busy || Scene.count > 0
+                visible: Slicing.busy || (Slicing.held && Scene.count > 0)
+                highlighted: !Slicing.busy
+                text: Slicing.busy ? qsTr("Cancel") : qsTr("Slice")
                 onClicked: Slicing.busy ? Slicing.cancel() : Slicing.slice()
             }
             Button {
@@ -271,8 +289,8 @@ Pane {
         Label {
             objectName: "outdatedNotice"
             Layout.fillWidth: true
-            visible: Slicing.hasResult && Slicing.outdated && !Slicing.busy
-            text: qsTr("The models, printer or layer settings changed: the slice result is outdated.")
+            visible: Slicing.hasResult && Slicing.outdated && !Slicing.busy && Slicing.held
+            text: qsTr("The models, printer or layer settings changed since this result.")
             color: "#ffb74d"
             wrapMode: Text.Wrap
             font.pixelSize: 12
