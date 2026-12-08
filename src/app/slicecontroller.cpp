@@ -105,6 +105,87 @@ SliceController::SliceController(SceneController* scene, PrinterController* prin
             updateStats();
         });
     }
+    // Automatic slicing: the same changes that outdate a result schedule a slice (resin fields commit on Enter or
+    // focus loss, so typing does not slice; the debounce merges quick changes).
+    m_autoTimer.setSingleShot(true);
+    m_autoTimer.setInterval(300);
+    connect(&m_autoTimer, &QTimer::timeout, this, [this] {
+        if (m_auto && !m_held && needsSlice()) {
+            startSlice();
+        }
+    });
+    if (m_scene) {
+        connect(m_scene, &SceneController::objectsChanged, this, &SliceController::scheduleAuto);
+    }
+    if (m_printers) {
+        connect(m_printers, &PrinterController::printerChanged, this, &SliceController::scheduleAuto);
+    }
+    if (m_resins) {
+        connect(m_resins, &ResinController::valuesChanged, this, &SliceController::scheduleAuto);
+        connect(m_resins, &ResinController::currentChanged, this, &SliceController::scheduleAuto);
+    }
+}
+
+void SliceController::setAutoSlice(bool on)
+{
+    if (on == m_auto) {
+        return;
+    }
+    m_auto = on;
+    if (!on) {
+        m_autoTimer.stop();
+    }
+    emit autoChanged();
+    scheduleAuto();
+}
+
+bool SliceController::needsSlice() const
+{
+    if (!m_scene || m_scene->scene().objects().empty()) {
+        return false;
+    }
+    const Fingerprint fp = fingerprint();
+    if (m_job) {
+        return !(m_job->fingerprint == fp);
+    }
+    return !m_result || !(m_resultFingerprint == fp);
+}
+
+void SliceController::setHeld(bool on)
+{
+    if (on != m_held) {
+        m_held = on;
+        emit autoChanged();
+    }
+}
+
+void SliceController::scheduleAuto()
+{
+    if (!m_auto) {
+        return;
+    }
+    if (m_held && !(fingerprint() == m_heldFingerprint)) {
+        setHeld(false); // a relevant change after a cancel or a failure
+    }
+    if (!m_held && needsSlice()) {
+        m_autoTimer.start(); // restarts the debounce
+    }
+}
+
+void SliceController::adopt(std::shared_ptr<const core::SliceResult> result, const Fingerprint& fp)
+{
+    if (!result || !(fp == fingerprint()) || (m_result && m_resultFingerprint == fp)) {
+        return;
+    }
+    if (m_job) {
+        if (!(m_job->fingerprint == fp)) {
+            return; // slicing something newer
+        }
+        stopJob(); // the same slice is already made
+    }
+    m_autoTimer.stop();
+    setResult(std::move(result), fp);
+    emit stateChanged();
 }
 
 SliceController::~SliceController()
@@ -236,10 +317,18 @@ void SliceController::stopJob()
 
 void SliceController::slice()
 {
+    setHeld(false); // an explicit slice resumes automatic slicing
+    startSlice();
+}
+
+void SliceController::startSlice()
+{
+    m_autoTimer.stop();
     // Drop retired jobs that have ended (joining them is instant).
     std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
     stopJob();
     if (m_scene->scene().objects().empty()) {
+        m_heldFingerprint = fingerprint();
         m_message = tr("Nothing to slice: the plate is empty.");
         emit stateChanged();
         emit sliceFinished(false);
@@ -249,6 +338,7 @@ void SliceController::slice()
     job->fingerprint = fingerprint();
     core::SliceInput input = makeInput();
     m_job = job;
+    ++m_jobsStarted;
     m_message.clear();
     m_progressValue = 0;
     QPointer<SliceController> self(this);
@@ -286,12 +376,24 @@ void SliceController::finish(Job* job, std::shared_ptr<core::SliceResult> result
     m_progressTimer.stop();
     if (!result) {
         m_message = tr("Slicing failed: the models are outside the printable area or below the plate.");
+        m_heldFingerprint = fp; // no automatic retry until something changes
+        setHeld(true);
         emit stateChanged();
         emit sliceFinished(false);
         return;
     }
+    setResult(result, fp);
+    emit stateChanged();
+    emit sliceFinished(true);
+    std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
+    scheduleAuto(); // the scene may have changed while slicing
+}
+
+void SliceController::setResult(std::shared_ptr<const core::SliceResult> result, const Fingerprint& fp)
+{
     m_result = result;
     m_resultFingerprint = fp;
+    m_message.clear();
     m_exportMessage.clear();
     m_exportError = false;
     m_areas.clear();
@@ -311,9 +413,6 @@ void SliceController::finish(Job* job, std::shared_ptr<core::SliceResult> result
     if (wasOutdated != m_outdated) {
         emit outdatedChanged();
     }
-    emit stateChanged();
-    emit sliceFinished(true);
-    std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
 }
 
 void SliceController::cancel()
@@ -322,6 +421,9 @@ void SliceController::cancel()
         return;
     }
     stopJob();
+    m_autoTimer.stop();
+    m_heldFingerprint = fingerprint();
+    setHeld(true); // no automatic slicing until the next relevant change
     m_message = tr("Slicing cancelled.");
     emit stateChanged();
     emit sliceFinished(false);

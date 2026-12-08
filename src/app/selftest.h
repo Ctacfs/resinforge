@@ -107,6 +107,12 @@ void runViewportToolsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scen
 void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                        SliceController* slicing, ResinController* resins, const QString& screenshot);
 
+// --self-test-auto-slice: needs one model (sphere) and isolated --config/--profiles-dir/--recovery-dir. Slicing on
+// entering the Slice mode, re-slice only after a committed field (not while typing), debounce, cancel holds,
+// Export disabled while slicing, result shared with the island check both ways; exit 0/1.
+void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinController* resins,
+                          SliceController* slicing, const QString& screenshot);
+
 // --self-test-view: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
 // View block: hide / fade each category (pixel checks), buttons in the panel, persistence, clicks through
 // hidden supports, hidden models not clickable, slicing unaffected, no vertex upload on toggles; exit 0/1.

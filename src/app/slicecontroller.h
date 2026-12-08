@@ -43,6 +43,10 @@ class SliceController : public QObject
     Q_PROPERTY(QString exportBlocker READ exportBlocker NOTIFY exportChanged)
     Q_PROPERTY(QString outputExtension READ outputExtension NOTIFY exportChanged)
     Q_PROPERTY(QString suggestedFileName READ suggestedFileName NOTIFY exportChanged)
+    // Automatic slicing (bound to "the Slice mode is shown"): slices when there is no current result, debounced.
+    Q_PROPERTY(bool autoSlice READ autoSlice WRITE setAutoSlice NOTIFY autoChanged)
+    // Automatic slicing paused after a user cancel or a failure, until the next relevant change or slice().
+    Q_PROPERTY(bool held READ held NOTIFY autoChanged)
 
 public:
     SliceController(SceneController* scene, PrinterController* printers, ResinController* resins,
@@ -74,6 +78,8 @@ public:
     void setCurrentLayer(int layer);
 
     std::shared_ptr<const resinforge::core::SliceResult> result() const { return m_result; }
+    // The current result was made from these settings.
+    bool resultMatches(const Fingerprint& fp) const { return m_result && m_resultFingerprint == fp; }
 
     bool exporting() const { return m_export != nullptr; }
     double exportProgress() const { return m_exportProgress; }
@@ -88,6 +94,14 @@ public:
 
     Q_INVOKABLE void slice();
     Q_INVOKABLE void cancel();
+    bool autoSlice() const { return m_auto; }
+    void setAutoSlice(bool on);
+    bool held() const { return m_held; }
+    // Number of slicing jobs started (for tests).
+    int jobsStarted() const { return m_jobsStarted; }
+    // Takes a result made elsewhere (the island check) when it matches the current settings and this controller
+    // has no current one. The result is immutable and shared.
+    void adopt(std::shared_ptr<const resinforge::core::SliceResult> result, const Fingerprint& fingerprint);
     // Layer number (1-based in the text), height of the layer top in mm and lit area in mm².
     Q_INVOKABLE QVariantMap layerInfo(int layer) const;
 
@@ -104,6 +118,7 @@ signals:
     void exportProgressChanged();
     // Emitted (for tests) when an export ends.
     void exportFinished(bool ok, const QString& path);
+    void autoChanged();
 
 private:
     struct Job;
@@ -112,7 +127,13 @@ private:
     void checkOutdated();
     void updateStats();
     void finish(Job* job, std::shared_ptr<resinforge::core::SliceResult> result);
+    void setResult(std::shared_ptr<const resinforge::core::SliceResult> result, const Fingerprint& fp);
+    // Starts the debounce when automatic slicing is on and the result is not current.
+    void scheduleAuto();
+    bool needsSlice() const;
+    void setHeld(bool on);
     void stopJob();
+    void startSlice();
 
     SceneController* m_scene;
     PrinterController* m_printers;
@@ -135,4 +156,9 @@ private:
     bool m_exportError = false;
     bool m_previewActive = false;
     int m_currentLayer = 0;
+    bool m_auto = false;
+    bool m_held = false;
+    Fingerprint m_heldFingerprint;
+    QTimer m_autoTimer;
+    int m_jobsStarted = 0;
 };

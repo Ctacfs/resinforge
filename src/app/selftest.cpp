@@ -3665,3 +3665,164 @@ void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContro
     });
     (*next)();
 }
+
+void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinController* resins,
+                          SliceController* slicing, const QString& screenshot)
+{
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-auto-slice: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-auto-slice:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > waitMs(timeoutMs)) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(20, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto key = [=](Qt::Key k, const QString& text) {
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyPress, k, Qt::NoModifier, text);
+        QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, QEvent::KeyRelease, k, Qt::NoModifier, text);
+    };
+    auto current = [=] { return slicing->resultMatches(slicing->fingerprint()) && !slicing->busy(); };
+    auto jobs = std::make_shared<int>(0);
+    auto reused = std::make_shared<int>(0);
+    IslandController* islands = IslandController::instance();
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+    const double h1 = 0.2, h2 = 0.25, h3 = 0.3; // debug builds: coarse layers (same code paths)
+#else
+    const double h1 = 0.05, h2 = 0.1, h3 = 0.08;
+#endif
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    // Entering the Slice mode slices once, without a click.
+    steps->push_back([=] {
+        activateAndWait(window);
+        resins->setField(QStringLiteral("layerHeightMm"), h1);
+#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+        resins->setField(QStringLiteral("antiAliasing"), 2);
+#endif
+        c->expect(!slicing->hasResult() && slicing->jobsStarted() == 0, QStringLiteral("nothing sliced outside the mode"));
+        window->setProperty("mode", QStringLiteral("slice"));
+        waitFor(current, 80000, QStringLiteral("slice on entering the mode"));
+    });
+    // Typing in a field does not slice; Enter commits and slices once.
+    steps->push_back([=] {
+        c->expect(slicing->jobsStarted() == 1, QStringLiteral("one slice on entering (%1)").arg(slicing->jobsStarted()));
+        *jobs = slicing->jobsStarted();
+        auto* field = window->findChild<QQuickItem*>(QStringLiteral("param_layerHeightMm"));
+        c->expect(field != nullptr, QStringLiteral("layer height field"));
+        if (field) {
+            field->forceActiveFocus();
+            QMetaObject::invokeMethod(field, "selectAll");
+            for (const QChar ch : QString::number(h2)) {
+                key(ch == u'.' ? Qt::Key_Period : Qt::Key(Qt::Key_0 + ch.digitValue()), QString(ch));
+            }
+        }
+        later(800);
+    });
+    steps->push_back([=] {
+        c->expect(slicing->jobsStarted() == *jobs && !slicing->busy(), QStringLiteral("typing does not slice"));
+        key(Qt::Key_Return, QStringLiteral("\r"));
+        c->expect(std::abs(resins->effective().layerHeightMm - h2) < 1e-9,
+                  QStringLiteral("Enter commits the layer height (%1)").arg(resins->effective().layerHeightMm));
+        waitFor([=] { return slicing->jobsStarted() > *jobs && current(); }, 80000,
+                QStringLiteral("re-slice after Enter"));
+    });
+    // Debounce: two quick changes slice once.
+    steps->push_back([=] {
+        c->expect(slicing->jobsStarted() == *jobs + 1 && std::abs(slicing->result()->layerHeightMm - h2) < 1e-9,
+                  QStringLiteral("one re-slice with the new layer height"));
+        *jobs = slicing->jobsStarted();
+        resins->setField(QStringLiteral("layerHeightMm"), h1);
+        resins->setField(QStringLiteral("antiAliasing"), resins->effective().antiAliasing == 2 ? 4 : 2);
+        waitFor([=] { return slicing->jobsStarted() > *jobs && current(); }, 80000,
+                QStringLiteral("re-slice after two quick changes"));
+    });
+    steps->push_back([=] {
+        later(600);
+    });
+    // Cancel holds automatic slicing until the next change; Export is disabled while slicing.
+    steps->push_back([=] {
+        c->expect(slicing->jobsStarted() == *jobs + 1,
+                  QStringLiteral("two quick changes slice once (%1 jobs)").arg(slicing->jobsStarted() - *jobs));
+        *jobs = slicing->jobsStarted();
+        resins->setField(QStringLiteral("layerHeightMm"), h3);
+        waitFor([=] { return slicing->busy(); }, 5000, QStringLiteral("automatic slice started"));
+    });
+    steps->push_back([=] {
+        c->expect(!slicing->exportBlocker().isEmpty(), QStringLiteral("Export disabled while slicing"));
+        slicing->cancel();
+        c->expect(slicing->held(), QStringLiteral("cancel holds automatic slicing"));
+        later(800);
+    });
+    steps->push_back([=] {
+        c->expect(slicing->jobsStarted() == *jobs + 1 && !slicing->busy(), QStringLiteral("no restart after the cancel"));
+        auto* notSliced = window->findChild<QQuickItem*>(QStringLiteral("notSliced"));
+        auto* button = window->findChild<QQuickItem*>(QStringLiteral("sliceButton"));
+        c->expect(notSliced && notSliced->isVisible() && button && button->isVisible() &&
+                      button->property("text").toString() == QStringLiteral("Slice"),
+                  QStringLiteral("\"Not sliced\" with a Slice button"));
+        resins->setField(QStringLiteral("layerHeightMm"), h2); // the next change resumes it
+        waitFor([=] { return !slicing->held() && current(); }, 80000, QStringLiteral("a change resumes slicing"));
+    });
+    // Slice → island check: the check reuses the current slice.
+    steps->push_back([=] {
+        *reused = islands ? islands->slicesReused() : 0;
+        window->setProperty("mode", QStringLiteral("supports"));
+        waitFor([=] { return islands && islands->checked() && !islands->checking(); }, 80000,
+                QStringLiteral("island check finished"));
+    });
+    // Island check → Slice: a change in Supports, the check slices; Slice shows that result without a job.
+    steps->push_back([=] {
+        c->expect(islands && islands->slicesReused() == *reused + 1, QStringLiteral("island check reused the slice"));
+        resins->setField(QStringLiteral("layerHeightMm"), h1);
+        waitFor([=] { return islands && !islands->checking() && islands->checked(); }, 80000,
+                QStringLiteral("island check after the change"));
+    });
+    steps->push_back([=] {
+        *jobs = slicing->jobsStarted();
+        window->setProperty("mode", QStringLiteral("slice"));
+        c->expect(current(), QStringLiteral("Slice shows the island check's result at once"));
+        later(700);
+    });
+    steps->push_back([=] {
+        c->expect(slicing->jobsStarted() == *jobs, QStringLiteral("no slicing on entering with a shared result"));
+        slicing->setPreviewActive(true);
+        later(300);
+    });
+    (*next)();
+}

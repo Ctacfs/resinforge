@@ -45,6 +45,8 @@ public:
     bool enabled() const;
     bool checking() const { return m_job != nullptr || m_debounce.isActive(); }
     bool checked() const { return m_checked; }
+    // Checks that used the Slice mode's result instead of slicing (for tests).
+    int slicesReused() const { return m_slicesReused; }
     bool stale() const { return !m_checked && !m_islands.empty(); }
     // Marker positions with the models' current transforms (markers of removed models are dropped).
     std::vector<resinforge::core::Vec3d> markerPositions() const;
@@ -88,4 +90,5 @@ private:
     bool m_checked = false;
     std::vector<resinforge::core::Island> m_islands;
     std::vector<resinforge::core::AnchoredMarker> m_anchors; // per island
+    int m_slicesReused = 0;
 };
