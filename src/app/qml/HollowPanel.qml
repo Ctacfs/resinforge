@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ResinForge
 
-// Hollow mode side panel: the selected model's Hollow switch and wall, values for new drain holes (Apply to
+// Hollow mode side panel: the selected model's Hollow switch, wall and infill, values for new drain holes (Apply to
 // selected), hints for placing holes and channels, and the closed cavity ("trapped resin") list.
 Pane {
     id: root
@@ -95,6 +95,53 @@ Pane {
                     wrapMode: Text.WordWrap
                     color: "#ffcc80"
                     text: qsTr("Hollow is off: the drain holes of this model are kept but not cut")
+                }
+            }
+
+            ColumnLayout {
+                objectName: "infillSection"
+                visible: Hollow.hasTarget && Hollow.hollowEnabled
+                Layout.fillWidth: true
+                spacing: 4
+                MenuSeparator { Layout.fillWidth: true }
+                Label { text: qsTr("Infill"); font.bold: true }
+                CheckBox {
+                    objectName: "infillEnabled"
+                    text: qsTr("Infill")
+                    checked: Hollow.infillEnabled
+                    onToggled: Hollow.setInfillEnabled(checked)
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("Pillars with 45° cross braces inside the cavity: they hold the ceiling without supports inside")
+                }
+                ColumnLayout {
+                    enabled: Hollow.infillEnabled
+                    Layout.fillWidth: true
+                    spacing: 4
+                    ValueRow {
+                        label: qsTr("Cell size")
+                        key: "infillCell"
+                        step: 0.5
+                        value: Hollow.infillCell
+                        onCommitted: v => Hollow.setInfillCell(v)
+                    }
+                    ValueRow {
+                        label: qsTr("Strut diameter")
+                        key: "infillStrut"
+                        value: Hollow.infillStrut
+                        onCommitted: v => Hollow.setInfillStrut(v)
+                    }
+                    CheckBox {
+                        objectName: "infillBraces"
+                        text: qsTr("Cross braces")
+                        checked: Hollow.infillBraces
+                        onToggled: Hollow.setInfillBraces(checked)
+                    }
+                    Label {
+                        objectName: "infillShare"
+                        opacity: 0.7
+                        text: qsTr("≈ %1 % of the cavity").arg(Math.round(Hollow.infillShare * 100))
+                    }
                 }
             }
 

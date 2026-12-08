@@ -15,6 +15,7 @@
 #include <QVariantList>
 #include <QVector3D>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -38,6 +39,11 @@ class HollowController : public QObject
     Q_PROPERTY(bool hollowEnabled READ hollowEnabled NOTIFY targetChanged)
     Q_PROPERTY(double wall READ wall NOTIFY targetChanged)
     Q_PROPERTY(int holeCount READ holeCount NOTIFY targetChanged)
+    Q_PROPERTY(bool infillEnabled READ infillEnabled NOTIFY targetChanged)
+    Q_PROPERTY(double infillCell READ infillCell NOTIFY targetChanged)
+    Q_PROPERTY(double infillStrut READ infillStrut NOTIFY targetChanged)
+    Q_PROPERTY(bool infillBraces READ infillBraces NOTIFY targetChanged)
+    Q_PROPERTY(double infillShare READ infillShare NOTIFY targetChanged) // estimate, 0..1
     Q_PROPERTY(double holeDiameter READ holeDiameter WRITE setHoleDiameter NOTIFY newHoleChanged)
     Q_PROPERTY(double holeDepth READ holeDepth WRITE setHoleDepth NOTIFY newHoleChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
@@ -64,6 +70,11 @@ public:
     QString targetName() const;
     bool hollowEnabled() const;
     double wall() const;
+    bool infillEnabled() const { return infill().enabled; }
+    double infillCell() const { return infill().cellMm; }
+    double infillStrut() const { return infill().strutMm; }
+    bool infillBraces() const { return infill().braces; }
+    double infillShare() const;
     int holeCount() const;
     double holeDiameter() const { return m_diameter; }
     void setHoleDiameter(double mm);
@@ -76,6 +87,10 @@ public:
 
     Q_INVOKABLE void setHollowEnabled(bool on);
     Q_INVOKABLE void setWall(double mm);
+    Q_INVOKABLE void setInfillEnabled(bool on);
+    Q_INVOKABLE void setInfillCell(double mm);
+    Q_INVOKABLE void setInfillStrut(double mm);
+    Q_INVOKABLE void setInfillBraces(bool on);
     Q_INVOKABLE int applyToSelected();
     Q_INVOKABLE int deleteSelected();
     Q_INVOKABLE void clearSelection();
@@ -173,6 +188,8 @@ private:
               bool gesture = false);
     void setSelection(std::vector<HoleRef> s);
     void setMessage(const QString& text);
+    resinforge::core::InfillSettings infill() const; // the target's, or the defaults
+    void editInfill(const std::function<void(resinforge::core::InfillSettings&)>& change);
     void onSceneChanged();
     void schedule();
     void startCheck();

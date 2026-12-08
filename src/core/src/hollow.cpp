@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <barrier>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -24,6 +25,9 @@ std::string HollowState::validate() const
     if (!finite(wall) || wall < kMinWall - 1e-9 || wall > kMaxWall + 1e-9) {
         return "wall thickness out of range";
     }
+    if (auto e = infill.validate(); !e.empty()) {
+        return e;
+    }
     for (const DrainHole& h : holes) {
         if (!finite(h.diameter) || h.diameter < kMinDiameter - 1e-9 || h.diameter > kMaxDiameter + 1e-9) {
             return "hole diameter out of range";
@@ -45,6 +49,90 @@ std::string HollowState::validate() const
         }
     }
     return {};
+}
+
+std::string InfillSettings::validate() const
+{
+    if (!std::isfinite(cellMm) || cellMm < kMinCell - 1e-9 || cellMm > kMaxCell + 1e-9) {
+        return "infill cell size out of range";
+    }
+    if (!std::isfinite(strutMm) || strutMm < kMinStrut - 1e-9 || strutMm > kMaxStrut + 1e-9) {
+        return "infill strut diameter out of range";
+    }
+    if (strutMm >= cellMm * 0.5) {
+        return "infill struts must be thinner than half the cell size";
+    }
+    return {};
+}
+
+double infillFillShare(const InfillSettings& infill)
+{
+    const double r = infill.strutMm * 0.5, s = infill.cellMm;
+    // Per cell: one pillar of length s, and with braces four diagonals of length s·√2 (two per owned face).
+    const double length = s * (1.0 + (infill.braces ? 4.0 * std::sqrt(2.0) : 0.0));
+    return std::clamp(3.14159265358979323846 * r * r * length / (s * s * s), 0.0, 1.0);
+}
+
+bool insideLattice(const InfillLattice& L, Vec3d p, double extra)
+{
+    const double s = L.cellMm, r = L.radiusMm + extra;
+    auto m = [s](double t) { return t - s * std::round(t / s); };
+    const double u = p.x - L.anchor.x, v = p.y - L.anchor.y, w = p.z - L.anchor.z;
+    const double mu = m(u), mv = m(v);
+    if (mu * mu + mv * mv <= r * r) {
+        return true;
+    }
+    if (!L.braces) {
+        return false;
+    }
+    // Distance to a 45° line in the plane v ≡ 0 (or u ≡ 0) is |m(u ∓ w)| / √2; the strut is a cylinder around
+    // it.
+    const double r2 = r * r;
+    auto brace = [&](double across, double along) {
+        if (across * across > r2) {
+            return false;
+        }
+        const double a = m(along - w), b = m(along + w);
+        return across * across + 0.5 * std::min(a * a, b * b) <= r2;
+    };
+    return brace(mv, u) || brace(mu, v);
+}
+
+void latticeRow(const InfillLattice& L, double y, double z, double x0, double dx, int n, std::uint8_t* out,
+                double extra)
+{
+    const double s = L.cellMm, r = L.radiusMm + extra, r2 = r * r;
+    auto m = [s](double t) { return t - s * std::round(t / s); };
+    const double v = y - L.anchor.y, w = z - L.anchor.z, mv = m(v);
+    // Intervals [A.x + offset + k·s − half, … + half] along x.
+    auto fill = [&](double offset, double half) {
+        const double c0 = L.anchor.x + offset, xa = x0, xb = x0 + n * dx;
+        const long long ka = (long long)std::floor((xa - c0 - half) / s),
+                        kb = (long long)std::ceil((xb - c0 + half) / s);
+        for (long long k = ka; k <= kb; ++k) {
+            const double c = c0 + double(k) * s;
+            const int ia = std::max(0, int(std::ceil((c - half - x0) / dx - 0.5)));
+            const int ib = std::min(n - 1, int(std::floor((c + half - x0) / dx - 0.5)));
+            if (ib >= ia) {
+                std::memset(out + ia, 1, std::size_t(ib - ia + 1));
+            }
+        }
+    };
+    if (mv * mv <= r2) {
+        fill(0.0, std::sqrt(r2 - mv * mv)); // pillars
+        if (L.braces) {
+            const double half = std::sqrt(2.0 * (r2 - mv * mv)); // braces in the plane v ≡ 0
+            fill(w, half);
+            fill(-w, half);
+        }
+    }
+    if (L.braces) {
+        const double a = m(v - w), b = m(v + w),
+                     q = 0.5 * std::min(a * a, b * b); // braces in the planes u ≡ 0
+        if (q <= r2) {
+            fill(0.0, std::sqrt(r2 - q));
+        }
+    }
 }
 
 void holeFrame(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation, Vec3d& contact,
@@ -395,6 +483,7 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
         std::vector<int> v;
         std::vector<float> z;
         std::vector<std::uint8_t> row;
+        std::vector<std::uint8_t> lattice; // lattice pixels of one region row
     };
     std::vector<Scratch> scratch(static_cast<std::size_t>(threads));
     const int lineMax = std::max({gx, gy, chunk + 2 * W + 2});
@@ -508,6 +597,16 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
         }
     };
 
+    // Lattice (cavity value 2 = kept lattice cell, 3 = candidate while filtering): `below` is the support
+    // mask (solid model or kept lattice) of the z cell under the current chunk.
+    const std::optional<InfillLattice>& lattice = P.lattice;
+    const double latticeExtra = 0.5 * std::sqrt(cx * cx + cy * cy + cz * cz);
+    std::vector<std::uint8_t> below(lattice ? cells : 0, 0);
+    auto inHole = [&](Vec3d p) {
+        return std::any_of(P.holes.begin(), P.holes.end(),
+                           [&](const HoleCylinder& c) { return insideCylinder(c, p); });
+    };
+
     UnionFind uf;
     std::vector<std::vector<Run>> prevRuns(static_cast<std::size_t>(gy));
     const double cellVolume = cx * cy * cz;
@@ -601,12 +700,99 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
             return std::nullopt;
         }
 
+        if (lattice) {
+            // Candidates: cavity cells near the lattice (radius enlarged by half a cell diagonal) outside
+            // holes.
+            parallelFor(k1 - k0, threads, [&](int i, int) {
+                auto& cav = cavity[std::size_t(i)];
+                const double z = cellZ(k0 + i);
+                std::vector<std::uint8_t> mask(static_cast<std::size_t>(gx));
+                for (int iy = 0; iy < gy; ++iy) {
+                    const double y = cellY(iy);
+                    std::fill(mask.begin(), mask.end(), std::uint8_t(0));
+                    latticeRow(*lattice, y, z, cellX(0) - 0.5 * cx, cx, gx, mask.data(), latticeExtra);
+                    for (int ix = 0; ix < gx; ++ix) {
+                        std::uint8_t& v = cav[std::size_t(iy) * std::size_t(gx) + std::size_t(ix)];
+                        if (v == 1 && mask[std::size_t(ix)] && !inHole({cellX(ix), y, z})) {
+                            v = 3;
+                        }
+                    }
+                }
+            });
+            // Support filter, bottom to top: a candidate stays when a 3×3 neighbourhood below is solid. Each
+            // thread owns a strip of rows; a barrier per z cell makes the row below complete before the next
+            // z cell.
+            const int strips = std::clamp(threads, 1, gy);
+            std::barrier sync(strips);
+            auto filter = [&](int strip) {
+                const int ya = int((long long)gy * strip / strips),
+                          yb = int((long long)gy * (strip + 1) / strips);
+                for (int k = k0; k < k1; ++k) {
+                    auto& cav = cavity[std::size_t(k - k0)];
+                    for (int iy = ya; iy < yb; ++iy) {
+                        for (int ix = 0; ix < gx; ++ix) {
+                            std::uint8_t& v = cav[std::size_t(iy) * std::size_t(gx) + std::size_t(ix)];
+                            if (v != 3) {
+                                continue;
+                            }
+                            bool supported = false;
+                            for (int dy = -1; dy <= 1 && !supported; ++dy) {
+                                const int y = iy + dy;
+                                if (y < 0 || y >= gy) {
+                                    continue;
+                                }
+                                const std::uint8_t* b = below.data() + std::size_t(y) * std::size_t(gx);
+                                supported = b[ix] || (ix > 0 && b[ix - 1]) || (ix + 1 < gx && b[ix + 1]);
+                            }
+                            v = supported ? 2 : 1;
+                        }
+                    }
+                    sync.arrive_and_wait(); // every strip has read `below` for this z cell
+                    const auto& inside = window[std::size_t(k - winBase)].inside;
+                    const double z = cellZ(k);
+                    for (int iy = ya; iy < yb; ++iy) {
+                        const std::size_t r0 = std::size_t(iy) * std::size_t(gx);
+                        for (std::size_t c = r0; c < r0 + std::size_t(gx); ++c) {
+                            below[c] = (inside[c] && cav[c] != 1) ? 1 : 0;
+                        }
+                        // Solid cells cut by a hole or channel support nothing.
+                        const double y = cellY(iy);
+                        for (const HoleCylinder& h : P.holes) {
+                            const double r = h.radius;
+                            if (z < std::min(h.a.z, h.b.z) - r || z > std::max(h.a.z, h.b.z) + r ||
+                                y < std::min(h.a.y, h.b.y) - r || y > std::max(h.a.y, h.b.y) + r) {
+                                continue;
+                            }
+                            for (int ix = 0; ix < gx; ++ix) {
+                                const std::size_t c = r0 + std::size_t(ix);
+                                if (below[c] && insideCylinder(h, {cellX(ix), y, z})) {
+                                    below[c] = 0;
+                                }
+                            }
+                        }
+                    }
+                    sync.arrive_and_wait(); // `below` is complete for the next z cell
+                }
+            };
+            {
+                std::vector<std::jthread> pool;
+                for (int t = 1; t < strips; ++t) {
+                    pool.emplace_back(filter, t);
+                }
+                filter(0);
+            }
+            if (stop.stop_requested()) {
+                return std::nullopt;
+            }
+        }
+
         // Clear cavity cells and hole pixels in the model's layers.
         const int l0 = lo + k0 * kz, l1 = std::min(hi, lo + k1 * kz - 1);
         std::vector<std::uint8_t> anyCavity(std::size_t(k1 - k0), 0);
         for (int k = k0; k < k1; ++k) {
             const auto& cav = cavity[std::size_t(k - k0)];
-            anyCavity[std::size_t(k - k0)] = std::find(cav.begin(), cav.end(), 1) != cav.end() ? 1 : 0;
+            anyCavity[std::size_t(k - k0)] =
+                std::any_of(cav.begin(), cav.end(), [](std::uint8_t v) { return v != 0; }) ? 1 : 0;
         }
         parallelFor(l1 - l0 + 1, threads, [&](int i, int t) {
             const int l = l0 + i;
@@ -628,8 +814,12 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
             s.region.resize(std::size_t(rw) * std::size_t(sh));
             decodeRegion(src, rx0, sy0, rw, sh, s.region.data());
             const std::vector<std::uint8_t>& cav = cavity[std::size_t((l - lo) / kz - k0)];
+            if (lattice) {
+                s.lattice.resize(std::size_t(rw));
+            }
             for (int y = 0; cut && y < sh; ++y) {
                 std::uint8_t* row = s.region.data() + std::size_t(y) * std::size_t(rw);
+                bool latticeReady = false;
                 const std::uint8_t* crow =
                     cav.data() + std::size_t(ycell[std::size_t(y + sy0 - ry0)]) * std::size_t(gx);
                 const int ce = xcell[std::size_t(rw - 1)];
@@ -644,6 +834,26 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
                     const int xa = std::max(0, px0 + c * kx - rx0), xb = std::min(rw, px0 + e * kx - rx0);
                     if (xb > xa) {
                         std::memset(row + xa, 0, std::size_t(xb - xa));
+                    }
+                    if (lattice) {
+                        for (int q = c; q < e; ++q) {
+                            if (crow[q] != 2) {
+                                continue;
+                            }
+                            if (!latticeReady) { // lattice pixels of this row, computed once
+                                std::fill(s.lattice.begin(), s.lattice.end(), std::uint8_t(0));
+                                latticeRow(*lattice, (y + sy0 + 0.5) * pd - P.originY, zMm,
+                                           rx0 * pw - P.originX, pw, rw, s.lattice.data());
+                                latticeReady = true;
+                            }
+                            const int qa = std::max(0, px0 + q * kx - rx0),
+                                      qb = std::min(rw, px0 + (q + 1) * kx - rx0);
+                            for (int x = qa; x < qb; ++x) {
+                                if (s.lattice[std::size_t(x)]) {
+                                    row[x] = 255;
+                                }
+                            }
+                        }
                     }
                     c = e;
                 }
@@ -694,7 +904,7 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
             Scratch& s = scratch[std::size_t(t)];
             s.row.assign(cells, 0); // empty mask
             for (std::size_t c = 0; c < cells; ++c) {
-                s.row[c] = (!zc.inside[c] || cav[c]) ? 1 : 0;
+                s.row[c] = (!zc.inside[c] || cav[c] == 1) ? 1 : 0;
             }
             const double zMm = cellZ(k);
             for (const HoleCylinder& c : P.holes) {
