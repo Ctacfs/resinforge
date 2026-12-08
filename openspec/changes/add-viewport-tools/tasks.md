@@ -11,7 +11,7 @@
 
 ## 3. Section under the cursor
 
-- [ ] 3.1 Background contour job per hovered layer (cache, cancel), drawn on top as lines, label with area/layer/height; Supports and Hollow only, not while dragging
+- [ ] 3.1 Background contour job per hovered layer (cache, cancel), drawn on top as lines, label with area/layer/height; every mode while the switch is on, not while dragging or navigating
 - [ ] 3.2 View block switch (`view/cursorSection`, on by default)
 
 ## 4. View cube

@@ -46,8 +46,9 @@ Core: `sliceContours(mesh, linear, translation, z)` → line segments (triangle/
 minus holes). Computed in a worker when the hovered layer changes (layer = floor(z / layerHeight), z at the layer
 middle as the slicer samples), cached per (scene version, layer); the result is drawn as thick lines (flat shader,
 overlay, not depth tested so it shows through the model edge) and a label near the cursor. Cost: one pass over the
-triangles (~4 ms for 2M triangles on the reference machine), never on the UI thread. Shown in Supports and Hollow
-while the cursor is over a model (no tool drag in progress).
+triangles (~4 ms for 2M triangles on the reference machine), never on the UI thread. Shown in every mode while the View
+block switch is on and the cursor is over a model; hidden during drags (gizmo, holes, supports, handles) and
+navigation, so it never trails the cursor while the view moves.
 
 ### D6. View cube
 A QML item at the top left of the viewport (right of the left panel), drawn by the renderer into a corner viewport

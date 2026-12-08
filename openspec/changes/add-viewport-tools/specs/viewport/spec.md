@@ -27,7 +27,8 @@ ends when a file is opened. Navigation with the clip active SHALL keep the rende
 - **THEN** the layers are complete and the slice result is not outdated by moving the handles
 
 ### Requirement: Section under the cursor
-In the Supports and Hollow modes, while the cursor is over a model and no drag is in progress, the viewport SHALL draw
+While the Section under the cursor switch is on, in every mode, while the cursor is over a model and no drag (gizmo,
+hole, support, handle or navigation) is in progress, the viewport SHALL draw
 the outline of the section of all models at the height of the point under the cursor (sampled at the middle of that
 layer, as the slicer does), on top of the models, with a label next to the cursor: the section area in mm², the layer
 number and its height. The outline SHALL be recomputed in the background when the cursor moves to another layer,

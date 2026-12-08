@@ -16,7 +16,7 @@ Three things every resin slicer has and ResinForge lacks:
   the view; the cut faces are filled with a solid cap color. Labels show the layer number and height. The wheel over
   the slider moves the nearer handle by one layer, double-click resets a handle. View only: slicing, export and the
   project do not change; clicks pass through the cut-away parts.
-- **Section under the cursor** in the Supports and Hollow modes: while the cursor is over a model, the outline of all
+- **Section under the cursor** in every mode while its switch is on: while the cursor is over a model, the outline of all
   models' section at the height of the point under the cursor is drawn, with a label (area in mm², layer number,
   height). A switch in the View block turns it off (on by default).
 - **View cube** at the top left of the viewport: turns with the camera, labeled faces (Top, Bottom, Front, Back, Left,

@@ -10,7 +10,7 @@ threshold; on by default, 45°, 10–80°), an
 Islands switch (automatic island check; on by default) with the minimum island size in pixels (smaller regions are
 ignored as anti-aliasing specks; default 2, 1–100), a
 Trapped resin switch (automatic closed-cavity check in the Hollow mode; on by default), a Section under the cursor
-switch (the section outline and area at the hovered height in the Supports and Hollow modes; on by default), the Fit and Reset view commands and the SpaceMouse status.
+switch (the section outline and area at the hovered height, in every mode; on by default), the Fit and Reset view commands and the SpaceMouse status.
 The settings SHALL apply immediately and persist between runs; they SHALL NOT be stored in project files.
 
 #### Scenario: Hide the raft
