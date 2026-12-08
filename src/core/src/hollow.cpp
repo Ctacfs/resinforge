@@ -188,18 +188,7 @@ std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& line
     for (const SupportTip& e : hole.channels) {
         Vec3d ep, en;
         world(e, ep, en);
-        // Point of the hole axis (surface point -> inner end) at the channel end's height.
-        double s = 0;
-        const double dz = inner.z - c.z;
-        if (std::abs(dz) > 1e-9) {
-            s = (ep.z - c.z) / dz;
-        } else {
-            const Vec3d axis = inner - c;
-            const double len2 = dot(axis, axis);
-            s = len2 > 0 ? dot(ep - c, axis) / len2 : 0;
-        }
-        s = std::clamp(s, 0.0, 1.0);
-        out.push_back({ep + en * HollowState::kOutside, c + (inner - c) * s, r});
+        out.push_back({ep + en * HollowState::kOutside, c, r}); // from the hole's mouth (contact point)
     }
     return out;
 }

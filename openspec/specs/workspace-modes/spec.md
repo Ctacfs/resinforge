@@ -18,7 +18,7 @@ switch to Transform, Hollow, Supports and Slice, and each mode button's tooltip 
 
 #### Scenario: Hollow mode
 - **WHEN** the user clicks "Hollow"
-- **THEN** the Hollow panel with the shell settings of the selected model and the drain holes is shown, and clicks on a model place drain holes
+- **THEN** the Hollow panel with the shell settings of the selected model and the drain holes is shown, and clicks on a model select it (drain holes are placed with the Add hole tool)
 
 #### Scenario: Supports mode
 - **WHEN** the user clicks "Supports"
@@ -65,4 +65,3 @@ printer selector.
 #### Scenario: Collapse a block
 - **WHEN** the user collapses the View block
 - **THEN** only its header stays, the Plates block takes the freed height, and the state persists between runs
-
