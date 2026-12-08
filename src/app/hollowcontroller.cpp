@@ -110,10 +110,12 @@ void HollowController::setActive(bool active)
     m_active = active;
     if (!active) {
         endDrag(true);
-        if (m_growing) {
+        if (m_growing || m_adding) {
             m_growing = false;
+            m_adding = false;
             emit toolChanged();
         }
+        leave();
     } else if (m_supports) {
         (void)m_supports->placed(); // starts the BVH builds for picking
     }
@@ -334,6 +336,8 @@ void HollowController::cancel()
         endDrag(true);
     } else if (m_growing) {
         stopGrow();
+    } else if (m_adding) {
+        setAdding(false);
     } else {
         clearSelection();
     }
@@ -424,6 +428,18 @@ void HollowController::startGrow()
         emit toolChanged();
     }
     setMessage(tr("Click the model where the channel should come out (Esc stops)"));
+    refreshPreview();
+}
+
+void HollowController::setAdding(bool on)
+{
+    if (on == m_adding) {
+        return;
+    }
+    m_adding = on;
+    emit toolChanged();
+    setMessage({});
+    refreshPreview();
 }
 
 void HollowController::stopGrow()
@@ -433,6 +449,7 @@ void HollowController::stopGrow()
         emit toolChanged();
     }
     setMessage({});
+    refreshPreview();
 }
 
 // --- picking and viewport input ----------------------------------------------------------------------------
@@ -464,6 +481,11 @@ std::optional<HollowController::Pick> HollowController::pickHole(core::Vec3d ori
 
 void HollowController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
 {
+    struct Refresh // the preview under the cursor follows the new state
+    {
+        HollowController* self;
+        ~Refresh() { self->refreshPreview(); }
+    } refresh{this};
     dir = core::normalize(dir);
     const auto all = m_supports ? m_supports->placed() : std::nullopt;
     if (!all) {
@@ -520,9 +542,18 @@ void HollowController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
     }
     if (!surface) {
         clearSelection();
+        if (!m_adding) {
+            m_scene->clearSelection();
+        }
         return;
     }
     const core::SceneObject& obj = *(*all)[surface->objectIndex].object;
+    if (!m_adding) { // Select tool: the model only
+        clearSelection();
+        setMessage({});
+        m_scene->selectObject(obj.id, Qt::NoModifier);
+        return;
+    }
     core::HollowState s = obj.hollow ? *obj.hollow : core::HollowState{};
     core::DrainHole h;
     h.id = s.nextId++;
@@ -686,6 +717,113 @@ void HollowController::endDrag(bool cancel)
     m_scene->supportsEdited();
 }
 
+// --- hover preview -----------------------------------------------------------------------------------------
+
+std::optional<core::HoleCylinder> HollowController::previewFor(core::Vec3d origin, core::Vec3d dir,
+                                                               core::ObjectId& owner) const
+{
+    owner = 0;
+    if (!m_active || m_drag || (!m_adding && !m_growing)) {
+        return std::nullopt;
+    }
+    const auto all = m_supports ? m_supports->placed() : std::nullopt;
+    if (!all) {
+        return std::nullopt;
+    }
+    dir = core::normalize(dir);
+    std::optional<core::SurfaceHit> surface;
+    if (!viewHidden(core::ViewCategory::Models)) {
+        surface = core::castRay(*all, origin, dir);
+    }
+    // Plain copies: GCC 13 reports the optional's members as maybe uninitialized otherwise.
+    const core::ObjectId hitObject = surface ? (*all)[surface->objectIndex].object->id : core::ObjectId{0};
+    if (m_growing) {
+        if (m_selection.empty()) {
+            return std::nullopt;
+        }
+        const auto [objId, holeId] = m_selection.back();
+        const core::SceneObject* obj = m_scene->scene().find(objId);
+        const core::DrainHole* hole = obj && obj->hollow ? obj->hollow->find(holeId) : nullptr;
+        if (!hole) {
+            return std::nullopt;
+        }
+        const core::WorldTransform w = m_scene->worldTransform(*obj);
+        owner = objId;
+        if (surface && hitObject == objId) {
+            core::DrainHole h = *hole;
+            h.channels = {surface->local};
+            return core::holeCylinders(h, w.linear, w.translation).back();
+        }
+        // Off the model: a short channel from the mouth toward the closest point of the view ray.
+        core::Vec3d contact, axis;
+        core::holeFrame(*hole, w.linear, w.translation, contact, axis);
+        const core::Vec3d p = origin + dir * std::max(0.0, core::dot(contact - origin, dir));
+        const core::Vec3d d = p - contact;
+        if (core::length(d) < 1e-6) {
+            return std::nullopt;
+        }
+        return core::HoleCylinder{contact + core::normalize(d) * 20.0, contact, hole->diameter * 0.5};
+    }
+    if (!surface) {
+        return std::nullopt;
+    }
+    if (const auto hole = pickHole(origin, dir); hole && hole->t <= surface->t + 1.0) {
+        return std::nullopt; // a click would select that hole
+    }
+    const core::SceneObject* hit = m_scene->scene().find(hitObject);
+    if (!hit) {
+        return std::nullopt;
+    }
+    const core::SceneObject& obj = *hit;
+    core::DrainHole h;
+    h.at = surface->local;
+    h.diameter = m_diameter;
+    h.depth = holeDepth();
+    const core::WorldTransform w = m_scene->worldTransform(obj);
+    owner = obj.id;
+    return core::holeCylinders(h, w.linear, w.translation).front();
+}
+
+void HollowController::setPreview(std::optional<core::HoleCylinder> c, core::ObjectId owner)
+{
+    const auto same = [](const core::HoleCylinder& x, const core::HoleCylinder& y) {
+        return x.a == y.a && x.b == y.b && x.radius == y.radius;
+    };
+    if (c.has_value() == m_previewCylinder.has_value() && (!c || same(*c, *m_previewCylinder))) {
+        return;
+    }
+    m_previewCylinder = c;
+    m_previewOwner = owner;
+    m_previewMesh =
+        c ? std::make_shared<const core::Mesh>(core::buildCylinders(
+                std::vector<std::tuple<core::Vec3d, core::Vec3d, double>>{{c->a, c->b, c->radius}}))
+          : nullptr;
+    emit geometryChanged();
+}
+
+void HollowController::hover(core::Vec3d origin, core::Vec3d dir)
+{
+    m_hoverRay = {origin, dir};
+    core::ObjectId owner = 0;
+    auto c = previewFor(origin, dir, owner);
+    setPreview(std::move(c), owner);
+}
+
+void HollowController::leave()
+{
+    m_hoverRay.reset();
+    setPreview(std::nullopt, 0);
+}
+
+void HollowController::refreshPreview()
+{
+    if (m_hoverRay) {
+        hover(m_hoverRay->first, m_hoverRay->second);
+    } else {
+        setPreview(std::nullopt, 0);
+    }
+}
+
 // --- display -----------------------------------------------------------------------------------------------
 
 std::vector<HollowController::DisplayItem> HollowController::displayItems()
@@ -756,6 +894,9 @@ std::vector<HollowController::DisplayItem> HollowController::displayItems()
         next.emplace(o.id, std::move(c));
     }
     m_display = std::move(next);
+    if (m_previewMesh) {
+        out.push_back({m_previewOwner, m_previewMesh, DisplayItem::Preview});
+    }
     return out;
 }
 

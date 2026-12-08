@@ -49,6 +49,7 @@ class HollowController : public QObject
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool channelSelected READ channelSelected NOTIFY selectionChanged)
     Q_PROPERTY(bool growing READ growing NOTIFY toolChanged)
+    Q_PROPERTY(bool adding READ adding WRITE setAdding NOTIFY toolChanged) // Add hole tool (else Select)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(bool checkEnabled READ checkEnabled NOTIFY trappedChanged)
     Q_PROPERTY(bool checking READ checking NOTIFY trappedChanged)
@@ -83,6 +84,9 @@ public:
     int selectedCount() const { return static_cast<int>(m_selection.size()); }
     bool channelSelected() const { return m_channel.has_value(); }
     bool growing() const { return m_growing; }
+    bool adding() const { return m_adding; }
+    void setAdding(bool on);
+    Q_INVOKABLE void toggleAdding() { setAdding(!m_adding); }
     QString message() const { return m_message; }
 
     Q_INVOKABLE void setHollowEnabled(bool on);
@@ -94,12 +98,17 @@ public:
     Q_INVOKABLE int applyToSelected();
     Q_INVOKABLE int deleteSelected();
     Q_INVOKABLE void clearSelection();
-    Q_INVOKABLE void cancel(); // Esc: drag, E, then the selection
+    Q_INVOKABLE void cancel(); // Esc: drag, E, the Add hole tool, then the selection
     Q_INVOKABLE void startGrow();
     Q_INVOKABLE void stopGrow();
 
     // Viewport (world rays, Hollow mode).
     void click(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir, bool ctrl);
+    // Cursor over the viewport (no button): preview of the hole (Add hole) or of the channel (E).
+    void hover(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    void leave();
+    // The preview shown now, if any (tests).
+    std::optional<resinforge::core::HoleCylinder> preview() const { return m_previewCylinder; }
     bool beginDrag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
     void drag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
     void endDrag(bool cancel);
@@ -123,7 +132,7 @@ public:
     {
         resinforge::core::ObjectId owner = 0;
         std::shared_ptr<const resinforge::core::Mesh> mesh;
-        enum Style { Normal, Selected, Active } style = Normal;
+        enum Style { Normal, Selected, Active, Preview } style = Normal;
     };
     std::vector<DisplayItem> displayItems();
     using HoleRef = std::pair<resinforge::core::ObjectId, resinforge::core::HoleId>;
@@ -202,6 +211,19 @@ private:
     Preferences* m_preferences;
     bool m_active = false;
     bool m_growing = false;
+    bool m_adding = false; // Add hole tool; Select otherwise (reset when the mode is left)
+    // Hover preview: cylinder, its owner model and mesh (rebuilt only when the cylinder changes).
+    std::optional<resinforge::core::HoleCylinder> m_previewCylinder;
+    resinforge::core::ObjectId m_previewOwner = 0;
+    std::shared_ptr<const resinforge::core::Mesh> m_previewMesh;
+    std::optional<std::pair<resinforge::core::Vec3d, resinforge::core::Vec3d>> m_hoverRay;
+    // The cylinder a click with this ray would add (hole or channel); off the model in E: a short channel
+    // toward the ray (shown, not clickable). Sets `owner`.
+    std::optional<resinforge::core::HoleCylinder> previewFor(resinforge::core::Vec3d origin,
+                                                             resinforge::core::Vec3d dir,
+                                                             resinforge::core::ObjectId& owner) const;
+    void setPreview(std::optional<resinforge::core::HoleCylinder> c, resinforge::core::ObjectId owner);
+    void refreshPreview();
     double m_diameter = 3.0;
     double m_depth = 3.0;
     bool m_depthEdited = false;

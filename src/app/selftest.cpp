@@ -2846,8 +2846,35 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     steps->push_back([=] {
         qInfo("self-test-hollow: trapped check in %lld ms (incl. %d ms debounce), %.0f mm³",
               checkStart->elapsed(), HollowController::kDebounceMs, hollow->trapped()[0].volumeMm3);
+        // Select tool (default): a click selects the model without a hole, empty space clears the selection.
+        auto* addButton = window->findChild<QObject*>(QStringLiteral("addHole"));
+        c->expect(!hollow->adding() && addButton && !addButton->property("checked").toBool(),
+                  QStringLiteral("Select tool by default"));
+        scene->clearSelection();
+        clickFrom({-1, 0, 0}, 0);
+        c->expect(holes().empty() && scene->scene().selection().size() == 1 && !hollow->stale(),
+                  QStringLiteral("Select click selects the model, no hole"));
+        hollow->click(*center + core::Vec3d{0, 200, 0}, {0, 1, 0}, false); // pointing away from the model
+        c->expect(scene->scene().selection().empty(),
+                  QStringLiteral("empty click clears the model selection"));
+        // Add hole (H): sticky, Esc leaves it.
+        hollow->toggleAdding();
+        c->expect(hollow->adding() && addButton && addButton->property("checked").toBool(),
+                  QStringLiteral("H turns Add hole on"));
+        // The preview under the cursor is exactly the hole a click adds.
+        hollow->hover(*center - core::Vec3d{-1, 0, 0} * 100.0, {-1, 0, 0});
+        const auto shown = hollow->preview();
+        c->expect(shown.has_value(), QStringLiteral("hole preview under the cursor"));
         // A hole on the side reaches the cavity (depth = wall + 1 mm).
         clickFrom({-1, 0, 0}, 0);
+        if (shown && !holes().empty()) {
+            const auto w = scene->worldTransform(object());
+            const auto cyl = core::holeCylinders(holes()[0], w.linear, w.translation).front();
+            c->expect(core::length(cyl.a - shown->a) < 1e-6 && core::length(cyl.b - shown->b) < 1e-6 &&
+                          std::abs(cyl.radius - shown->radius) < 1e-9,
+                      QStringLiteral("placed hole matches its preview"));
+        }
+        c->expect(!hollow->preview(), QStringLiteral("no preview over the new hole (a click selects it)"));
         auto* viewport = window->findChild<ViewportItem*>(QStringLiteral("viewport"));
         c->expect(hollow->stale() && viewport && viewport->trappedMarkersShown() &&
                       hollow->markerPositions().size() == 1,
@@ -2972,9 +2999,31 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     steps->push_back([=] {
         hollow->startGrow();
         c->expect(hollow->growing(), QStringLiteral("E: channel tool"));
+        // Off the model: a channel preview toward the cursor, a click adds nothing.
+        const core::Vec3d away = *center + core::Vec3d{-200, 0, 0};
+        hollow->hover(away + core::Vec3d{0, 0, 50}, {0, 0, -1});
+        c->expect(hollow->preview().has_value(), QStringLiteral("channel preview off the model"));
+        hollow->click(away + core::Vec3d{0, 0, 50}, {0, 0, -1}, false);
+        c->expect(!holes().empty() && holes()[0].channels.empty(),
+                  QStringLiteral("click off the model adds nothing"));
+        // Over the model: the preview is the channel a click adds, from the hole's mouth.
+        const core::Vec3d o = *center + core::Vec3d{0, 0, -(center->z - 3.0)} - core::Vec3d{1, 0, 0} * 100.0;
+        hollow->hover(o, {1, 0, 0});
+        const auto shown = hollow->preview();
         clickFrom({1, 0, 0}, -(center->z - 3.0)); // the -X side, 3 mm above the plate
         hollow->stopGrow();
         c->expect(!holes().empty() && holes()[0].channels.size() == 1, QStringLiteral("channel added"));
+        if (shown && !holes().empty() && holes()[0].channels.size() == 1) {
+            const auto w = scene->worldTransform(object());
+            const auto cyls = core::holeCylinders(holes()[0], w.linear, w.translation);
+            core::Vec3d contact, axis;
+            core::holeFrame(holes()[0], w.linear, w.translation, contact, axis);
+            c->expect(core::length(cyls[1].a - shown->a) < 1e-6 && core::length(cyls[1].b - contact) < 1e-6,
+                      QStringLiteral("channel matches its preview and starts at the hole's mouth"));
+        } else {
+            c->expect(false, QStringLiteral("channel preview over the model"));
+        }
+        c->expect(!hollow->preview(), QStringLiteral("no preview after E stops"));
         waitFor(checked(0), 30000, QStringLiteral("channel opens the cavity"));
     });
     // Real slice: a ring in the middle layer, no closed cavity.
@@ -3039,15 +3088,40 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
         waitFor(
             [=] {
                 return !project->busy() && scene->scene().objects().size() == 1 && object().hollow &&
-                       object().hollowed();
+                       object().hollowed() && supports->placed().has_value();
             },
-            20000, QStringLiteral("project reopened"));
+            20000, QStringLiteral("project reopened (BVH ready for picking)"));
     });
     steps->push_back([=] {
         c->expect(*object().hollow == *saved, QStringLiteral("hollow settings, holes and infill round trip"));
         c->expect(object().hollow->infill.enabled, QStringLiteral("infill reopened"));
+        // X: the hole while one is selected; never the model in the Hollow mode (only in Transform).
+        auto* xModels = window->findChild<QObject*>(QStringLiteral("deleteModelsShortcut"));
+        c->expect(xModels != nullptr, QStringLiteral("X shortcut for models"));
+        if (xModels) {
+            hollow->clearSelection();
+            scene->selectObject(object().id, Qt::NoModifier);
+            c->expect(!xModels->property("enabled").toBool(),
+                      QStringLiteral("no X for models in the Hollow mode"));
+            window->setProperty("mode", QStringLiteral("transform"));
+            scene->selectObject(object().id, Qt::NoModifier);
+            c->expect(xModels->property("enabled").toBool(),
+                      QStringLiteral("X for models in the Transform mode"));
+            QMetaObject::invokeMethod(xModels, "activated");
+            c->expect(scene->scene().objects().empty(), QStringLiteral("X removes the model"));
+            scene->undo();
+            c->expect(scene->scene().objects().size() == 1, QStringLiteral("undo brings the model back"));
+            window->setProperty("mode", QStringLiteral("hollow"));
+        }
+        // Esc leaves Add hole (after the selection is gone), and leaving the mode resets the tool.
+        hollow->setAdding(true);
+        hollow->clearSelection();
+        hollow->cancel();
+        c->expect(!hollow->adding(), QStringLiteral("Esc leaves Add hole"));
+        hollow->setAdding(true);
         // Supports: none where the whole contact patch falls into the bottom hole, one just beside it.
         window->setProperty("mode", QStringLiteral("supports"));
+        c->expect(!hollow->adding(), QStringLiteral("leaving the Hollow mode resets Add hole"));
         waitFor([=] { return supports->placed().has_value(); }, 20000, QStringLiteral("BVH prepared again"));
     });
     steps->push_back([=] {

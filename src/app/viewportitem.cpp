@@ -253,7 +253,9 @@ void ViewportItem::onSceneChanged()
             item.style = shown.style == HollowController::DisplayItem::Active ? RenderItem::SupportActive
                          : shown.style == HollowController::DisplayItem::Selected
                              ? RenderItem::SupportSelected
-                             : RenderItem::Support;
+                         : shown.style == HollowController::DisplayItem::Preview ? RenderItem::SupportGhost
+                                                                                 : RenderItem::Support;
+            item.overlay = item.style == RenderItem::SupportGhost;
             item.category = core::ViewCategory::Holes;
             m_items.push_back(std::move(item));
         }
@@ -758,6 +760,9 @@ void ViewportItem::hoverLeaveEvent(QHoverEvent* event)
     if (SupportController* supports = SupportController::instance()) {
         supports->leave();
     }
+    if (HollowController* hollow = HollowController::instance()) {
+        hollow->leave();
+    }
     QQuickRhiItem::hoverLeaveEvent(event);
 }
 
@@ -773,6 +778,10 @@ void ViewportItem::hoverMoveEvent(QHoverEvent* event)
     if (SupportController* supports = SupportController::instance(); supports && supports->active()) {
         const core::Ray r = rayAt(event->position());
         supports->hover({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z});
+    }
+    if (HollowController* hollow = HollowController::instance(); hollow && hollow->active()) {
+        const core::Ray r = rayAt(event->position());
+        hollow->hover({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z});
     }
     if (m_gizmoShownMode != core::GizmoMode::None && !gizmoDragging()) {
         const QPointF p = event->position();

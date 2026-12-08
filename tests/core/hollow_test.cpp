@@ -106,10 +106,10 @@ TEST(Hollow, StateValidationAndCylinders)
     EXPECT_NEAR(c[0].a.z, 11.5, 1e-9); // 0.5 mm outside along the normal
     EXPECT_NEAR(c[0].b.z, 7.0, 1e-9);  // 4 mm deep
     EXPECT_NEAR(c[0].radius, 1.5, 1e-9);
-    // Channel end at world (10, 0, 9): from 0.5 mm outside it to the axis point at z = 9.
+    // Channel end at world (10, 0, 9): from 0.5 mm outside it to the hole's mouth at (0, 0, 11).
     EXPECT_NEAR(c[1].a.x, 10.5, 1e-9);
     EXPECT_NEAR(c[1].b.x, 0.0, 1e-9);
-    EXPECT_NEAR(c[1].b.z, 9.0, 1e-9);
+    EXPECT_NEAR(c[1].b.z, 11.0, 1e-9);
     EXPECT_TRUE(core::insideCylinder(c[0], {0.5, 0.5, 9}));
     EXPECT_FALSE(core::insideCylinder(c[0], {0, 0, 6.5})); // below the inner end (flat end)
 }
@@ -206,7 +206,7 @@ TEST(Hollow, ModelOnThePlateNeedsAChannel)
     ASSERT_TRUE(r);
     EXPECT_EQ(pixelAt(*r, 0, 0, 0.5), 0); // the hole in the floor
     EXPECT_EQ(r->trapped.size(), 1u);
-    // Channel: end on the +X wall at z = 1 mm, horizontal to the hole axis.
+    // Channel: end on the +X wall at z = 1 mm, from the hole's mouth.
     st.holes[0].channels.push_back({{10, 0, 1}, {1, 0, 0}});
     r = run(st);
     ASSERT_TRUE(r);

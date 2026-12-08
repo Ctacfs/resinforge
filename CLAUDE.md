@@ -71,7 +71,8 @@ Development options of the app (also usable for automated checks):
 - `--self-test-tree-supports <png>`: active support, E (too far, bridge, branch angles, one undo step per branch),
   contact drag keeps the trunk, trunk drag keeps the contacts, steep warning, Free edit node drag with clamp, branch
   removal with X, G moves a tree, slicing includes branches; exit 0/1.
-- `--self-test-hollow <png>`: sphere on the plate: Hollow on + undo, trapped resin check (closed, a side hole opens it),
+- `--self-test-hollow <png>`: sphere on the plate: Hollow on + undo, Select click (model, no hole) and Add hole tool (H, Esc,
+  reset on leaving the mode), hole and channel previews match the click, X removes the hole, never the model (X for models only in Transform), trapped resin check (closed, a side hole opens it),
   hole click/X/undo, drag (one undo step), tilt with the handle (30°, 80° limit, Reset direction), holes follow a rotation, bottom hole + E channel, ring in a sliced layer,
   infill (defaults, estimate, undo, strut clamp, lattice in a sliced layer), project round trip; exit 0/1.
 - `--profiles-dir <dir>`: profiles root with `printers/`, `resins/` and `supports/` (GUI tests always pass an isolated one).
@@ -145,7 +146,7 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   mesh coordinates, `InfillSettings`), hole/channel cylinders, `hollowLayers` (3D cavity on a ~0.1 mm grid from the layer stack, hole
   cutting, infill lattice (`insideLattice`/`latticeRow`, anchored to the model's world bounds, kept only where supported
   from below on the grid), trapped resin by union-find); the slicer rasterizes hollowed objects on their own and merges them
-  (`LayerImage::maxOf`). App: `HollowController` (QML `Hollow`: target model, hole place/select/drag/X/E, hole
+  (`LayerImage::maxOf`). App: `HollowController` (QML `Hollow`: target model, Select/Add hole tools, hover previews (hole, channel from the mouth), hole place/select/drag/X/E, hole
   display items in the Drain holes view category, background coarse trapped check), `qml/HollowPanel.qml`.
 - `src/core/viewsettings.hpp` — View block state (per-category visible/semi-transparent/hidden, opacity); stored
   by `SettingsStore` (`view/*`), exposed by `Preferences` (applied and saved immediately). `RenderItem` has a

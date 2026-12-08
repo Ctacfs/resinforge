@@ -204,6 +204,14 @@ ApplicationWindow {
         onTriggered: window.mode === "supports" ? Supports.deleteSelected()
                      : window.mode === "hollow" ? Hollow.deleteSelected() : Scene.removeSelected()
     }
+    Shortcut {
+        // Blender-style X for the models, only in the Transform mode (no accidental model removal elsewhere;
+        // the Supports / Hollow panels use X for supports / drain holes).
+        objectName: "deleteModelsShortcut"
+        sequence: "X"
+        enabled: window.mode === "transform" && Scene.selectionCount > 0
+        onActivated: Scene.removeSelected()
+    }
     Action {
         id: duplicateAction
         text: qsTr("D&uplicate")

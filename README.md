@@ -48,7 +48,7 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Free move / rotate / scale gizmo | `G` / `R` / `S` (Esc: off), or *Free* in the section header | |
 | Select a model | click it (Ctrl+click: add/remove) | |
 | Select all / clear selection | `Ctrl+A` / `Esc` | |
-| Delete / duplicate selected | `Delete` / `Ctrl+D` | |
+| Delete / duplicate selected | `Delete` (also `X` in Transform) / `Ctrl+D` | in Supports/Hollow, Delete removes supports/holes only |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y` on Windows) | |
 
 Mouse and SpaceMouse rotate around the orbit center and zoom towards it; a yellow dot marks it while the
@@ -146,12 +146,14 @@ between runs.
 
 The Hollow panel edits the selected model (or the only one): the **Hollow** switch and the **wall thickness** (default
 2 mm). Slicing then clears the inside of the model farther than the wall from its surface (measured in 3D, across
-layers), so floors and ceilings keep the wall too; parts thinner than twice the wall stay solid. A click on the model
-places a **drain hole** (diameter and depth from the panel, default 3 mm and wall + 1 mm) along the surface normal;
+layers), so floors and ceilings keep the wall too; parts thinner than twice the wall stay solid. A click on a model
+selects it; with **Add hole** on (button in the panel or **H**; it stays on until pressed again or Esc) a preview
+follows the cursor and a click places a **drain hole** (diameter and depth from the panel, default 3 mm and wall + 1 mm) along the surface normal;
 click a hole to select it (Ctrl+click adds), drag a selected hole to slide it, drag the handle at the end of its tail
 to tilt it about its contact point (up to 80° from the surface; *Reset direction* undoes that), **X** or Delete removes, *Apply to
 selected* puts the panel values on the selected holes. For models printed directly on the plate, **E** adds a
-**channel** from the active hole to another point of the surface (the plate closes a hole in the bottom face).
+**channel** from the active hole's mouth to another point of the surface (the plate closes a hole in the bottom face);
+a preview runs from the hole toward the cursor, and a click adds it.
 Holes are stored on the model, follow its transforms, and are drawn semi-transparent in every mode. With *Trapped
 resin* on (View block), a background check lists **closed cavities** (no path to the outside) about a second after a
 change; the Slice panel warns about them too. **Infill** (off by default) fills the cavity with vertical pillars and
