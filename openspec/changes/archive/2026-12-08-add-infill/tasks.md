@@ -18,4 +18,4 @@
 
 - [x] 4.1 GUI self-test `--self-test-hollow`: infill on/off + undo, values, estimate, strut clamp, lattice pixels in a sliced layer, project round trip (no added islands: core tests `Infill.*`)
 - [x] 4.2 CLAUDE.md, README, `docs/perf/hollowing.md`
-- [ ] 4.3 Manual check by the user
+- [x] 4.3 Manual check by the user
