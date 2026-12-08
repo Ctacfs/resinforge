@@ -16,6 +16,8 @@
 
 namespace resinforge::core {
 
+class Bvh;
+
 using HoleId = std::uint32_t;
 
 struct DrainHole
@@ -24,7 +26,9 @@ struct DrainHole
     SupportTip at;                    // surface point and outward normal, mesh coordinates
     std::optional<Vec3d> axis;        // outward hole direction (mesh coordinates); null: along the normal
     double diameter = 3.0;            // mm
-    double depth = 3.0;               // mm into the model from the surface
+    double depth = 3.0;               // mm into the model from the surface (Manual; kept while Through)
+    bool through = false;             // Through: depth found up to the next inner surface, plus offset
+    double offset = 0.0;              // mm added to the found depth (Through)
     std::vector<SupportTip> channels; // channel ends on the surface (mesh coordinates)
     bool operator==(const DrainHole&) const = default;
 };
@@ -58,6 +62,7 @@ struct HollowState
     static constexpr double kMinWall = 0.5, kMaxWall = 10.0;
     static constexpr double kMinDiameter = 1.0, kMaxDiameter = 10.0;
     static constexpr double kMinDepth = 0.5, kMaxDepth = 30.0;
+    static constexpr double kMaxOffset = 10.0; // Through offset: -kMaxOffset..kMaxOffset
     static constexpr double kOutside = 0.5;     // mm a hole or channel starts outside the surface
     static constexpr double kMaxTiltDeg = 80.0; // largest angle between a hole's axis and the surface normal
 
@@ -76,6 +81,21 @@ struct HoleCylinder
 // The hole's cylinder followed by one cylinder per channel. A channel runs from just outside its end point to
 // the hole's mouth (its contact point on the surface).
 std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation);
+// Depth of a Through hole (mm): where any point of its bottom disc first touches the next surface inside the
+// model (the inner wall of a cavity in the mesh, or with `wall` set the cavity made by Hollow), plus the offset,
+// clamped to the depth range. `bvh` is the model's mesh; `linear` its world linear part. found = false: nothing
+// within kMaxDepth (depth = kMaxDepth).
+struct HoleDepth
+{
+    double depth = 0;
+    bool found = true;
+};
+HoleDepth resolveHoleDepth(const DrainHole& hole, const Bvh& bvh, const Mat3d& linear,
+                           std::optional<double> wall);
+// Copy of the state with every Through hole's depth resolved (Manual holes unchanged); `notFound` (optional)
+// gets the ids of Through holes with no surface found.
+HollowState resolveHoles(const HollowState& state, const Bvh& bvh, const Mat3d& linear,
+                         std::vector<HoleId>* notFound = nullptr);
 // All cylinders of a state's holes.
 std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& linear,
                                         const Vec3d& translation);
@@ -145,6 +165,10 @@ struct HollowLayerResult
 // Hollows one model's own layers in place (cavity cells and hole/channel pixels cleared) and finds closed
 // cavities. Below the first layer the plate is closed when the model's first lit layer is layer 0, open
 // otherwise. Returns nullopt when stopped.
+// Clears the hole and channel pixels in a model's own layers (models with holes but without Hollow).
+// Returns false when stopped.
+bool cutHoles(std::vector<LayerImage>& layers, const HollowLayerParams& params, std::stop_token stop = {});
+
 std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers,
                                               const HollowLayerParams& params, std::stop_token stop = {});
 

@@ -578,16 +578,19 @@ std::optional<core::SurfaceHit> castVisible(const std::vector<core::PlacedObject
     }
     return core::castRay(objects, origin, dir);
 }
-// True when the whole contact patch of a support at `surface` falls into a drain hole of a hollowed model
-// (the holes are cut there, so the support would hold nothing).
-bool onDrainHole(const core::PlacedObject& placed, const core::SurfaceHit& surface, double radius)
+// True when the whole contact patch of a support at `surface` falls into a drain hole of the model (the holes
+// are cut there, so the support would hold nothing). Through holes use their found depth.
+bool onDrainHole(core::BvhCache& bvhs, const core::PlacedObject& placed, const core::SurfaceHit& surface,
+                 double radius)
 {
     const core::SceneObject& o = *placed.object;
-    if (!o.hollowed() || o.hollow->holes.empty()) {
+    if (!o.hollow || o.hollow->holes.empty()) {
         return false;
     }
-    return core::patchInsideHoles(core::holeCylinders(*o.hollow, placed.linear, placed.translation),
-                                  surface.world, surface.worldNormal, radius);
+    const core::HollowState state =
+        bvhs.ready(o.mesh.get()) ? core::resolveHoles(*o.hollow, *bvhs.get(o.mesh), placed.linear) : *o.hollow;
+    return core::patchInsideHoles(core::holeCylinders(state, placed.linear, placed.translation), surface.world,
+                                  surface.worldNormal, radius);
 }
 } // namespace
 
@@ -669,7 +672,7 @@ void SupportController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
         return;
     }
     const core::SceneObject& obj = *(*all)[surface->objectIndex].object;
-    if (onDrainHole((*all)[surface->objectIndex], *surface, m_effective.params.contactDiameter * 0.5)) {
+    if (onDrainHole(m_bvhs, (*all)[surface->objectIndex], *surface, m_effective.params.contactDiameter * 0.5)) {
         setMessage(tr("Not placed: the contact is inside a drain hole"));
         emit supportAdded(false);
         return;
@@ -837,7 +840,7 @@ core::BranchPlan SupportController::planAt(const std::vector<core::PlacedObject>
 void SupportController::addBranchAt(const std::vector<core::PlacedObject>& all,
                                     const core::SurfaceHit& surface)
 {
-    if (onDrainHole(all[surface.objectIndex], surface, m_effective.params.contactDiameter * 0.5)) {
+    if (onDrainHole(m_bvhs, all[surface.objectIndex], surface, m_effective.params.contactDiameter * 0.5)) {
         setMessage(tr("No branch: the contact is inside a drain hole"));
         emit supportAdded(false);
         return;

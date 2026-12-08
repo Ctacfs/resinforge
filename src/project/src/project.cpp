@@ -162,6 +162,12 @@ QJsonObject hollowToJson(const core::HollowState& state)
         o.insert(QStringLiteral("id"), qint64(h.id));
         o.insert(QStringLiteral("diameter"), h.diameter);
         o.insert(QStringLiteral("depth"), h.depth);
+        if (h.through) {
+            o.insert(QStringLiteral("through"), true);
+        }
+        if (h.offset != 0.0) {
+            o.insert(QStringLiteral("offset"), h.offset);
+        }
         if (h.axis) {
             o.insert(QStringLiteral("axis"), vec3(*h.axis));
         }
@@ -205,6 +211,14 @@ bool hollowFromJson(const QJsonObject& o, core::HollowState& state)
         }
         h.diameter = d.toDouble();
         h.depth = depth.toDouble();
+        h.through = ho.value(QStringLiteral("through")).toBool(false); // older projects: Manual
+        if (ho.contains(QStringLiteral("offset"))) {
+            const QJsonValue off = ho.value(QStringLiteral("offset"));
+            if (!off.isDouble()) {
+                return false;
+            }
+            h.offset = off.toDouble();
+        }
         if (ho.contains(QStringLiteral("axis"))) {
             core::Vec3d axis;
             if (!readVec3(ho.value(QStringLiteral("axis")), axis)) {

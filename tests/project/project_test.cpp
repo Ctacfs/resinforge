@@ -345,6 +345,8 @@ TEST(Project, HollowRoundTrip)
         }
         if (i == 2) {
             h.axis = core::Vec3d{0.3, 0, -0.9}; // tilted
+            h.through = true;
+            h.offset = -1.25;
         }
         state->holes.push_back(h);
     }
@@ -370,6 +372,16 @@ TEST(Project, HollowRoundTrip)
     json = project::toJson(doc);
     json.replace("\"cell\": 10", "\"cell\": 1");
     EXPECT_FALSE(project::fromJson(json, back, &error));
+    json = project::toJson(doc);
+    json.replace("\"offset\": -1.25", "\"offset\": -12");
+    EXPECT_FALSE(project::fromJson(json, back, &error));
+    // Without the keys a hole opens as Manual with no offset.
+    json = project::toJson(doc);
+    json.replace("\"through\": true", "\"through\": false");
+    json.replace("\"offset\": -1.25", "\"offset\": 0");
+    ASSERT_TRUE(project::fromJson(json, back, &error)) << error.toStdString();
+    EXPECT_FALSE(back.models[0].hollow->holes[2].through);
+    EXPECT_DOUBLE_EQ(back.models[0].hollow->holes[2].offset, 0.0);
     // Projects saved before the infill existed open with Infill off and the defaults.
     QJsonDocument jd = QJsonDocument::fromJson(project::toJson(doc));
     QJsonObject root = jd.object();

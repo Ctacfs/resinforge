@@ -4,6 +4,7 @@
 // Layer i is the cross-section at (i + 0.5) * layerHeight, filled with the nonzero winding rule. Image pixel
 // (0, 0) is at the minimum X / minimum Y corner of the printer's screen, which is centered on the plate.
 
+#include "resinforge/core/bvh.hpp"
 #include "resinforge/core/hollow.hpp"
 #include "resinforge/core/layerimage.hpp"
 #include "resinforge/core/mathd.hpp"
@@ -18,15 +19,19 @@
 
 namespace resinforge::core {
 
-// A hollowed model: wall thickness and its drain holes and channels (world space).
+// A hollowed model or a model with drain holes: wall thickness and its holes and channels (world space).
 struct SliceHollow
 {
+    bool cavity = true; // Hollow on; off: only the holes are cut
     double wallMm = 2.0;
-    std::vector<HoleCylinder> holes;
+    std::vector<HoleCylinder> holes;      // Manual holes (and their channels)
+    std::vector<DrainHole> through;       // Through holes: depth resolved by the slicer (needs the BVH)
+    Mat3d linear;                         // world transform of `through`
+    Vec3d translation;
     std::optional<InfillSettings> infill; // set when the infill is on; anchored to the object's world bounds
 };
 
-// Slice description of a model's hollowing (null unless the state is enabled), holes in world space.
+// Slice description of a model's hollowing and holes (null without Hollow and without holes).
 std::shared_ptr<const SliceHollow> makeSliceHollow(const HollowState* state, const Mat3d& linear,
                                                    const Vec3d& translation);
 
@@ -56,6 +61,7 @@ struct SliceInput
     double layerHeightMm = 0.05;
     int antiAliasing = 1;      // 1, 2, 4, 8: sub-rows per pixel row
     double cavityCellMm = 0.1; // cavity grid of hollowed objects
+    BvhCache* bvhs = nullptr;  // BVHs for Through holes (null: built on the fly)
 
     static SliceInput forPrinter(const PrinterProfile& printer, double layerHeightMm, int antiAliasing);
 };

@@ -23,7 +23,7 @@ follow moves, rotations and scaling, and be drawn as semi-transparent cylinders 
 holes highlighted). Every placement, drag, removal or apply SHALL be one undo step. Holes SHALL be cut on every model,
 with or without Hollow. Dragging a hole SHALL keep it on the part of the surface it is
 on (the surface point under the cursor nearest to the hole), so a hole on the bottom can be dragged from any view. A
-support or branch whose whole contact patch falls inside a drain hole of a hollowed model SHALL NOT be placed (with a
+support or branch whose whole contact patch falls inside a drain hole SHALL NOT be placed (with a
 message); a patch that touches the model anywhere SHALL be placed.
 
 #### Scenario: Select without a hole

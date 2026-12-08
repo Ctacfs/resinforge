@@ -3078,6 +3078,67 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
             QStringLiteral("lattice in the middle layer (%1 mm², ring %2 mm²)").arg(area).arg(*ringArea));
         c->expect(slicing->stats().value(QStringLiteral("trapped")).toInt() == 0,
                   QStringLiteral("the lattice closes no cavity"));
+        later(0);
+    });
+    // Through: a hole on the +Y side reaches the Hollow cavity (depth ≈ wall), the offset adds to it.
+    steps->push_back([=] {
+        hollow->clearSelection();
+        hollow->setHoleThrough(true);
+        hollow->setHoleOffset(0);
+        QQuickItem* throughButton = findItem(window->contentItem(), QStringLiteral("depthThrough"));
+        c->expect(throughButton && throughButton->property("checked").toBool(),
+                  QStringLiteral("Through selected in the panel"));
+        hollow->setAdding(true);
+        const std::size_t before = holes().size();
+        hollow->hover(*center + core::Vec3d{0, 100, 0}, {0, -1, 0});
+        const auto shown = hollow->preview();
+        clickFrom({0, -1, 0}, 0);
+        hollow->setAdding(false);
+        const auto hs = holes();
+        c->expect(hs.size() == before + 1 && hs.back().through, QStringLiteral("Through hole placed"));
+        if (hs.size() == before + 1) {
+            const auto w = scene->worldTransform(object());
+            bool found = false;
+            const core::DrainHole r = hollow->resolved(object(), hs.back(), w.linear, &found);
+            c->expect(found && std::abs(r.depth - 2.0) < 0.2,
+                      QStringLiteral("Through depth reaches the cavity (%1 mm, wall 2 mm)").arg(r.depth));
+            c->expect(hollow->activeDepth().startsWith(QStringLiteral("Through")),
+                      QStringLiteral("panel shows the found depth (%1)").arg(hollow->activeDepth()));
+            const auto cyl = core::holeCylinders(r, w.linear, w.translation).front();
+            c->expect(shown && core::length(cyl.b - shown->b) < 1e-6,
+                      QStringLiteral("preview shows the found depth"));
+            hollow->setHoleOffset(1.0);
+            c->expect(hollow->applyToSelected() == 1, QStringLiteral("offset applied to the selected hole"));
+            const core::DrainHole r2 = hollow->resolved(object(), holes().back(), w.linear);
+            c->expect(std::abs(r2.depth - (r.depth + 1.0)) < 1e-6,
+                      QStringLiteral("offset +1 mm (%1 mm)").arg(r2.depth));
+        }
+        hollow->setHoleThrough(false);
+        hollow->setHoleOffset(0);
+        later(100);
+    });
+    // Hollow off: the holes are still cut (the Through hole now finds nothing within 30 mm and is 30 mm deep).
+    steps->push_back([=] {
+        hollow->setHollowEnabled(false);
+        c->expect(hollow->activeDepth().contains(QStringLiteral("no inner surface")),
+                  QStringLiteral("not-found note without Hollow (%1)").arg(hollow->activeDepth()));
+        slicing->slice();
+        waitFor([=] { return !slicing->busy() && slicing->hasResult() && !slicing->outdated(); }, 120000,
+                QStringLiteral("sliced without Hollow"));
+    });
+    steps->push_back([=] {
+        const auto r = slicing->result();
+        const double z = center->z;
+        const auto& layer = r->layers[std::size_t(std::lround(z / r->layerHeightMm))];
+        const auto px = [&](double x, double y) {
+            return layer.pixel(int((x + r->width * r->pixelWidthMm * 0.5) / r->pixelWidthMm),
+                               int((y + r->height * r->pixelDepthMm * 0.5) / r->pixelDepthMm));
+        };
+        c->expect(px(center->x, center->y + *radius - 1.0) == 0,
+                  QStringLiteral("hole cut in the solid model's layer"));
+        c->expect(px(center->x, center->y - *radius * 0.5) == 255, QStringLiteral("rest of the model solid"));
+        scene->undo(); // Hollow on again
+        c->expect(object().hollowed(), QStringLiteral("undo: Hollow on again"));
         *saved = *object().hollow;
         project->saveAs(QUrl::fromLocalFile(projectPath));
         waitFor([=] { return !project->busy(); }, 20000, QStringLiteral("project saved"));

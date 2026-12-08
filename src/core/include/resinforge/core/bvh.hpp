@@ -30,6 +30,8 @@ public:
     // Nearest hit with tMin < t < tMax; `dir` does not need to be normalized (t is in units of |dir|).
     [[nodiscard]] std::optional<RayHit> intersect(Vec3 origin, Vec3 dir, float tMin = 0.0f,
                                                   float tMax = 3.0e38f) const;
+    // Nearest surface point to p if it is closer than maxDist (mesh coordinates).
+    [[nodiscard]] std::optional<Vec3> closestPoint(Vec3 p, float maxDist) const;
     [[nodiscard]] const Mesh& mesh() const { return *m_mesh; }
     [[nodiscard]] std::size_t nodeCount() const { return m_nodes.size(); }
 

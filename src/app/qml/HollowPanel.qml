@@ -18,11 +18,13 @@ Pane {
         property real value
         property real step: 0.1
         property int decimals: 1
+        property bool fieldEnabled: true
         signal committed(real v)
         Layout.fillWidth: true
         Label { text: vrow.label; Layout.fillWidth: true; elide: Text.ElideRight }
         NumberField {
             objectName: "hollow_" + vrow.key
+            enabled: vrow.fieldEnabled
             Layout.preferredWidth: 90
             decimals: vrow.decimals
             step: vrow.step
@@ -95,13 +97,6 @@ Pane {
                     value: Hollow.wall
                     onCommitted: v => Hollow.setWall(v)
                 }
-                Label {
-                    visible: !Hollow.hollowEnabled && Hollow.holeCount > 0
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    color: "#ffcc80"
-                    text: qsTr("Hollow is off: the drain holes of this model are kept but not cut")
-                }
             }
 
             ColumnLayout {
@@ -170,11 +165,50 @@ Pane {
                 value: Hollow.holeDiameter
                 onCommitted: v => Hollow.holeDiameter = v
             }
+            RowLayout {
+                Layout.fillWidth: true
+                ButtonGroup { id: depthModeGroup }
+                RadioButton {
+                    objectName: "depthManual"
+                    text: qsTr("Manual")
+                    checked: !Hollow.holeThrough
+                    ButtonGroup.group: depthModeGroup
+                    onClicked: Hollow.holeThrough = false
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("New holes get the depth below")
+                }
+                RadioButton {
+                    objectName: "depthThrough"
+                    text: qsTr("Through")
+                    checked: Hollow.holeThrough
+                    ButtonGroup.group: depthModeGroup
+                    onClicked: Hollow.holeThrough = true
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("New holes reach the next surface inside the model (a cavity in the mesh or the Hollow cavity), plus the offset")
+                }
+            }
             ValueRow {
                 label: qsTr("Depth")
                 key: "depth"
+                fieldEnabled: !Hollow.holeThrough
                 value: Hollow.holeDepth
                 onCommitted: v => Hollow.holeDepth = v
+            }
+            ValueRow {
+                label: qsTr("Offset")
+                key: "offset"
+                fieldEnabled: Hollow.holeThrough
+                value: Hollow.holeOffset
+                onCommitted: v => Hollow.holeOffset = v
+            }
+            Label {
+                objectName: "activeDepth"
+                visible: Hollow.activeDepth !== ""
+                Layout.fillWidth: true
+                opacity: 0.8
+                text: qsTr("Active hole — %1").arg(Hollow.activeDepth)
             }
             RowLayout {
                 Layout.fillWidth: true

@@ -138,6 +138,9 @@ core::SliceInput SliceController::makeInput(bool withSupports) const
     const core::ResinProfile& resin = m_resins->effective();
     core::SliceInput in =
         core::SliceInput::forPrinter(m_printers->current(), resin.layerHeightMm, resin.antiAliasing);
+    if (SupportController* s = SupportController::instance()) {
+        in.bvhs = &s->bvhs(); // Through holes
+    }
     for (const auto& o : m_scene->scene().objects()) {
         const core::WorldTransform w = m_scene->worldTransform(o);
         core::SliceObject so;

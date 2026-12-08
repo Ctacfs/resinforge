@@ -148,7 +148,11 @@ The Hollow panel edits the selected model (or the only one): the **Hollow** swit
 2 mm). Slicing then clears the inside of the model farther than the wall from its surface (measured in 3D, across
 layers), so floors and ceilings keep the wall too; parts thinner than twice the wall stay solid. A click on a model
 selects it; with **Add hole** on (button in the panel or **H**; it stays on until pressed again or Esc) a preview
-follows the cursor and a click places a **drain hole** (diameter and depth from the panel, default 3 mm and wall + 1 mm) along the surface normal;
+follows the cursor and a click places a **drain hole** (diameter from the panel, default 3 mm) along the surface normal.
+Its depth is **Manual** (the panel's depth, default wall + 1 mm) or **Through**: the hole reaches until any point of its
+bottom touches the next surface inside the model (a cavity already in the STL, or the Hollow cavity), plus an
+**Offset** (−10…+10 mm); it follows moves, tilts, wall and scale changes, the preview shows it, and the panel shows the
+active hole's depth (nothing within 30 mm: 30 mm and a note). Holes are cut on every model, with or without Hollow;
 click a hole to select it (Ctrl+click adds), drag a selected hole to slide it, drag the handle at the end of its tail
 to tilt it about its contact point (up to 80° from the surface; *Reset direction* undoes that), **X** or Delete removes, *Apply to
 selected* puts the panel values on the selected holes. For models printed directly on the plate, **E** adds a
