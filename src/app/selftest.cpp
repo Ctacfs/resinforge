@@ -3095,23 +3095,23 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     steps->push_back([=] {
         c->expect(*object().hollow == *saved, QStringLiteral("hollow settings, holes and infill round trip"));
         c->expect(object().hollow->infill.enabled, QStringLiteral("infill reopened"));
-        // X: removes the selected hole while one is selected, otherwise the selected model.
+        // X: the hole while one is selected; never the model in the Hollow mode (only in Transform).
         auto* xModels = window->findChild<QObject*>(QStringLiteral("deleteModelsShortcut"));
         c->expect(xModels != nullptr, QStringLiteral("X shortcut for models"));
         if (xModels) {
+            hollow->clearSelection();
             scene->selectObject(object().id, Qt::NoModifier);
-            hollow->clearSelection();
-            clickFrom({0, 0, 1}, 0); // selects the bottom hole
-            c->expect(hollow->selectedCount() == 1 && !xModels->property("enabled").toBool(),
-                      QStringLiteral("X belongs to the hole while one is selected"));
-            hollow->clearSelection();
+            c->expect(!xModels->property("enabled").toBool(),
+                      QStringLiteral("no X for models in the Hollow mode"));
+            window->setProperty("mode", QStringLiteral("transform"));
             scene->selectObject(object().id, Qt::NoModifier);
             c->expect(xModels->property("enabled").toBool(),
-                      QStringLiteral("X for the model without a hole selected"));
+                      QStringLiteral("X for models in the Transform mode"));
             QMetaObject::invokeMethod(xModels, "activated");
             c->expect(scene->scene().objects().empty(), QStringLiteral("X removes the model"));
             scene->undo();
             c->expect(scene->scene().objects().size() == 1, QStringLiteral("undo brings the model back"));
+            window->setProperty("mode", QStringLiteral("hollow"));
         }
         // Esc leaves Add hole (after the selection is gone), and leaving the mode resets the tool.
         hollow->setAdding(true);

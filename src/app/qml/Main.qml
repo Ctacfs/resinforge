@@ -197,22 +197,19 @@ ApplicationWindow {
         id: deleteAction
         text: qsTr("&Delete")
         shortcut: StandardKey.Delete
-        // In the Supports / Hollow modes Delete removes the selected supports / drain holes first; with none
-        // selected it removes the selected models, as in the other modes.
-        enabled: window.subSelection || Scene.selectionCount > 0
-        onTriggered: window.mode === "supports" && Supports.selectedCount > 0 ? Supports.deleteSelected()
-                     : window.mode === "hollow" && window.subSelection ? Hollow.deleteSelected()
-                     : Scene.removeSelected()
+        // In the Supports / Hollow modes Delete removes the selected supports / drain holes, not the models.
+        enabled: window.mode === "supports" ? Supports.selectedCount > 0
+                 : window.mode === "hollow" ? Hollow.selectedCount > 0 || Hollow.channelSelected
+                 : Scene.selectionCount > 0
+        onTriggered: window.mode === "supports" ? Supports.deleteSelected()
+                     : window.mode === "hollow" ? Hollow.deleteSelected() : Scene.removeSelected()
     }
-    // Selected supports or drain holes in the current mode (Delete and X remove those instead of the models).
-    readonly property bool subSelection: mode === "supports" ? Supports.selectedCount > 0
-                                         : mode === "hollow" ? Hollow.selectedCount > 0 || Hollow.channelSelected
-                                         : false
     Shortcut {
-        // Blender-style X for the models; the Supports / Hollow panels own X while they have a selection.
+        // Blender-style X for the models, only in the Transform mode (no accidental model removal elsewhere;
+        // the Supports / Hollow panels use X for supports / drain holes).
         objectName: "deleteModelsShortcut"
         sequence: "X"
-        enabled: !window.subSelection && Scene.selectionCount > 0
+        enabled: window.mode === "transform" && Scene.selectionCount > 0
         onActivated: Scene.removeSelected()
     }
     Action {

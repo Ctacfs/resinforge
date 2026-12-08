@@ -48,7 +48,7 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Free move / rotate / scale gizmo | `G` / `R` / `S` (Esc: off), or *Free* in the section header | |
 | Select a model | click it (Ctrl+click: add/remove) | |
 | Select all / clear selection | `Ctrl+A` / `Esc` | |
-| Delete / duplicate selected | `Delete` or `X` / `Ctrl+D` | in Supports/Hollow, selected supports/holes go first |
+| Delete / duplicate selected | `Delete` (also `X` in Transform) / `Ctrl+D` | in Supports/Hollow, Delete removes supports/holes only |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y` on Windows) | |
 
 Mouse and SpaceMouse rotate around the orbit center and zoom towards it; a yellow dot marks it while the
