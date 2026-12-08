@@ -3208,3 +3208,223 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     });
     (*next)();
 }
+
+#include "resinforge/core/contours.hpp"
+
+void runViewportToolsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                              SupportController* supports, const QString& model, const QString& screenshot)
+{
+    namespace core = resinforge::core;
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    Preferences* prefs = Preferences::instance();
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-viewport-tools: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-viewport-tools:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > waitMs(timeoutMs)) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(10, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto pixelAt = [=](QPointF viewportPos) {
+        const QImage img = window->grabWindow();
+        const QPointF p = viewport->mapToScene(viewportPos) * window->devicePixelRatio();
+        return img.pixelColor(p.toPoint());
+    };
+    auto hover = [=](QPointF pos) {
+        QHoverEvent e(QEvent::HoverMove, pos, viewport->mapToGlobal(pos), pos);
+        QCoreApplication::sendEvent(viewport, &e);
+    };
+    auto near = [](core::Vec3 a, core::Vec3 b, float eps) { return core::length(a - b) < eps; };
+    const QPointF mid(viewport->width() / 2, viewport->height() / 2);
+    const QPointF probe = mid + QPointF(30, 20); // off the orbit center marker
+    auto uploads = std::make_shared<quint64>(0);
+    auto center = std::make_shared<core::Vec3>();
+    auto hoverClock = std::make_shared<QElapsedTimer>();
+    auto area = std::make_shared<double>(0.0);
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    steps->push_back([=] {
+        auto* slider = window->findChild<QQuickItem*>(QStringLiteral("layerRange"));
+        c->expect(slider && slider->isVisible(), QStringLiteral("layer range slider shown with a model"));
+        c->expect(!viewport->clipActive() && viewport->clipLowLayer() == 0 &&
+                      viewport->clipHighLayer() == viewport->layerCount(),
+                  QStringLiteral("no clip at start"));
+        const double top = scene->boundsOf({}).max.z;
+        c->expect(std::abs(viewport->layerCount() * viewport->layerHeight() - top) <= viewport->layerHeight() + 1e-6,
+                  QStringLiteral("layer count covers the model (%1 × %2 mm, top %3)")
+                      .arg(viewport->layerCount())
+                      .arg(viewport->layerHeight())
+                      .arg(top));
+        *center = viewport->camera().orbitCenter();
+        // View cube: Top looks straight down, +Y up on the screen; the orbit center stays.
+        viewport->turnView(0, 0, 1);
+        waitFor([=] { return !viewport->turning(); }, 3000, QStringLiteral("turn to Top finished"));
+    });
+    steps->push_back([=] {
+        const auto& cam = viewport->camera();
+        c->expect(near(cam.forward(), {0, 0, -1}, 1e-3f) && near(cam.up(), {0, 1, 0}, 1e-3f),
+                  QStringLiteral("Top: looking down with +Y up"));
+        c->expect(near(cam.orbitCenter(), *center, 1e-3f), QStringLiteral("turn keeps the orbit center"));
+        *uploads = viewport->vertexUploads(); // the model is shown by now
+        later(1500); // the orbit center marker hides
+    });
+    // Clip the upper half: from the top, the middle of the model shows the cap color.
+    steps->push_back([=] {
+        const QColor whole = pixelAt(probe);
+        const int half = viewport->layerCount() / 2;
+        viewport->setClipLayers(0, half);
+        c->expect(viewport->clipActive() && viewport->clipHighLayer() == half, QStringLiteral("clip set"));
+        const auto clip = ViewportItem::viewClip();
+        c->expect(clip && std::abs(clip->high - half * viewport->layerHeight()) < 1e-9,
+                  QStringLiteral("view clip at the handle height"));
+        QTimer::singleShot(200, window, [=] {
+            const QColor cut = pixelAt(probe);
+            qInfo("self-test-viewport-tools: center pixel whole %s, cut %s", qPrintable(whole.name()),
+                  qPrintable(cut.name()));
+            c->expect(cut != whole && cut.red() > 200 && cut.green() > 100 && cut.green() < 180 && cut.blue() < 100,
+                      QStringLiteral("cap color in the cut (%1)").arg(cut.name()));
+            (*next)();
+        });
+    });
+    // Picking goes through the cut part: a ray from above hits below the cut height.
+    steps->push_back([=] {
+        const auto placed = supports->placed(true);
+        c->expect(placed.has_value(), QStringLiteral("BVHs ready"));
+        if (placed) {
+            const core::Vec3d o{center->x, center->y, 500}, d{0, 0, -1};
+            const auto full = core::castRay(*placed, o, d);
+            const auto clipped = core::castRay(*placed, o, d, ViewportItem::viewClip());
+            const double high = ViewportItem::viewClip()->high;
+            c->expect(full && full->world.z > high, QStringLiteral("unclipped ray hits above the cut"));
+            c->expect(clipped && clipped->world.z <= high + 1e-6,
+                      QStringLiteral("clipped ray hits below the cut (%1 ≤ %2)")
+                          .arg(clipped ? clipped->world.z : -1)
+                          .arg(high));
+            // Section under the cursor on the cut surface: area of that layer.
+            hover(QPointF(4, 4)); // empty space first (the window system may have hovered already)
+            c->expect(!viewport->sectionVisible(), QStringLiteral("no section over empty space"));
+            hoverClock->start();
+            hover(probe);
+        }
+        waitFor(
+            [=] {
+                if (!viewport->sectionVisible()) {
+                    return false;
+                }
+                *area = static_cast<double>(hoverClock->nsecsElapsed()) / 1e6;
+                return true;
+            },
+            2000, QStringLiteral("section shown on hover"));
+    });
+    steps->push_back([=] {
+        const double ms = *area;
+        qInfo("self-test-viewport-tools: section shown after %.1f ms, area %.1f mm², layer %d", ms,
+              viewport->sectionArea(), viewport->sectionLayer());
+        const int high = viewport->clipHighLayer();
+        c->expect(viewport->sectionLayer() == high - 1, QStringLiteral("hovered layer is the top kept layer (%1, %2)")
+                                                            .arg(viewport->sectionLayer())
+                                                            .arg(high - 1));
+        // The area matches the contour of that layer computed directly.
+        std::vector<core::ContourSegment> segs;
+        const auto& o = scene->scene().objects().front();
+        const auto w = scene->worldTransform(o);
+        core::sliceContours(*o.mesh, w.linear, w.translation, (viewport->sectionLayer() + 0.5) * viewport->layerHeight(),
+                            segs);
+        *area = core::contourArea(segs);
+        c->expect(*area > 1.0 && std::abs(viewport->sectionArea() - *area) < 1e-6 * *area + 1e-9,
+                  QStringLiteral("section area %1 = layer area %2").arg(viewport->sectionArea()).arg(*area));
+        c->expect(!viewport->sectionText().isEmpty(), QStringLiteral("section label text"));
+        // Speed budget (local release runs only).
+#if defined(NDEBUG) && !defined(RESINFORGE_SANITIZERS_BUILD)
+        if (!onCi()) {
+            c->expect(ms < 50.0, QStringLiteral("section within 50 ms (%1 ms)").arg(ms));
+        }
+#endif
+        // Navigation hides it; empty space hides it.
+        QWheelEvent wheel(mid, viewport->mapToGlobal(mid), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(viewport, &wheel);
+        c->expect(!viewport->sectionVisible(), QStringLiteral("wheel hides the section"));
+        hover(QPointF(4, 4));
+        c->expect(!viewport->sectionVisible(), QStringLiteral("no section over empty space"));
+        // The switch turns it off.
+        prefs->setViewCursorSection(false);
+        hover(mid);
+        later(150);
+    });
+    steps->push_back([=] {
+        c->expect(!viewport->sectionVisible(), QStringLiteral("switch off: no section"));
+        prefs->setViewCursorSection(true);
+        // View cube clicks: Front face center → front view; near the top edge of Front → 45° between Front and Top.
+        *center = viewport->camera().orbitCenter(); // the wheel zoom moved it
+        viewport->turnView(0, -1, 0);
+        waitFor([=] { return !viewport->turning(); }, 3000, QStringLiteral("turn to Front finished"));
+    });
+    steps->push_back([=] {
+        c->expect(near(viewport->camera().forward(), {0, 1, 0}, 1e-3f), QStringLiteral("Front: looking along +Y"));
+        auto* cube = window->findChild<QQuickItem*>(QStringLiteral("viewCube"));
+        c->expect(cube && cube->isVisible(), QStringLiteral("view cube shown"));
+        if (cube) {
+            QVariant ok;
+            const double s = cube->width() * 0.27;
+            QMetaObject::invokeMethod(cube, "clickAt", Q_RETURN_ARG(QVariant, ok),
+                                      Q_ARG(QVariant, cube->width() / 2),
+                                      Q_ARG(QVariant, cube->height() / 2 - 0.8 * s));
+            c->expect(ok.toBool(), QStringLiteral("click on the cube's Front face"));
+        }
+        waitFor([=] { return !viewport->turning(); }, 3000, QStringLiteral("edge turn finished"));
+    });
+    steps->push_back([=] {
+        const float r = std::sqrt(0.5f);
+        c->expect(near(viewport->camera().forward(), {0, r, -r}, 1e-3f),
+                  QStringLiteral("edge click: between Front and Top"));
+        c->expect(near(viewport->camera().orbitCenter(), *center, 1e-3f), QStringLiteral("orbit center kept"));
+        c->expect(viewport->vertexUploads() == *uploads,
+                  QStringLiteral("no vertex upload for clip, section and turns (%1 → %2)")
+                      .arg(*uploads)
+                      .arg(viewport->vertexUploads()));
+        // A new file starts without a clip.
+        scene->clear();
+        scene->addFile(QUrl::fromLocalFile(model));
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model reloaded"));
+    });
+    steps->push_back([=] {
+        c->expect(!viewport->clipActive(), QStringLiteral("clip reset for a new file"));
+        viewport->setClipLayers(viewport->layerCount() / 4, viewport->layerCount() * 3 / 4);
+        later(300);
+    });
+    (*next)();
+}

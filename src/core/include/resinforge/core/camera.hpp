@@ -70,6 +70,10 @@ public:
 
     // Looks at the target from the given direction (target -> eye), keeping world Z up.
     void setViewDirection(Vec3 towardsEye);
+    // Orientation looking from `towardsEye` with world Z up (straight down: +Y up on the screen).
+    [[nodiscard]] static Quat orientationFor(Vec3 towardsEye);
+    // Turns the camera to `q` around the orbit center (pivot or target), keeping the distance (view cube).
+    void turnTo(const Quat& q) { applyOrientation(q.normalized()); }
     void setTarget(Vec3 target)
     {
         m_target = target;

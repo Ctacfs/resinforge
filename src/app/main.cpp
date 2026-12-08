@@ -174,6 +174,11 @@ int main(int argc, char* argv[])
                        "clicks through hidden objects); screenshot, exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(viewTestOption);
+    QCommandLineOption viewportToolsTestOption(
+        QStringLiteral("self-test-viewport-tools"),
+        QStringLiteral("Development: layer range clip, section under the cursor, view cube; screenshot, exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(viewportToolsTestOption);
     QCommandLineOption supportEditingTestOption(
         QStringLiteral("self-test-support-editing"),
         QStringLiteral("Development: island check, tip drag, G move, apply to selected, "
@@ -426,6 +431,13 @@ int main(int argc, char* argv[])
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runViewSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
                             &supports, &resins, &slicing, parser.value(viewTestOption));
+        }
+    }
+    if (parser.isSet(viewportToolsTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runViewportToolsSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
+                                     &supports, parser.positionalArguments().value(0),
+                                     parser.value(viewportToolsTestOption));
         }
     }
     if (parser.isSet(supportsTestOption) && !engine.rootObjects().isEmpty()) {

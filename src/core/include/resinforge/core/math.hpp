@@ -101,6 +101,23 @@ inline Quat Quat::fromBasis(Vec3 r, Vec3 u, Vec3 b)
     return q.normalized();
 }
 
+// Spherical interpolation between unit quaternions (shortest path), t in [0, 1].
+inline Quat slerp(Quat a, Quat b, float t)
+{
+    float d = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;
+    if (d < 0.0f) {
+        b = {-b.w, -b.x, -b.y, -b.z};
+        d = -d;
+    }
+    if (d > 0.9995f) {
+        return Quat{a.w + (b.w - a.w) * t, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t}
+            .normalized();
+    }
+    const float th = std::acos(d), s = std::sin(th);
+    const float wa = std::sin((1.0f - t) * th) / s, wb = std::sin(t * th) / s;
+    return Quat{a.w * wa + b.w * wb, a.x * wa + b.x * wb, a.y * wa + b.y * wb, a.z * wa + b.z * wb}.normalized();
+}
+
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float degToRad(float deg) { return deg * kPi / 180.0f; }
 

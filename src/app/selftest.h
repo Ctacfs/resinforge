@@ -94,6 +94,13 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
 void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                              SupportController* supports, const QString& screenshot);
 
+// --self-test-viewport-tools: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/
+// --recovery-dir. Layer range clip (cap pixel from the top, picking through the cut part, markers, no upload),
+// section under the cursor (area, timing, switch), view cube (face and edge clicks, orbit center kept), clip
+// reset on a new file; exit 0/1.
+void runViewportToolsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                              SupportController* supports, const QString& model, const QString& screenshot);
+
 // --self-test-view: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
 // View block: hide / fade each category (pixel checks), buttons in the panel, persistence, clicks through
 // hidden supports, hidden models not clickable, slicing unaffected, no vertex upload on toggles; exit 0/1.

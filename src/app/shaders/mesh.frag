@@ -5,6 +5,7 @@
 // result independent of triangle winding and of the backend's Y convention.
 
 layout(location = 0) in vec3 vViewPos;
+layout(location = 1) in float vWorldZ;
 
 layout(std140, binding = 0) uniform Uniforms {
     mat4 mvp;
@@ -12,12 +13,22 @@ layout(std140, binding = 0) uniform Uniforms {
     vec4 color;
     vec4 info;     // x: object id (for the pick pass), y: 1 = tint overhangs of this item
     vec4 overhang; // xyz: world up in view space, w: cos(threshold)
+    vec4 clip;     // x, y: world Z range kept; z: 1 = clip this item; w: 1 = paint back faces as the cut cap
+    vec4 zRow;     // world Z = dot(zRow, vec4(position, 1))
 } u;
 
 layout(location = 0) out vec4 fragColor;
 
 void main()
 {
+    if (u.clip.z > 0.5) {
+        if (vWorldZ < u.clip.x || vWorldZ > u.clip.y)
+            discard; // cut away by the layer range slider
+        if (u.clip.w > 0.5 && !gl_FrontFacing) {
+            fragColor = vec4(0.93, 0.55, 0.22, u.color.a); // the inside seen through the cut: cap color
+            return;
+        }
+    }
     vec3 n = normalize(cross(dFdx(vViewPos), dFdy(vViewPos)));
     vec3 v = normalize(-vViewPos);
     if (dot(n, v) < 0.0)

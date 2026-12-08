@@ -7,6 +7,7 @@
 #include "resinforge/core/support.hpp"
 #include "resultmarkers.h"
 #include "scenecontroller.h"
+#include "viewportitem.h"
 #include "supportcontroller.h"
 
 #include <QJSEngine>
@@ -617,7 +618,8 @@ std::optional<HollowController::Pick> HollowController::pickHole(core::Vec3d ori
             for (std::size_t k = 0; k < cyl.size(); ++k) {
                 const auto t =
                     core::rayCapsule(cyl[k].a, cyl[k].b, std::max(cyl[k].radius, 0.6), origin, dir);
-                if (t && (!best || *t < best->t)) {
+                const auto clip = ViewportItem::viewClip();
+                if (t && (!best || *t < best->t) && (!clip || clip->contains((origin + dir * *t).z))) {
                     best = Pick{o.id, h.id, static_cast<int>(k) - 1, *t};
                 }
             }
@@ -642,7 +644,7 @@ void HollowController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
     }
     const auto hole = pickHole(origin, dir);
     const auto surface =
-        viewHidden(core::ViewCategory::Models) ? std::nullopt : core::castRay(*all, origin, dir);
+        viewHidden(core::ViewCategory::Models) ? std::nullopt : core::castRay(*all, origin, dir, ViewportItem::viewClip());
     core::Scene& scene = m_scene->scene();
     if (m_growing && !ctrl) {
         if (!surface || m_selection.empty()) {
@@ -835,7 +837,7 @@ void HollowController::drag(core::Vec3d origin, core::Vec3d dir)
     double bestDist = 0;
     core::Vec3d o = origin;
     for (int k = 0; k < 16; ++k) {
-        const auto next = core::castRay({*owner}, o, dir);
+        const auto next = core::castRay({*owner}, o, dir, ViewportItem::viewClip());
         if (!next) {
             break;
         }
@@ -887,7 +889,7 @@ std::optional<core::HoleCylinder> HollowController::previewFor(core::Vec3d origi
     dir = core::normalize(dir);
     std::optional<core::SurfaceHit> surface;
     if (!viewHidden(core::ViewCategory::Models)) {
-        surface = core::castRay(*all, origin, dir);
+        surface = core::castRay(*all, origin, dir, ViewportItem::viewClip());
     }
     // Plain copies: GCC 13 reports the optional's members as maybe uninitialized otherwise.
     const core::ObjectId hitObject = surface ? (*all)[surface->objectIndex].object->id : core::ObjectId{0};

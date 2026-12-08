@@ -138,9 +138,20 @@ semi-transparent (◐) or hidden (○); one slider sets the opacity of semi-tran
 clickable. While support stems or tips are semi-transparent or hidden, the Place tool clicks through supports onto the model (Edit and Ctrl+click still select semi-transparent supports). It is
 display only: slicing and export do not change. Two Supports-mode aids live here too: **Overhangs** (tint downward
 faces flatter than the angle, default 45°) and **Islands** (automatic island check, with the minimum island size in
-pixels, default 2), plus **Trapped resin** for the Hollow mode. Fit, Reset view and the SpaceMouse status are here as well. The
+pixels, default 2), plus **Trapped resin** for the Hollow mode and **Section under the cursor**. Fit, Reset view and the SpaceMouse status are here as well. The
 **Plates** block lists the models of the plate and has "Clear plate". Both blocks collapse; everything is remembered
 between runs.
+
+## Viewport tools
+
+- **Layer range slider** (left edge of the 3D view, every mode): two handles cut the view by height, in layers of the
+  current resin's layer height; the cut shows in orange. The wheel over the slider moves the nearer handle by one
+  layer, a double-click returns it to its end. View only: slicing and export do not change; clicks go through the cut
+  part. A newly opened file starts without a cut.
+- **Section under the cursor** (every mode, switch in the View block): the outline of the layer at the height of the
+  point under the cursor, with its area, layer number and height. Hidden while dragging or navigating.
+- **View cube** (top left): turns with the camera; click a face to look at that side, an edge or a corner for the view
+  between them. The orbit center stays.
 
 ## Hollow mode
 

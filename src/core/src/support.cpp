@@ -390,7 +390,8 @@ std::string supportProblemText(SupportProblem p)
     return {};
 }
 
-std::optional<SurfaceHit> castRay(const std::vector<PlacedObject>& objects, Vec3d origin, Vec3d dir)
+std::optional<SurfaceHit> castRay(const std::vector<PlacedObject>& objects, Vec3d origin, Vec3d dir,
+                                  std::optional<ZRange> clip)
 {
     std::optional<SurfaceHit> best;
     for (std::size_t i = 0; i < objects.size(); ++i) {
@@ -402,7 +403,11 @@ std::optional<SurfaceHit> castRay(const std::vector<PlacedObject>& objects, Vec3
         const Vec3d lo = inv * (origin - o.translation);
         const Vec3d ld = inv * dir;
         const float tMax = best ? static_cast<float>(best->t) : 3.0e38f;
-        const auto hit = o.bvh->intersect(toF(lo), toF(ld), 1e-5f, tMax);
+        auto hit = o.bvh->intersect(toF(lo), toF(ld), 1e-5f, tMax);
+        // Clipped away in the view: continue behind the hit.
+        while (hit && clip && !clip->contains((origin + dir * double(hit->t)).z)) {
+            hit = o.bvh->intersect(toF(lo), toF(ld), hit->t * (1.0f + 1e-6f) + 1e-5f, tMax);
+        }
         if (!hit) {
             continue;
         }

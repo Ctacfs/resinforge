@@ -393,6 +393,13 @@ void Preferences::setViewTrapped(bool value)
     updateView(v);
 }
 
+void Preferences::setViewCursorSection(bool value)
+{
+    auto v = m_view;
+    v.cursorSection = value;
+    updateView(v);
+}
+
 void Preferences::setViewIslandMinPixels(int value)
 {
     auto v = m_view;
