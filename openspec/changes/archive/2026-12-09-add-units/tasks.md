@@ -15,4 +15,4 @@
 
 - [x] 3.1 Self-test: inches and mm/min display and input, stored values unchanged, rulers, persistence
 - [x] 3.2 README, CLAUDE.md
-- [ ] 3.3 Manual check by the user
+- [x] 3.3 Manual check by the user
