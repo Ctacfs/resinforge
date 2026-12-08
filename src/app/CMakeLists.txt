@@ -45,6 +45,8 @@ qt_add_qml_module(resinforge
         qml/ViewBlock.qml
         qml/LayerRangeSlider.qml
         qml/ViewCube.qml
+        qml/SidePanel.qml
+        qml/LayerRulers.qml
         qml/NavigationPage.qml
     SOURCES
         viewportitem.h viewportitem.cpp

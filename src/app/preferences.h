@@ -64,6 +64,9 @@ class Preferences : public QObject
     Q_PROPERTY(QVariantList viewModes READ viewModes NOTIFY viewChanged)
     Q_PROPERTY(double viewOpacity READ viewOpacity WRITE setViewOpacity NOTIFY viewChanged)
     Q_PROPERTY(bool viewCollapsed READ viewCollapsed WRITE setViewCollapsed NOTIFY viewChanged)
+    // Side panels collapsed to a tab: left = mode panel, right = common panel.
+    Q_PROPERTY(bool leftPanelCollapsed READ leftPanelCollapsed WRITE setLeftPanelCollapsed NOTIFY viewChanged)
+    Q_PROPERTY(bool rightPanelCollapsed READ rightPanelCollapsed WRITE setRightPanelCollapsed NOTIFY viewChanged)
     Q_PROPERTY(bool platesCollapsed READ platesCollapsed WRITE setPlatesCollapsed NOTIFY viewChanged)
     Q_PROPERTY(bool viewOverhangs READ viewOverhangs WRITE setViewOverhangs NOTIFY viewChanged)
     Q_PROPERTY(double viewOverhangAngle READ viewOverhangAngle WRITE setViewOverhangAngle NOTIFY viewChanged)
@@ -105,6 +108,10 @@ public:
     double viewOpacity() const { return m_view.opacity; }
     bool viewCollapsed() const { return m_view.viewCollapsed; }
     bool platesCollapsed() const { return m_view.platesCollapsed; }
+    bool leftPanelCollapsed() const { return m_view.leftPanelCollapsed; }
+    bool rightPanelCollapsed() const { return m_view.rightPanelCollapsed; }
+    void setLeftPanelCollapsed(bool v);
+    void setRightPanelCollapsed(bool v);
     Q_INVOKABLE void setViewMode(int category, int mode);
     void setViewOpacity(double v);
     void setViewCollapsed(bool v);

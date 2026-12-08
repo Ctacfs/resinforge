@@ -101,6 +101,12 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
 void runViewportToolsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                               SupportController* supports, const QString& model, const QString& screenshot);
 
+// --self-test-panels: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
+// Side panels collapse/expand by key and tab click (viewport width, no vertex upload, mode shortcuts still work,
+// persistence); layer preview rulers (scale from the sliced plate, cursor readout in mm, tick step by zoom); exit 0/1.
+void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                       SliceController* slicing, ResinController* resins, const QString& screenshot);
+
 // --self-test-view: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
 // View block: hide / fade each category (pixel checks), buttons in the panel, persistence, clicks through
 // hidden supports, hidden models not clickable, slicing unaffected, no vertex upload on toggles; exit 0/1.

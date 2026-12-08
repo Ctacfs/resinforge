@@ -14,6 +14,9 @@ class LayerPreviewItem : public QQuickItem
     Q_PROPERTY(int layerIndex READ layerIndex WRITE setLayerIndex NOTIFY layerIndexChanged)
     Q_PROPERTY(QRectF imageRect READ imageRect NOTIFY viewChanged)
     Q_PROPERTY(double zoom READ zoom NOTIFY viewChanged)
+    // Plate size in mm of the shown result (the printer the layers were sliced for), for the rulers.
+    Q_PROPERTY(double plateWidthMm READ plateWidthMm NOTIFY viewChanged)
+    Q_PROPERTY(double plateDepthMm READ plateDepthMm NOTIFY viewChanged)
 
 public:
     explicit LayerPreviewItem(QQuickItem* parent = nullptr);
@@ -22,6 +25,8 @@ public:
     void setLayerIndex(int layer);
     QRectF imageRect() const;
     double zoom() const { return m_zoom; }
+    double plateWidthMm() const { return m_plateWidthMm; }
+    double plateDepthMm() const { return m_plateDepthMm; }
     Q_INVOKABLE void fit();
     // Last decode + upload preparation time in ms (for tests).
     Q_INVOKABLE double lastDecodeMs() const { return m_decodeMs; }
@@ -53,4 +58,6 @@ private:
     QPointF m_dragLast;
     bool m_dragging = false;
     double m_decodeMs = 0;
+    double m_plateWidthMm = 0;
+    double m_plateDepthMm = 0;
 };

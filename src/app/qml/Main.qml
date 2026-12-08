@@ -74,6 +74,19 @@ ApplicationWindow {
 
     // Workspace modes: Ctrl+1…4 (Cmd on macOS); shown in the mode buttons' tooltips.
     readonly property var modeKeys: ["transform", "hollow", "supports", "slice"]
+    readonly property string modeTitle: ({ "transform": qsTr("Transform"), "hollow": qsTr("Hollow"),
+                                           "supports": qsTr("Supports"), "slice": qsTr("Slice") })[mode]
+    // Side panels: Ctrl+[ the mode panel (left), Ctrl+] the common panel (right).
+    Shortcut {
+        sequence: "Ctrl+["
+        context: Qt.ApplicationShortcut
+        onActivated: Preferences.leftPanelCollapsed = !Preferences.leftPanelCollapsed
+    }
+    Shortcut {
+        sequence: "Ctrl+]"
+        context: Qt.ApplicationShortcut
+        onActivated: Preferences.rightPanelCollapsed = !Preferences.rightPanelCollapsed
+    }
     Shortcut {
         sequence: "Ctrl+1"
         context: Qt.ApplicationShortcut
@@ -463,15 +476,22 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
-        ScenePanel {
-            viewport: viewport
-            fitAction: fitAction
-            resetAction: resetAction
-            Layout.fillWidth: false
-            Layout.preferredWidth: 240
-            Layout.minimumWidth: 240
-            Layout.maximumWidth: 240
-            Layout.fillHeight: true
+        SidePanel {
+            objectName: "modePanelSide"
+            title: window.modeTitle
+            onLeft: true
+            panelWidth: 340
+            collapsed: Preferences.leftPanelCollapsed
+            onToggleRequested: Preferences.leftPanelCollapsed = !Preferences.leftPanelCollapsed
+            StackLayout {
+                anchors.fill: parent
+                currentIndex: ["transform", "hollow", "supports", "slice"].indexOf(window.mode)
+
+                TransformPanel {}
+                HollowPanel {}
+                SupportPanel {}
+                SlicePanel {}
+            }
         }
 
         Rectangle {
@@ -628,6 +648,16 @@ ApplicationWindow {
                         else if (event.key === Qt.Key_PageDown) { Slicing.currentLayer = Slicing.currentLayer - 10; event.accepted = true }
                     }
                 }
+                HoverHandler {
+                    id: previewHover
+                }
+                LayerRulers {
+                    objectName: "layerRulers"
+                    anchors.fill: parent
+                    z: 1
+                    preview: layerPreview
+                    cursor: previewHover.hovered ? previewHover.point.position : null
+                }
                 // Plate (screen) outline.
                 Rectangle {
                     x: layerPreview.imageRect.x - 1
@@ -642,6 +672,7 @@ ApplicationWindow {
                     anchors.left: parent.left
                     anchors.bottom: parent.bottom
                     anchors.margins: 10
+                    anchors.leftMargin: 44 // right of the left ruler
                     readonly property var info: { Slicing.currentLayer; Slicing.layerCount; return Slicing.layerInfo(Slicing.currentLayer) }
                     text: info.number ? qsTr("Layer %1 / %2   z = %3 mm   %4 mm²   (wheel: zoom, drag: pan, double-click: fit, ↑↓ PgUp PgDn: layers)")
                                             .arg(info.number).arg(Slicing.layerCount).arg(Number(info.heightMm).toFixed(3))
@@ -650,14 +681,14 @@ ApplicationWindow {
                 }
             }
 
-            // View cube and layer range slider on the left edge of the 3D view (hidden while the layer preview
-            // replaces it).
+            // View cube and layer range slider on the right edge of the 3D view, next to the common panel (hidden
+            // while the layer preview replaces it).
             ViewCube {
                 id: viewCube
                 objectName: "viewCube"
                 viewport: viewport
                 visible: !(window.mode === "slice" && Slicing.previewActive)
-                anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 8
             }
@@ -665,10 +696,10 @@ ApplicationWindow {
                 objectName: "layerRange"
                 viewport: viewport
                 visible: viewport.hasModel && !(window.mode === "slice" && Slicing.previewActive)
-                anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.top: viewCube.bottom
                 anchors.bottom: parent.bottom
-                anchors.leftMargin: 14
+                anchors.rightMargin: 14
                 anchors.topMargin: 12
                 anchors.bottomMargin: 60
             }
@@ -703,20 +734,21 @@ ApplicationWindow {
             implicitWidth: 1
             color: palette.mid
         }
-
-        StackLayout {
-            Layout.fillWidth: false
-            Layout.preferredWidth: 340
-            Layout.minimumWidth: 340
-            Layout.maximumWidth: 340
-            Layout.fillHeight: true
-            currentIndex: ["transform", "hollow", "supports", "slice"].indexOf(window.mode)
-
-            TransformPanel {}
-            HollowPanel {}
-            SupportPanel {}
-            SlicePanel {}
+        SidePanel {
+            objectName: "scenePanelSide"
+            title: qsTr("Scene")
+            onLeft: false
+            panelWidth: 240
+            collapsed: Preferences.rightPanelCollapsed
+            onToggleRequested: Preferences.rightPanelCollapsed = !Preferences.rightPanelCollapsed
+            ScenePanel {
+                anchors.fill: parent
+                viewport: viewport
+                fitAction: fitAction
+                resetAction: resetAction
+            }
         }
+
     }
 
     function openPrinterManager() {

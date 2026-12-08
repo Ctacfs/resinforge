@@ -22,6 +22,8 @@ struct ViewSettings
     double opacity = 0.35; // of semi-transparent categories
     bool viewCollapsed = false;
     bool platesCollapsed = false;
+    bool leftPanelCollapsed = false;  // mode panel (stored as ui/leftCollapsed)
+    bool rightPanelCollapsed = false; // common panel (ui/rightCollapsed)
     bool overhangs = true;       // tint downward faces in the Supports mode
     double overhangAngle = 45.0; // degrees from vertical
     bool islands = true;         // automatic island check
