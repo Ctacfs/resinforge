@@ -442,16 +442,6 @@ void HollowController::setAdding(bool on)
     refreshPreview();
 }
 
-void HollowController::setAdding(bool on)
-{
-    if (on == m_adding) {
-        return;
-    }
-    m_adding = on;
-    emit toolChanged();
-    setMessage({});
-}
-
 void HollowController::stopGrow()
 {
     if (m_growing) {
