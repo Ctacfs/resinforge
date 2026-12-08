@@ -500,6 +500,12 @@ Pane {
                     ParamRow { key: "retractSpeedMmS"; label: qsTr("Retract speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
                 }
                 PanelSection {
+                    title: qsTr("Size compensation")
+                    Layout.fillWidth: true
+                    ParamRow { key: "xyCompensationMm"; label: qsTr("XY compensation"); unit: qsTr("mm"); decimals: 2; step: 0.01 }
+                    ParamRow { key: "elephantFootMm"; label: qsTr("Elephant foot"); unit: qsTr("mm"); decimals: 2; step: 0.01 }
+                }
+                PanelSection {
                     title: qsTr("Best for")
                     Layout.fillWidth: true
                     Repeater {

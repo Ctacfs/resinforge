@@ -34,6 +34,8 @@ struct ResinProfile
     double normalLiftHeightMm = 6;
     double normalLiftSpeedMmS = 2;
     double retractSpeedMmS = 3;
+    double xyCompensationMm = 0; // every layer grows (+) or shrinks (−) by this distance
+    double elephantFootMm = 0;   // bottom layers shrink by this distance in addition
 
     std::map<std::string, std::string> extra; // unknown keys from newer files, written back unchanged
 

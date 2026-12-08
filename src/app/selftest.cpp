@@ -3881,5 +3881,25 @@ void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinCon
         }
         later(100);
     });
+    // Size compensation: an XY compensation edit re-slices and widens the layers by the distance.
+    auto minX = std::make_shared<int>(0);
+    steps->push_back([=] {
+        const auto r = slicing->result();
+        const std::size_t mid = r ? r->layers.size() / 2 : 0;
+        *minX = r ? r->layers[mid].minX() : 0;
+        *jobs = slicing->jobsStarted();
+        resins->setField(QStringLiteral("xyCompensationMm"), 0.1);
+        waitFor([=] { return slicing->jobsStarted() > *jobs && current(); }, 80000,
+                QStringLiteral("re-slice after the XY compensation edit"));
+    });
+    steps->push_back([=] {
+        const auto r = slicing->result();
+        const int now = r->layers[r->layers.size() / 2].minX();
+        const double expectPx = 0.1 / r->pixelWidthMm;
+        c->expect(std::abs((*minX - now) - expectPx) <= 1.0,
+                  QStringLiteral("XY compensation widens the layer by %1 px (%2 → %3)").arg(expectPx).arg(*minX).arg(now));
+        resins->setField(QStringLiteral("xyCompensationMm"), 0.0);
+        later(100);
+    });
     (*next)();
 }

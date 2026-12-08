@@ -219,6 +219,9 @@ core::SliceInput SliceController::makeInput(bool withSupports) const
     const core::ResinProfile& resin = m_resins->effective();
     core::SliceInput in =
         core::SliceInput::forPrinter(m_printers->current(), resin.layerHeightMm, resin.antiAliasing);
+    in.xyCompensationMm = resin.xyCompensationMm;
+    in.elephantFootMm = resin.elephantFootMm;
+    in.bottomLayers = resin.bottomLayers;
     if (SupportController* s = SupportController::instance()) {
         in.bvhs = &s->bvhs(); // Through holes
     }
@@ -259,6 +262,9 @@ SliceController::Fingerprint SliceController::fingerprint() const
                                        plate.raftMargin, plate.raftChamfer, plate.lift});
     f.numbers.insert(f.numbers.end(), {double(in.resolutionX), double(in.resolutionY), in.screenWidthMm,
                                        in.screenDepthMm, in.layerHeightMm, double(in.antiAliasing)});
+    // Size compensation; the bottom layer count only matters with an elephant foot compensation.
+    f.numbers.insert(f.numbers.end(), {in.xyCompensationMm, in.elephantFootMm,
+                                       in.elephantFootMm != 0 ? double(in.bottomLayers) : 0.0});
     for (const auto& o : in.objects) {
         f.meshes.push_back(o.mesh.get());
         for (const auto& row : o.linear.m) {

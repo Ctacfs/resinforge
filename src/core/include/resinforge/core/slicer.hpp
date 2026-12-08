@@ -62,6 +62,15 @@ struct SliceInput
     int antiAliasing = 1;      // 1, 2, 4, 8: sub-rows per pixel row
     double cavityCellMm = 0.1; // cavity grid of hollowed objects
     BvhCache* bvhs = nullptr;  // BVHs for Through holes (null: built on the fly)
+    // Size compensation: every layer's solid is offset by xyCompensationMm (positive grows), the first
+    // `bottomLayers` additionally shrink by elephantFootMm. Both 0: layers unchanged, no extra work.
+    double xyCompensationMm = 0;
+    double elephantFootMm = 0;
+    int bottomLayers = 0;
+    [[nodiscard]] double offsetMm(int layer) const
+    {
+        return xyCompensationMm - (layer < bottomLayers ? elephantFootMm : 0.0);
+    }
 
     static SliceInput forPrinter(const PrinterProfile& printer, double layerHeightMm, int antiAliasing);
 };

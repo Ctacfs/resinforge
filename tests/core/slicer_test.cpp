@@ -1,11 +1,13 @@
 #include "mesh_generators.hpp"
 #include "resinforge/core/layerimage.hpp"
 #include "resinforge/core/slicer.hpp"
+#include "test_env.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <gtest/gtest.h>
+#include <numbers>
 #include <thread>
 
 using namespace resinforge;
@@ -272,6 +274,94 @@ TEST(PrintStats, VolumeOfSlicedCube)
 
 // Budget (reference machine): 1 M triangles, 50 mm tall, 0.05 mm layers (1000), Mono 4K, AA 4: <= 10 s, <=
 // 300 MB.
+// 10 × 10 mm block with a 4 × 4 mm square hole through it (0.1 mm pixels, AA 4).
+SliceInput blockWithHole(double xy, double foot = 0, int bottom = 0)
+{
+    SliceInput in = smallScreen(1.0, 4);
+    in.xyCompensationMm = xy;
+    in.elephantFootMm = foot;
+    in.bottomLayers = bottom;
+    add(in, share(test::merge(test::makeBox({-5, -5, 0}, {5, 5, 5}),
+                              test::makeBox({-2, -2, -1}, {2, 2, 6}, true))));
+    return in;
+}
+
+TEST(SizeCompensation, GrowsOuterAndShrinksHole)
+{
+    const double r = 0.5;
+    const auto res = core::slice(blockWithHole(r));
+    ASSERT_TRUE(res);
+    const auto& l = res->layers[2];
+    EXPECT_EQ(l.minX(), 445); // 11 mm wide
+    EXPECT_EQ(l.maxX(), 554);
+    EXPECT_EQ(l.pixel(500, 500), 0);
+    EXPECT_EQ(l.pixel(500 + 14, 500), 0);   // hole now 3 mm: x in [485, 515)
+    EXPECT_EQ(l.pixel(500 + 16, 500), 255); // former hole edge (520) is solid
+    // Outer square with rounded corners minus the smaller square hole.
+    const double outer = (10 + 2 * r) * (10 + 2 * r) - (4 - std::numbers::pi) * r * r;
+    EXPECT_NEAR(res->layerAreaMm2(2), outer - 3.0 * 3.0, 0.15);
+}
+
+TEST(SizeCompensation, ShrinksOuterAndGrowsHole)
+{
+    const double r = 0.5;
+    const auto res = core::slice(blockWithHole(-r));
+    ASSERT_TRUE(res);
+    const auto& l = res->layers[2];
+    EXPECT_EQ(l.minX(), 455); // 9 mm wide
+    EXPECT_EQ(l.maxX(), 544);
+    EXPECT_EQ(l.pixel(500 + 24, 500), 0);   // hole now 5 mm: x in [475, 525)
+    EXPECT_EQ(l.pixel(500 + 26, 500), 255);
+    const double hole = 5.0 * 5.0 - (4 - std::numbers::pi) * r * r;
+    EXPECT_NEAR(res->layerAreaMm2(2), 9.0 * 9.0 - hole, 0.15);
+}
+
+TEST(SizeCompensation, ElephantFootOnBottomLayersOnly)
+{
+    const auto res = core::slice(blockWithHole(0, 0.5, 2));
+    ASSERT_TRUE(res);
+    ASSERT_GE(res->layers.size(), 5u);
+    const double shrunk = 9.0 * 9.0 - (25.0 - (4 - std::numbers::pi) * 0.25);
+    EXPECT_NEAR(res->layerAreaMm2(0), shrunk, 0.15);
+    EXPECT_NEAR(res->layerAreaMm2(1), shrunk, 0.15);
+    EXPECT_NEAR(res->layerAreaMm2(2), 100.0 - 16.0, 0.05);
+    EXPECT_EQ(res->layers[1].minX(), 455);
+    EXPECT_EQ(res->layers[2].minX(), 450);
+}
+
+TEST(SizeCompensation, ZeroLeavesLayersUnchanged)
+{
+    SliceInput plain = blockWithHole(0);
+    SliceInput zero = blockWithHole(0, 0, 6); // bottom layers without a foot: no change
+    const auto a = core::slice(plain);
+    const auto b = core::slice(zero);
+    ASSERT_TRUE(a && b);
+    std::vector<std::uint8_t> da(1000 * 1000), db(1000 * 1000);
+    for (std::size_t i = 0; i < a->layers.size(); ++i) {
+        a->layers[i].decode(da);
+        b->layers[i].decode(db);
+        EXPECT_EQ(da, db) << "layer " << i;
+    }
+}
+
+TEST(SlicerPerf, OneMillionTrianglesWithCompensation)
+{
+    SliceInput in = SliceInput::forPrinter(core::photonMono4K(), 0.05, 4);
+    add(in, share(test::makeSphere(1000000, 25.0f)), {0, 0, 25});
+    const auto plain = core::slice(in);
+    in.xyCompensationMm = 0.05;
+    in.elephantFootMm = 0.1;
+    in.bottomLayers = 6;
+    const auto comp = core::slice(in);
+    ASSERT_TRUE(plain && comp);
+    const double ratio = comp->seconds / plain->seconds;
+    std::printf("[ perf ] slice with size compensation: %.2f s vs %.2f s without (×%.2f)\n", comp->seconds,
+                plain->seconds, ratio);
+    if (!resinforge::test::onCi()) {
+        EXPECT_LE(ratio, 2.5);
+    }
+}
+
 TEST(SlicerPerf, OneMillionTriangles)
 {
     SliceInput in = SliceInput::forPrinter(core::photonMono4K(), 0.05, 4);
