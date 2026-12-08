@@ -34,7 +34,7 @@ The exported layer images SHALL follow PrusaSlicer's SLA raster convention: the 
 - **THEN** the handle is on the low-column side of the file's layer images
 
 ### Requirement: Export flow
-After slicing, the Slice panel SHALL offer *Export…* (disabled while slicing, without a result or with an outdated result). It SHALL open a save dialog proposing the first model's name with the printer's extension, write the file in the background with progress and cancellation (a cancelled export leaves no file), and report success with the file name and size, or a readable error. Export SHALL be refused, with a message naming the format, when the current printer's output format cannot be written by ResinForge.
+After slicing, the Slice panel SHALL offer *Export…* (disabled while slicing — automatic slicing included — and without a current result). It SHALL open a save dialog proposing the first model's name with the printer's extension, write the file in the background with progress and cancellation (a cancelled export leaves no file), and report success with the file name and size, or a readable error. Export SHALL be refused, with a message naming the format, when the current printer's output format cannot be written by ResinForge.
 
 #### Scenario: Export
 - **WHEN** the user slices the mug and clicks *Export…* and confirms `leaf_mug.pwma`

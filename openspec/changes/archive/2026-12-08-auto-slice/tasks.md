@@ -11,4 +11,4 @@
 
 - [x] 3.1 Self-tests: slice on entering, re-slice only after a committed layer height (not while typing), debounce (two quick changes → one slice), cancel holds, Export disabled while slicing; island check → Slice shows the result without a job, and back
 - [x] 3.2 README, CLAUDE.md
-- [ ] 3.3 Manual check by the user
+- [x] 3.3 Manual check by the user
