@@ -290,6 +290,7 @@ ApplicationWindow {
                 ]
                 // Wrapper so the tooltip also works on disabled buttons.
                 Item {
+                    id: modeItem
                     required property var modelData
                     implicitWidth: modeButton.implicitWidth
                     implicitHeight: modeButton.implicitHeight
@@ -308,10 +309,10 @@ ApplicationWindow {
                     HoverHandler { id: modeHover }
                     ToolTip.visible: modeHover.hovered
                     ToolTip.delay: 500
-                    ToolTip.text: parent.modelData.available
-                                  ? qsTr("%1 (%2)").arg(parent.modelData.label)
+                    ToolTip.text: modeItem.modelData.available
+                                  ? qsTr("%1 (%2)").arg(modeItem.modelData.label)
                                         .arg((Qt.platform.os === "osx" ? "⌘" : "Ctrl+")
-                                             + (window.modeKeys.indexOf(parent.modelData.key) + 1))
+                                             + (window.modeKeys.indexOf(modeItem.modelData.key) + 1))
                                   : qsTr("Not available yet")
                 }
             }
