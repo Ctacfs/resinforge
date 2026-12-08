@@ -35,6 +35,25 @@ Ctrl+click on a model in Select does nothing (the panel works on one model).
 `HollowController::adding` (property with NOTIFY `toolChanged`), reset to false when the mode is left (`setActive(false)`)
 so every visit to the Hollow mode starts in Select. Starting E does not change it.
 
+### D5. Previews
+The viewport forwards hover rays to `HollowController::hover(origin, dir)` while Add hole or E is on (no button
+pressed, throttled to one per frame). The controller keeps one preview `DisplayItem` (style `Preview`, drawn in the
+semi-transparent pass like holes): the hole cylinder at the surface hit with the panel's diameter/depth, or the
+channel cylinder from the active hole's mouth to the surface hit (off the model: toward the point of the view ray
+closest to the mouth, 20 mm long, drawn but not clickable). The click uses the same
+computation, so the result matches the preview. The preview hides when the cursor leaves the viewport or the tool
+goes off.
+
+### D6. Channel start
+`holeCylinders`: a channel runs from the end point (+ outside offset) to the hole's contact point, replacing the
+"axis point at the end point's height" rule. Existing projects keep their channel end points; their channels now
+start at the mouth (the format does not change). For a hole in a bottom face this gives a channel that slopes from
+the plate up to the side exit; the part below the plate does not exist, so it is an open groove there.
+
+### D7. X for models
+`Main.qml` gets an X shortcut for *Delete* enabled when the Hollow/Supports X shortcuts are not (no selected
+hole/channel/support) and no text field has focus.
+
 ## Risks / Trade-offs
 
 - Users used to "click = hole" need one more key; mitigated by the button being in the Drain holes section and the

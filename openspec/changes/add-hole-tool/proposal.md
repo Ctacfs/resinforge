@@ -18,6 +18,11 @@ select tool by default and an explicit "Add hole" tool.
 - Esc order becomes: drag → E (channels) → Add hole tool → hole selection.
 - Entering the Hollow mode always starts in Select. E (channels) is unchanged and works from either tool.
 - The panel hint text follows the active tool.
+- **Previews** (requested in the manual check): with Add hole on, a semi-transparent hole follows the cursor over
+  the surface; with E on, a semi-transparent channel runs from the active hole toward the cursor, and a click adds it.
+- **Channels start at the hole's mouth** (the contact point) instead of the point of the hole axis at the end
+  point's height: the old rule made channels start at the hole's inner end or at its side, which was confusing.
+- **X deletes the selected models** (like Delete) when the mode has no selected hole or support for X.
 
 ## Capabilities
 
@@ -25,7 +30,9 @@ select tool by default and an explicit "Add hole" tool.
 
 ### Modified Capabilities
 - `hollowing`: Drain holes — holes are placed only with the Add hole tool; the Select tool selects models and holes.
+- `hollowing`: Drain channels — start at the hole's mouth; cursor preview.
 - `workspace-modes`: Mode bar — the Hollow mode scenario: clicks select models unless Add hole is on.
+- `scene`: Delete models — X too.
 
 ## Impact
 
