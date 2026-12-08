@@ -12,4 +12,4 @@
 
 - [x] 3.1 Self-tests: slice test uses the viewport slider (drag/wheel, keys), time label vs the analytic value, range restored in 3D
 - [x] 3.2 README, CLAUDE.md
-- [ ] 3.3 Manual check by the user
+- [x] 3.3 Manual check by the user

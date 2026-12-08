@@ -128,7 +128,7 @@ When enabled (default), the viewport SHALL show a small marker at the orbit cent
 - **THEN** no marker is shown
 
 ### Requirement: Layer range slider
-The viewport SHALL show a vertical slider with two handles (bottom and top) on its left edge, right of the left panel,
+The viewport SHALL show a vertical slider with two handles (bottom and top) on its right edge, left of the common panel, below the view cube,
 in every mode while the plate has models. Its scale SHALL be layers of the Slice resin's layer height, from 0 to the top
 of the highest object (models and supports); labels next to the handles SHALL show the layer number and its height in
 mm. Everything above the top handle and below the bottom handle SHALL be cut away in the view (models, supports,
@@ -153,6 +153,11 @@ ends when a file is opened. Navigation with the clip active SHALL keep the rende
 - **WHEN** the clip is active and the user slices and exports
 - **THEN** the layers are complete and the slice result is not outdated by moving the handles
 
+#### Scenario: Layer preview
+- **WHEN** the layer preview is shown in the Slice mode
+- **THEN** the slider in the same place has a single handle over the sliced layers for the previewed layer, and the
+  3D view's range comes back unchanged when the 3D view is shown again
+
 ### Requirement: Section under the cursor
 While the Section under the cursor switch is on, in every mode, while the cursor is over a model and no drag (gizmo,
 hole, support, handle or navigation) is in progress, the viewport SHALL draw
@@ -171,7 +176,7 @@ A switch in the View block SHALL turn it off.
 - **THEN** both the outer and the inner outline are drawn and the area is the outer minus the inner area
 
 ### Requirement: View cube
-The viewport SHALL show a view cube at its top left, right of the left panel, that turns with the camera. Its faces
+The viewport SHALL show a view cube at its top right, left of the common panel, that turns with the camera. Its faces
 SHALL be labeled Top, Bottom, Front, Back, Left and Right, with the X, Y and Z axes in red, green and blue. A click on a
 face SHALL turn the camera to look at that side, a click on an edge or a corner to the view between the adjoining
 faces; the turn SHALL be animated (about 0.3 s) around the current orbit center, keeping the distance. Top SHALL look
