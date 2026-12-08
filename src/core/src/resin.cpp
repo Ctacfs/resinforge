@@ -40,11 +40,20 @@ constexpr ResinNumberField kFields[] = {
     {"bottomLightOffS", 0, 120, false, RF_DOUBLE(bottomLightOffS)},
     {"bottomLiftHeightMm", 0.5, 30, false, RF_DOUBLE(bottomLiftHeightMm)},
     {"bottomLiftSpeedMmS", 0.1, 20, false, RF_DOUBLE(bottomLiftSpeedMmS)},
+    {"bottomLift2HeightMm", 0, 30, false, RF_DOUBLE(bottomLift2HeightMm)},
+    {"bottomLift2SpeedMmS", 0.1, 20, false, RF_DOUBLE(bottomLift2SpeedMmS)},
+    {"bottomRetractSpeedMmS", 0.1, 20, false, RF_DOUBLE(bottomRetractSpeedMmS)},
+    {"bottomRetract2HeightMm", 0, 60, false, RF_DOUBLE(bottomRetract2HeightMm)},
+    {"bottomRetract2SpeedMmS", 0.1, 20, false, RF_DOUBLE(bottomRetract2SpeedMmS)},
     {"normalExposureS", 0.1, 300, false, RF_DOUBLE(normalExposureS)},
     {"normalLightOffS", 0, 120, false, RF_DOUBLE(normalLightOffS)},
     {"normalLiftHeightMm", 0.5, 30, false, RF_DOUBLE(normalLiftHeightMm)},
     {"normalLiftSpeedMmS", 0.1, 20, false, RF_DOUBLE(normalLiftSpeedMmS)},
+    {"normalLift2HeightMm", 0, 30, false, RF_DOUBLE(normalLift2HeightMm)},
+    {"normalLift2SpeedMmS", 0.1, 20, false, RF_DOUBLE(normalLift2SpeedMmS)},
     {"retractSpeedMmS", 0.1, 20, false, RF_DOUBLE(retractSpeedMmS)},
+    {"normalRetract2HeightMm", 0, 60, false, RF_DOUBLE(normalRetract2HeightMm)},
+    {"retract2SpeedMmS", 0.1, 20, false, RF_DOUBLE(retract2SpeedMmS)},
     {"xyCompensationMm", -0.5, 0.5, false, RF_DOUBLE(xyCompensationMm)},
     {"elephantFootMm", 0, 1.0, false, RF_DOUBLE(elephantFootMm)},
 };
@@ -61,18 +70,44 @@ std::string number(double v)
 
 } // namespace
 
-const char* resinFieldFallback(std::string_view key)
+const char* suggestedResinReplacement(std::string_view key)
 {
-    if (key == "bottomLightOffS") {
-        return "normalLightOffS";
-    }
-    if (key == "bottomLiftHeightMm") {
-        return "normalLiftHeightMm";
-    }
-    if (key == "bottomLiftSpeedMmS") {
-        return "normalLiftSpeedMmS";
+    static constexpr std::pair<std::string_view, const char*> kSuggested[] = {
+        {"bottomLightOffS", "normalLightOffS"},
+        {"bottomLiftHeightMm", "normalLiftHeightMm"},
+        {"bottomLiftSpeedMmS", "normalLiftSpeedMmS"},
+        {"bottomLift2SpeedMmS", "normalLift2SpeedMmS"},
+        {"bottomRetractSpeedMmS", "retractSpeedMmS"},
+        {"bottomRetract2SpeedMmS", "retract2SpeedMmS"},
+        {"retract2SpeedMmS", "retractSpeedMmS"},
+        {"bottomRetract2HeightMm", "bottomLiftHeightMm"}, // the platform comes back the way it went up
+        {"normalRetract2HeightMm", "normalLiftHeightMm"},
+    };
+    for (const auto& [k, v] : kSuggested) {
+        if (k == key) {
+            return v;
+        }
     }
     return nullptr;
+}
+
+void defaultMissingTwoStage(ResinProfile& p, const std::function<bool(std::string_view key)>& present)
+{
+    if (!present("bottomRetractSpeedMmS")) {
+        p.bottomRetractSpeedMmS = p.retractSpeedMmS;
+    }
+    if (!present("bottomRetract2SpeedMmS")) {
+        p.bottomRetract2SpeedMmS = p.retractSpeedMmS;
+    }
+    if (!present("retract2SpeedMmS")) {
+        p.retract2SpeedMmS = p.retractSpeedMmS;
+    }
+    if (!present("bottomRetract2HeightMm")) {
+        p.bottomRetract2HeightMm = p.bottomLiftHeightMm;
+    }
+    if (!present("normalRetract2HeightMm")) {
+        p.normalRetract2HeightMm = p.normalLiftHeightMm;
+    }
 }
 
 std::span<const ResinNumberField> resinNumberFields()

@@ -64,6 +64,8 @@ void ResinTraits::read(const QJsonObject& o, core::ResinProfile& p)
             f.set(p, v.toDouble());
         }
     }
+    core::defaultMissingTwoStage(
+        p, [&o](std::string_view key) { return o.value(QLatin1String(key.data(), qsizetype(key.size()))).isDouble(); });
 }
 
 } // namespace resinforge::settings

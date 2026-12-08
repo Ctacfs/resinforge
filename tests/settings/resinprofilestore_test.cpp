@@ -46,6 +46,27 @@ TEST(ResinProfileStore, BuiltinSaveAsReloadAndUnknownKeys)
     EXPECT_TRUE(f.readAll().contains("\"futureKnob\": 42"));
 }
 
+TEST(ResinProfileStore, OldFileIsSingleStage)
+{
+    QTemporaryDir tmp;
+    QFile f(tmp.path() + "/old.json");
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(R"({"format":1,"kind":"resin","name":"Old","bottomLiftHeightMm":7,"normalLiftHeightMm":5,)"
+            R"("retractSpeedMmS":2.5})");
+    f.close();
+    ResinProfileStore store(tmp.path());
+    const auto* e = store.find("user:old");
+    ASSERT_TRUE(e);
+    const core::ResinProfile& r = e->profile;
+    EXPECT_EQ(r.bottomLift2HeightMm, 0.0);
+    EXPECT_EQ(r.normalLift2HeightMm, 0.0);
+    EXPECT_EQ(r.bottomRetractSpeedMmS, 2.5);
+    EXPECT_EQ(r.bottomRetract2SpeedMmS, 2.5);
+    EXPECT_EQ(r.retract2SpeedMmS, 2.5);
+    EXPECT_EQ(r.bottomRetract2HeightMm, 7.0);
+    EXPECT_EQ(r.normalRetract2HeightMm, 5.0);
+}
+
 TEST(ResinProfileStore, InvalidValuesRefused)
 {
     QTemporaryDir tmp;

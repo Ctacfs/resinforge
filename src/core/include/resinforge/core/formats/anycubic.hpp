@@ -75,9 +75,13 @@ struct File
     bool perLayerSettings = false;
     int previewWidth = 0, previewHeight = 0;
     std::vector<std::uint8_t> greyTable;
-    // Version 516: extra / machine tables.
+    // Version 516: advanced mode (two-stage lifts), extra / machine tables. Retract speed = fast (first) stage,
+    // retract 2 speed = slow stage near the vat.
+    bool advancedMode = false;
     float bottomLiftHeight = 0, bottomLiftSpeed = 0, bottomRetractSpeed = 0;
+    float bottomLift2Height = 0, bottomLift2Speed = 0, bottomRetract2Speed = 0;
     float normalLiftHeight = 0, normalLiftSpeed = 0, normalRetractSpeed = 0;
+    float normalLift2Height = 0, normalLift2Speed = 0, normalRetract2Speed = 0;
     std::string machineName, layerImageFormat;
     float displayWidth = 0, displayHeight = 0, machineZ = 0;
     std::vector<LayerDef> layers;

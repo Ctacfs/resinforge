@@ -32,7 +32,7 @@ ApplicationWindow {
         "unsupported"]
     readonly property bool dirty: {
         for (const k of editableKeys) {
-            if (String(draft[k]) !== String(loaded[k]))
+            if (JSON.stringify(draft[k]) !== JSON.stringify(loaded[k]))
                 return true
         }
         return false
@@ -467,23 +467,59 @@ ApplicationWindow {
                             opacity: 0.7
                             font.pixelSize: 12
                         }
-                        GridLayout {
-                            columns: 2
-                            columnSpacing: 12
-                            rowSpacing: 0
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
                             Repeater {
                                 model: Printers.resinOptions
-                                delegate: CheckBox {
+                                delegate: RowLayout {
+                                    id: optRow
                                     required property var modelData
-                                    objectName: "unsupported_" + modelData.key
-                                    text: modelData.label
-                                    enabled: !root.builtin
-                                    checked: (root.draft.unsupported || []).indexOf(modelData.key) >= 0
-                                    onToggled: {
-                                        let list = (root.draft.unsupported || []).filter(k => k !== modelData.key)
-                                        if (checked)
-                                            list.push(modelData.key)
-                                        root.setField("unsupported", list.sort()) // stable order for the dirty check
+                                    readonly property var map: root.draft.unsupported || ({})
+                                    readonly property bool ticked: map[modelData.key] !== undefined
+                                    Layout.fillWidth: true
+                                    // Options sorted by key, so the dirty check compares like with like.
+                                    function store(m) {
+                                        const sorted = {}
+                                        for (const k of Object.keys(m).sort())
+                                            sorted[k] = m[k]
+                                        root.setField("unsupported", sorted)
+                                    }
+                                    CheckBox {
+                                        objectName: "unsupported_" + optRow.modelData.key
+                                        text: optRow.modelData.label
+                                        enabled: !root.builtin
+                                        checked: optRow.ticked
+                                        Layout.preferredWidth: 300
+                                        onToggled: {
+                                            const m = Object.assign({}, optRow.map)
+                                            if (checked)
+                                                m[optRow.modelData.key] = optRow.modelData.suggested || ""
+                                            else
+                                                delete m[optRow.modelData.key]
+                                            optRow.store(m)
+                                        }
+                                    }
+                                    Label {
+                                        visible: optRow.ticked
+                                        text: qsTr("uses instead")
+                                        opacity: 0.7
+                                    }
+                                    ComboBox {
+                                        objectName: "replacement_" + optRow.modelData.key
+                                        visible: optRow.ticked
+                                        enabled: !root.builtin
+                                        Layout.fillWidth: true
+                                        readonly property var keys: [""].concat(Printers.resinOptions
+                                            .map(o => o.key).filter(k => k !== optRow.modelData.key))
+                                        model: keys.map(k => k === "" ? qsTr("nothing")
+                                            : Printers.resinOptions.find(o => o.key === k).label)
+                                        currentIndex: Math.max(0, keys.indexOf(optRow.map[optRow.modelData.key] || ""))
+                                        onActivated: index => {
+                                            const m = Object.assign({}, optRow.map)
+                                            m[optRow.modelData.key] = keys[index]
+                                            optRow.store(m)
+                                        }
                                     }
                                 }
                             }

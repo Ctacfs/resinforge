@@ -258,6 +258,46 @@ TEST(PrintStats, UnsupportedBottomOptionUsesTheNormalValue)
     EXPECT_EQ(core::printerAdjusted(r, all), r);
 }
 
+TEST(PrintStats, TwoStageMotion)
+{
+    core::ResinProfile r = core::genericMono4KResin();
+    // Spec example: up 2 mm at 1 mm/s + 4 mm at 4 mm/s; down 4 mm at 5 mm/s + 2 mm at 2 mm/s.
+    r.normalLiftHeightMm = 2;
+    r.normalLiftSpeedMmS = 1;
+    r.normalLift2HeightMm = 4;
+    r.normalLift2SpeedMmS = 4;
+    r.retractSpeedMmS = 5;
+    r.normalRetract2HeightMm = 2;
+    r.retract2SpeedMmS = 2;
+    const core::MotionSeconds m = core::layerMotionSeconds(r, false);
+    EXPECT_NEAR(m.up + m.down, 4.8, 1e-9);
+    // One stage with equal retract speeds: the movement of before (h/v + h/r), whatever retract height 2 says.
+    const core::ResinProfile g = core::genericMono4KResin();
+    const core::MotionSeconds b = core::layerMotionSeconds(g, true);
+    EXPECT_NEAR(b.up + b.down, 8 / 1.0 + 8 / 3.0, 1e-9);
+    // Retract height 2 is clamped to the total lift.
+    r.normalRetract2HeightMm = 50;
+    EXPECT_NEAR(core::layerMotionSeconds(r, false).down, 6 / 2.0, 1e-9);
+}
+
+TEST(PrintStats, MonoRetractMirrorsTheLift)
+{
+    // User example: lift 10 mm slowly + 10 mm fast; the resin asks for 15 mm fast + 5 mm slow coming back.
+    core::ResinProfile r = core::genericMono4KResin();
+    r.normalLiftHeightMm = 10;
+    r.normalLiftSpeedMmS = 1;
+    r.normalLift2HeightMm = 10;
+    r.normalLift2SpeedMmS = 5;
+    r.retractSpeedMmS = 5;
+    r.normalRetract2HeightMm = 5;
+    r.retract2SpeedMmS = 1;
+    EXPECT_NEAR(core::layerMotionSeconds(r, false).down, 15 / 5.0 + 5 / 1.0, 1e-9);
+    // The Mono 4K's profile: retract height 2 → the first lift height (10 mm fast, then 10 mm slow).
+    const core::ResinProfile mono = core::printerAdjusted(r, core::photonMono4K());
+    EXPECT_EQ(mono.normalRetract2HeightMm, 10.0);
+    EXPECT_NEAR(core::layerMotionSeconds(mono, false).down, 10 / 5.0 + 10 / 1.0, 1e-9);
+}
+
 TEST(PrintStats, TransitionLayersInterpolate)
 {
     core::ResinProfile r = core::genericMono4KResin();

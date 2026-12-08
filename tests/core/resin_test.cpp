@@ -91,7 +91,7 @@ TEST(ResinProfile, FieldTableCoversEveryNumber)
         f.set(r, f.integer ? 1 : (v += 0.125));
         EXPECT_DOUBLE_EQ(f.get(r), f.integer ? 1 : v) << f.key;
     }
-    EXPECT_EQ(resinNumberFields().size(), 15u);
+    EXPECT_EQ(resinNumberFields().size(), 24u);
     EXPECT_NE(findResinNumberField("retractSpeedMmS"), nullptr);
     EXPECT_EQ(findResinNumberField("nope"), nullptr);
 }

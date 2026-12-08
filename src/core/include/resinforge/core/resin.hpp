@@ -5,6 +5,7 @@
 
 #include "resinforge/core/printer.hpp"
 
+#include <functional>
 #include <map>
 #include <span>
 #include <string>
@@ -27,13 +28,24 @@ struct ResinProfile
     int transitionLayers = 0;
     double bottomExposureS = 35;
     double bottomLightOffS = 1.0;
+    // Two-stage motion per group: lift height/speed (slow), then lift height 2/speed 2 (fast; height 0 = one stage);
+    // back down: the rest of the total lift at the retract speed, then retract height 2 at retract speed 2.
     double bottomLiftHeightMm = 8;
     double bottomLiftSpeedMmS = 1;
+    double bottomLift2HeightMm = 0;
+    double bottomLift2SpeedMmS = 4;
+    double bottomRetractSpeedMmS = 3;
+    double bottomRetract2HeightMm = 8;
+    double bottomRetract2SpeedMmS = 3;
     double normalExposureS = 2.5;
     double normalLightOffS = 0.5;
     double normalLiftHeightMm = 6;
     double normalLiftSpeedMmS = 2;
-    double retractSpeedMmS = 3;
+    double normalLift2HeightMm = 0;
+    double normalLift2SpeedMmS = 4;
+    double retractSpeedMmS = 3; // normal layers
+    double normalRetract2HeightMm = 6;
+    double retract2SpeedMmS = 3;
     double xyCompensationMm = 0; // every layer grows (+) or shrinks (−) by this distance
     double elephantFootMm = 0;   // bottom layers shrink by this distance in addition
 
@@ -56,8 +68,12 @@ struct ResinNumberField
     double (*get)(const ResinProfile&);
     void (*set)(ResinProfile&, double);
 };
-// The normal-layer field a printer uses instead of a bottom-layer field it does not support (nullptr: none).
-const char* resinFieldFallback(std::string_view key);
+// The usual replacement for an unsupported option (pre-fills the printer manager; nullptr: none). What a printer
+// actually uses is in its profile (PrinterProfile::unsupportedResinFields).
+const char* suggestedResinReplacement(std::string_view key);
+// A file without some two-stage values means one stage, the movement of before: retract speeds of the missing
+// stages = the retract speed, retract heights 2 = the first lift heights (lift heights 2 keep their default 0).
+void defaultMissingTwoStage(ResinProfile& p, const std::function<bool(std::string_view key)>& present);
 std::span<const ResinNumberField> resinNumberFields();
 const ResinNumberField* findResinNumberField(std::string_view key);
 

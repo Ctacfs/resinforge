@@ -39,9 +39,9 @@ comes back h2 fast, then h1 slow — the mirror of the lift).
 
 ### D4. File mapping (516)
 Header and layer definitions: lift height = h1 + h2, lift speed = v1, retract speed = r1 (per group in the layer
-definitions). EXTRA per group: `{2, h1, v1, r1, h2, v2, r2}` in UVtools' field order (offset 3 "retract speed 2" is
-the fast speed UVtools shows as the retract speed, offset 6 "retract speed 1" the slow one; the reader maps them
-back, covered by a round-trip test). `AdvancedMode = 1` when either group has h2 > 0. The file cannot carry retract
+definitions). EXTRA per group: `{2, h1, v1, r2, h2, v2, r1}` — each stage carries the retract speed of its stretch:
+stage 1 (nearest the vat, retracted last) the slow speed (UVtools' "retract speed 2", offset 3), stage 2 the fast one
+(UVtools' "retract speed 1", shown as the retract speed; offset 6). The reader maps them back (round-trip test). `AdvancedMode = 1` when either group has h2 > 0. The file cannot carry retract
 heights 2; the printer profile says so (D3). 515: no EXTRA table; header lift height = h1 + h2 at v1.
 
 ### D5. UI

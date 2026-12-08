@@ -128,8 +128,9 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
 - `src/core/scene.hpp` — models on the plate (ids, shared meshes, selection, snapshot undo/redo, bounds cache);
   `layout.hpp` — free-spot search and row arrangement.
-- `src/core/printer.hpp` — printer profile (screen, build height, output format, unsupported resin options, validation;
-  `printerAdjusted` in `printstats.hpp` gives the resin as the printer runs it);
+- `src/core/printer.hpp` — printer profile (screen, build height, output format, unsupported resin options with the
+  option used instead — everything about how the printer runs a resin lives here —, validation; `printerAdjusted` in
+  `printstats.hpp` gives the resin as the printer runs it, `layerMotionSeconds` the two-stage lift/retract time);
   `resin.hpp` — resin profile (field table drives validation, JSON and UI); `prusa_ini.hpp` — PrusaSlicer INI
   import/export (printers and SLA materials). `src/settings/profilestore.hpp` — generic built-in + user JSON
   profile store (`printerprofilestore.hpp`, `resinprofilestore.hpp`). App: `PrinterController` (QML `Printers`),
