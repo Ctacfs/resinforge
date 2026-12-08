@@ -104,6 +104,11 @@ public:
 
     // Viewport (world rays, Hollow mode).
     void click(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir, bool ctrl);
+    // Cursor over the viewport (no button): preview of the hole (Add hole) or of the channel (E).
+    void hover(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    void leave();
+    // The preview shown now, if any (tests).
+    std::optional<resinforge::core::HoleCylinder> preview() const { return m_previewCylinder; }
     bool beginDrag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
     void drag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
     void endDrag(bool cancel);
@@ -127,7 +132,7 @@ public:
     {
         resinforge::core::ObjectId owner = 0;
         std::shared_ptr<const resinforge::core::Mesh> mesh;
-        enum Style { Normal, Selected, Active } style = Normal;
+        enum Style { Normal, Selected, Active, Preview } style = Normal;
     };
     std::vector<DisplayItem> displayItems();
     using HoleRef = std::pair<resinforge::core::ObjectId, resinforge::core::HoleId>;
@@ -207,6 +212,18 @@ private:
     bool m_active = false;
     bool m_growing = false;
     bool m_adding = false; // Add hole tool; Select otherwise (reset when the mode is left)
+    // Hover preview: cylinder, its owner model and mesh (rebuilt only when the cylinder changes).
+    std::optional<resinforge::core::HoleCylinder> m_previewCylinder;
+    resinforge::core::ObjectId m_previewOwner = 0;
+    std::shared_ptr<const resinforge::core::Mesh> m_previewMesh;
+    std::optional<std::pair<resinforge::core::Vec3d, resinforge::core::Vec3d>> m_hoverRay;
+    // The cylinder a click with this ray would add (hole or channel); off the model in E: a short channel
+    // toward the ray (shown, not clickable). Sets `owner`.
+    std::optional<resinforge::core::HoleCylinder> previewFor(resinforge::core::Vec3d origin,
+                                                             resinforge::core::Vec3d dir,
+                                                             resinforge::core::ObjectId& owner) const;
+    void setPreview(std::optional<resinforge::core::HoleCylinder> c, resinforge::core::ObjectId owner);
+    void refreshPreview();
     double m_diameter = 3.0;
     double m_depth = 3.0;
     bool m_depthEdited = false;

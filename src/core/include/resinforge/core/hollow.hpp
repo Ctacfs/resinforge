@@ -74,8 +74,7 @@ struct HoleCylinder
 };
 
 // The hole's cylinder followed by one cylinder per channel. A channel runs from just outside its end point to
-// the point of the hole axis at the end point's height (clamped to the hole between the surface and its inner
-// end).
+// the hole's mouth (its contact point on the surface).
 std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& linear, const Vec3d& translation);
 // All cylinders of a state's holes.
 std::vector<HoleCylinder> holeCylinders(const HollowState& state, const Mat3d& linear,
