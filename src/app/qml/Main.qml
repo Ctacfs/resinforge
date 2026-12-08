@@ -178,6 +178,7 @@ ApplicationWindow {
     }
     Action {
         id: overlayAction
+        objectName: "overlayAction"
         text: qsTr("&Performance Overlay")
         shortcut: "F12"
         checkable: true

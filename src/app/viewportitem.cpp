@@ -1514,6 +1514,7 @@ void ViewportItem::onFrameSwapped()
             }
         }
         m_frameTimeMs = n > 0 ? sum / n : 0.0;
+        m_gpuTimeMsPublished = m_gpuTimeMs;
         emit statsChanged();
     }
 }

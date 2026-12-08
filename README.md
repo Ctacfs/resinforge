@@ -43,7 +43,7 @@ On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools q
 | Set the orbit center | double-click the model surface; right double-click: center of the selection (plate center without one) | |
 | Fit to view | `F` | button 1 |
 | Reset view | `Home` | button 2 |
-| Performance overlay | `F12` | |
+| Performance overlay | `F12` | FPS, frame and GPU time, last load and slice, memory, CPU load |
 | Preferences | `Ctrl+,` | |
 | Free move / rotate / scale gizmo | `G` / `R` / `S` (Esc: off), or *Free* in the section header | |
 | Select a model | click it (Ctrl+click: add/remove) | |
@@ -81,8 +81,8 @@ none or several selected it shows a hint):
 - **Apply** makes the current rotation and scale the new starting point (0°, 100%); **Reset** returns to it.
 - A model leaving the build volume turns red and the panel names the exceeded directions.
 
-Fields accept `.` or `,`, commit on Enter or focus loss, and step with the arrow keys or the mouse wheel
-(Shift: ×10). Transforms never modify the mesh data, so they are instant even on multi-million-triangle models.
+Fields accept `.` or `,`, commit on Enter or focus loss, and step with the arrow keys, the mouse wheel
+or the ▲/▼ arrows inside the field (Shift: ×10; holding an arrow repeats). Transforms never modify the mesh data, so they are instant even on multi-million-triangle models.
 
 **Free transform:** the *Free* button in the Move, Rotate and Scale headers (or `G` / `R` / `S`) shows a
 gizmo on the selected model. Drag the arrows or plane squares (or the model itself) to move, the rings

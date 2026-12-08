@@ -70,6 +70,8 @@ class ViewportItem : public QQuickRhiItem
     Q_PROPERTY(double lastLoadMs READ lastLoadMs NOTIFY lastLoadMsChanged)
     Q_PROPERTY(double fps READ fps NOTIFY statsChanged)
     Q_PROPERTY(double frameTimeMs READ frameTimeMs NOTIFY statsChanged)
+    // GPU time of a frame (ms), 0 when the graphics API does not report it.
+    Q_PROPERTY(double gpuTimeMs READ gpuTimeMs NOTIFY statsChanged)
     Q_PROPERTY(qint64 frameCount READ frameCount NOTIFY statsChanged)
     Q_PROPERTY(QString graphicsApi READ graphicsApi NOTIFY statsChanged)
     Q_PROPERTY(bool spaceMouseConnected READ spaceMouseConnected NOTIFY spaceMouseConnectedChanged)
@@ -111,6 +113,7 @@ public:
     double lastLoadMs() const { return m_lastLoadMs; }
     double fps() const { return m_fps; }
     double frameTimeMs() const { return m_frameTimeMs; }
+    double gpuTimeMs() const { return m_gpuTimeMsPublished; }
     qint64 frameCount() const { return m_frameCount; }
     QString graphicsApi() const { return m_graphicsApi; }
     bool spaceMouseConnected() const;
@@ -318,6 +321,8 @@ private:
     qint64 m_lastStatsPublish = -1000;
     double m_fps = 0.0;
     double m_frameTimeMs = 0.0;
+    double m_gpuTimeMs = 0.0;          // written by the renderer in synchronize
+    double m_gpuTimeMsPublished = 0.0; // with the 2 Hz statistics
     QString m_graphicsApi;
     // Orbit benchmark.
     double m_benchSeconds = 0.0;

@@ -20,6 +20,7 @@
 #include <QPalette>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QQuickGraphicsConfiguration>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
@@ -268,6 +269,15 @@ int main(int argc, char* argv[])
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule("ResinForge", "Main");
+    // GPU timestamps for the performance overlay (a few microseconds per frame); set before the scene graph starts,
+    // which happens on the first expose in the event loop.
+    if (!engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            QQuickGraphicsConfiguration config = window->graphicsConfiguration();
+            config.setTimestamps(true);
+            window->setGraphicsConfiguration(config);
+        }
+    }
 
     if (parser.isSet(grabOption) && !engine.rootObjects().isEmpty()) {
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());

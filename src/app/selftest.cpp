@@ -22,6 +22,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQuickItem>
+#include <QRegularExpression>
 #include <QQuickWindow>
 #include <QStringList>
 #include <QTimer>
@@ -3823,6 +3824,62 @@ void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinCon
         c->expect(slicing->jobsStarted() == *jobs, QStringLiteral("no slicing on entering with a shared result"));
         slicing->setPreviewActive(true);
         later(300);
+    });
+    // Performance overlay: last slice, memory and CPU (GPU only where the API reports timestamps).
+    steps->push_back([=] {
+        slicing->setPreviewActive(false);
+        if (auto* action = window->findChild<QObject*>(QStringLiteral("overlayAction"))) {
+            action->setProperty("checked", true);
+        }
+        later(1500);
+    });
+    steps->push_back([=] {
+        auto* overlay = window->findChild<QQuickItem*>(QStringLiteral("perfOverlay"));
+        const QString text = overlay ? overlay->property("text").toString() : QString();
+        const QString layers = QStringLiteral("%1 layers").arg(slicing->layerCount());
+        c->expect(overlay && overlay->isVisible(), QStringLiteral("overlay shown"));
+        c->expect(text.contains(QStringLiteral("Last slice: ")) && text.contains(layers),
+                  QStringLiteral("overlay shows the last slice (%1)").arg(text.section(u'\n', 7, 7)));
+        static const QRegularExpression memory(QStringLiteral("Memory: +([0-9]+) MB"));
+        const auto m = memory.match(text);
+        c->expect(m.hasMatch() && m.captured(1).toInt() > 10, QStringLiteral("overlay shows the memory"));
+        c->expect(text.contains(QStringLiteral(" cores · ")), QStringLiteral("overlay shows the CPU"));
+        qInfo("self-test-auto-slice: overlay GPU line: %s", qPrintable(text.section(u'\n', 3, 3)));
+        if (auto* action = window->findChild<QObject*>(QStringLiteral("overlayAction"))) {
+            action->setProperty("checked", false);
+        }
+        later(100);
+    });
+    // Step arrows: one click on ▲ steps the field once.
+    steps->push_back([=] {
+        *jobs = 0;
+        auto* field = window->findChild<QQuickItem*>(QStringLiteral("param_normalExposureS"));
+        QQuickItem* up = nullptr;
+        std::function<void(QQuickItem*)> find = [&](QQuickItem* it) { // Repeater delegates: visual children
+            for (QQuickItem* child : it->childItems()) {
+                if (child->objectName() == QStringLiteral("stepUp")) {
+                    up = child;
+                }
+                find(child);
+            }
+        };
+        if (field) {
+            find(field);
+        }
+        c->expect(up && up->isVisible(), QStringLiteral("step arrow on the exposure field"));
+        if (up) {
+            const double before = resins->effective().normalExposureS;
+            const double step = field->property("step").toDouble();
+            const QPointF p = up->mapToScene(QPointF(up->width() / 2, up->height() / 2));
+            QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+                window, p, window->mapToGlobal(p), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress);
+            QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+                window, p, window->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease);
+            const double after = resins->effective().normalExposureS;
+            c->expect(std::abs(after - before - step) < 1e-9,
+                      QStringLiteral("▲ steps the exposure once (%1 → %2, step %3)").arg(before).arg(after).arg(step));
+        }
+        later(100);
     });
     (*next)();
 }

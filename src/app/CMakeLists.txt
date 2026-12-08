@@ -60,6 +60,7 @@ qt_add_qml_module(resinforge
         projectcontroller.h projectcontroller.cpp
         supportcontroller.h supportcontroller.cpp
         islandcontroller.h islandcontroller.cpp
+        processstats.h processstats.cpp
         hollowcontroller.h hollowcontroller.cpp
         backgroundwork.h
         layerpreviewitem.h layerpreviewitem.cpp
@@ -80,6 +81,9 @@ qt_add_shaders(resinforge "resinforge_shaders"
 target_link_libraries(resinforge PRIVATE
     Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent
     resinforge::core resinforge::input resinforge::settings_store resinforge::project resinforge::settings)
+if(WIN32)
+    target_link_libraries(resinforge PRIVATE psapi)
+endif()
 
 set_target_properties(resinforge PROPERTIES
     WIN32_EXECUTABLE ON
