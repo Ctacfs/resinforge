@@ -5,7 +5,7 @@ Describe printers as switchable profiles (built-in and user-defined), choose the
 
 ## Requirements
 ### Requirement: Printer profile contents
-A printer profile SHALL describe the machine: a name, an optional vendor, model and notes, the screen resolution in pixels (X × Y), the screen size in millimeters (width × depth), the maximum build height, mirroring of the output image along X and Y, the image orientation (landscape or portrait) and the output file format. The pixel size SHALL be derived from the screen size and resolution and shown with the profile. The printable plate area SHALL be the screen area, centered on the plate. Values SHALL be validated: resolution 1–32768 px per axis, screen size 1–1000 mm per axis, build height 1–1000 mm, a non-empty name; an invalid profile SHALL not be saved and the user SHALL see which field is invalid.
+A printer profile SHALL describe the machine: a name, an optional vendor, model and notes, the screen resolution in pixels (X × Y), the screen size in millimeters (width × depth), the maximum build height, mirroring of the output image along X and Y, the image orientation (landscape or portrait), the output file format and the list of resin options the machine does not support (resin field keys; none when missing in a file; the built-in Photon Mono 4K lists the bottom light-off delay, since its format has one light-off delay for all layers). The pixel size SHALL be derived from the screen size and resolution and shown with the profile. The printable plate area SHALL be the screen area, centered on the plate. Values SHALL be validated: resolution 1–32768 px per axis, screen size 1–1000 mm per axis, build height 1–1000 mm, a non-empty name; an invalid profile SHALL not be saved and the user SHALL see which field is invalid.
 
 #### Scenario: Derived pixel size
 - **WHEN** a profile has a 3840 × 2400 px screen of 134.4 × 84 mm
@@ -49,7 +49,7 @@ The build plate drawn in the viewport, the build volume check, free-spot placeme
 - **THEN** the volume check uses the smaller plate and Arrange lays out the models within it
 
 ### Requirement: Printer manager
-"Manage printers…" SHALL open a non-modal window listing all profiles, with New, Duplicate and Delete, and the selected profile's fields (a profile is renamed by editing its name). Built-in profiles SHALL be shown read-only, with Duplicate available. Edits to a user profile SHALL be kept in the window until the user chooses Save (validates and writes the file) or Revert; closing the window with unsaved edits SHALL ask whether to save, discard or keep editing. Deleting a profile SHALL ask for confirmation; deleting the current profile SHALL switch to the built-in default. User profile names SHALL be unique.
+"Manage printers…" SHALL open a non-modal window listing all profiles, with New, Duplicate and Delete, and the selected profile's fields, including a checklist of unsupported resin options (a profile is renamed by editing its name). Built-in profiles SHALL be shown read-only, with Duplicate available. Edits to a user profile SHALL be kept in the window until the user chooses Save (validates and writes the file) or Revert; closing the window with unsaved edits SHALL ask whether to save, discard or keep editing. Deleting a profile SHALL ask for confirmation; deleting the current profile SHALL switch to the built-in default. User profile names SHALL be unique.
 
 #### Scenario: Edit and save
 - **WHEN** the user changes the screen size of the current user profile and clicks Save
@@ -62,6 +62,10 @@ The build plate drawn in the viewport, the build volume check, free-spot placeme
 #### Scenario: Duplicate name
 - **WHEN** the user renames a profile to the name of another user profile
 - **THEN** the rename is refused with a message
+
+#### Scenario: Unsupported option
+- **WHEN** the user ticks "Bottom light-off delay" under unsupported resin options of a user profile and saves
+- **THEN** with this printer current, the Slice panel shows that field disabled
 
 ### Requirement: PrusaSlicer import and export
 The manager SHALL import printer profiles from PrusaSlicer INI files: a single exported configuration (with `printer_technology = SLA`) or a configuration bundle, from which every SLA printer section SHALL be offered for import. The import SHALL map `display_pixels_x/y`, `display_width/height`, `max_print_height`, `display_mirror_x/y`, `display_orientation`, `printer_settings_id` (or the section name) as the name, `printer_model`, `printer_notes`, and SHALL resolve `inherits` within the same bundle. Fields missing from the file SHALL take the defaults of the built-in default profile, and the user SHALL be told which fields were defaulted and which INI keys were ignored. Export SHALL write a PrusaSlicer INI that PrusaSlicer accepts as an SLA printer (including `printer_technology = SLA` and a rectangular `bed_shape` matching the screen); the output format SHALL be written as `sla_archive_format` when PrusaSlicer supports it (e.g. `pwmx`), and ResinForge fields without a PrusaSlicer equivalent (such as the `.pwma` format or the vendor) SHALL be written as `; resinforge.<key> = <value>` comment lines and restored on import. Abstract bundle sections (names starting with `*`) SHALL not be offered. Importing a name that already exists SHALL create a uniquely suffixed name.
