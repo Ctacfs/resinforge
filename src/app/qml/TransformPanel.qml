@@ -61,9 +61,10 @@ Pane {
                                 Layout.fillWidth: true
                                 value: [Transform.posX, Transform.posY, Transform.posZ][index]
                                 enabled: index < 2 || !Transform.keepOnPlate
+                                unitKind: "length"
                                 onCommitted: v => Transform.setPosition(index, v)
                             }
-                            Label { text: qsTr("mm"); opacity: 0.7; Layout.preferredWidth: 28 }
+                            Label { text: Preferences.lengthLabel; opacity: 0.7; Layout.preferredWidth: 28 }
                         }
                     }
                     RowLayout {
@@ -108,9 +109,10 @@ Pane {
                             implicitWidth: 56
                             decimals: 1
                             value: Preferences.modelSpacing
+                            unitKind: "length"
                             onCommitted: v => Preferences.saveModelSpacing(v)
                         }
-                        Label { text: qsTr("mm"); opacity: 0.7 }
+                        Label { text: Preferences.lengthLabel; opacity: 0.7 }
                     }
                 }
 
@@ -200,9 +202,10 @@ Pane {
                                 objectName: "size" + index
                                 Layout.fillWidth: true
                                 value: [Transform.sizeX, Transform.sizeY, Transform.sizeZ][index]
+                                unitKind: "length"
                                 onCommitted: v => Transform.setSize(index, v)
                             }
-                            Label { text: qsTr("mm"); opacity: 0.7; Layout.preferredWidth: 28 }
+                            Label { text: Preferences.lengthLabel; opacity: 0.7; Layout.preferredWidth: 28 }
                         }
                     }
                     CheckBox {

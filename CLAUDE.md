@@ -125,6 +125,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   (QML `Project`: save/open/bundle workers, modified state, recent, profile warnings, recovery). Scene objects
   carry a `ModelSource` (path, SHA-256, embedded bytes); missing project models live in `SceneController`.
 - `src/settings` — `SettingsStore`: typed load/save/validation over QSettings. Qt Core only. Tests in `tests/settings`.
+  Display units: `src/core/units.hpp` (mm/inch, mm/s/mm/min, steps); `Preferences` converts for QML and
+  `NumberField.unitKind` ("length"/"speed") shows and takes the display unit — values stay mm and mm/s everywhere.
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
 - `src/core/scene.hpp` — models on the plate (ids, shared meshes, selection, snapshot undo/redo, bounds cache);
   `layout.hpp` — free-spot search and row arrangement.

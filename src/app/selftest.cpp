@@ -1028,6 +1028,51 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
                   QStringLiteral("retract mirror hint: %1").arg(printers->unsupportedHint(QStringLiteral("normalRetract2HeightMm"))));
         later(100);
     });
+    // Display units: mm/min and inches in fields; typed values are stored in mm/s and mm; the profile is unchanged.
+    steps->push_back([=] {
+        auto* prefs = Preferences::instance();
+        resins->setField(QStringLiteral("normalLiftSpeedMmS"), 2.0);
+        prefs->setSpeedUnit(1);
+        prefs->setLengthUnit(1);
+        later(100);
+    });
+    steps->push_back([=] {
+        auto* prefs = Preferences::instance();
+        auto type = [](QQuickItem* f, const QString& text) {
+            f->setProperty("editingText", true);
+            f->setProperty("text", text);
+            QMetaObject::invokeMethod(f, "commit");
+        };
+        auto* speed = window->findChild<QQuickItem*>(QStringLiteral("param_normalLiftSpeedMmS"));
+        c->expect(speed && speed->property("text").toString() == QStringLiteral("120"),
+                  QStringLiteral("2 mm/s shown as 120 mm/min (%1)").arg(speed ? speed->property("text").toString() : QString()));
+        if (speed) {
+            type(speed, QStringLiteral("90"));
+        }
+        c->expect(std::abs(resins->values().value(QStringLiteral("normalLiftSpeedMmS")).toDouble() - 1.5) < 1e-9,
+                  QStringLiteral("typed 90 mm/min stored as 1.5 mm/s (%1)")
+                      .arg(resins->values().value(QStringLiteral("normalLiftSpeedMmS")).toDouble()));
+        auto* height = window->findChild<QQuickItem*>(QStringLiteral("param_normalLiftHeightMm"));
+        const double liftMm = resins->values().value(QStringLiteral("normalLiftHeightMm")).toDouble();
+        c->expect(height && std::abs(height->property("text").toString().toDouble() - liftMm) < 1e-6,
+                  QStringLiteral("lift height stays in mm with inches chosen"));
+        auto* spacing = window->findChild<QQuickItem*>(QStringLiteral("arrangeSpacing"));
+        const double before = prefs->modelSpacing();
+        c->expect(spacing && std::abs(spacing->property("text").toString().toDouble() - before / 25.4) < 0.001,
+                  QStringLiteral("spacing %1 mm shown in inches (%2)")
+                      .arg(before)
+                      .arg(spacing ? spacing->property("text").toString() : QString()));
+        if (spacing) {
+            type(spacing, QStringLiteral("0.5"));
+        }
+        c->expect(std::abs(prefs->modelSpacing() - 12.7) < 1e-9,
+                  QStringLiteral("typed 0.5 in stored as 12.7 mm (%1)").arg(prefs->modelSpacing()));
+        prefs->saveModelSpacing(before);
+        resins->resetField(QStringLiteral("normalLiftSpeedMmS"));
+        prefs->revert(); // back to mm and mm/s
+        c->expect(prefs->lengthUnit() == 0 && prefs->speedUnit() == 0, QStringLiteral("units reverted"));
+        later(100);
+    });
     QTimer::singleShot(500, window, [next] { (*next)(); });
 }
 
@@ -3739,6 +3784,23 @@ void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContro
         c->expect(std::abs(x - 30) < 0.2 && std::abs(y - 20) < 0.2,
                   QStringLiteral("zoom towards the cursor keeps the readout (X %1 Y %2)").arg(x).arg(y));
         later(200);
+    });
+    // Rulers in inches: steps from the inch list, the readout still right.
+    steps->push_back([=] {
+        Preferences::instance()->setLengthUnit(1);
+        later(150);
+    });
+    steps->push_back([=] {
+        auto* rulers = item(QStringLiteral("layerRulers"));
+        const double step = rulers->property("step").toDouble();
+        const std::vector<double> inch{0.01, 0.05, 0.1, 0.5, 1, 2, 5};
+        c->expect(std::any_of(inch.begin(), inch.end(), [step](double s) { return std::abs(s - step) < 1e-9; }),
+                  QStringLiteral("ruler step %1 in is an inch step").arg(step));
+        const double x = rulers->property("cursorXmm").toDouble(), y = rulers->property("cursorYmm").toDouble();
+        c->expect(std::abs(x - 30) < 0.2 && std::abs(y - 20) < 0.2,
+                  QStringLiteral("readout unchanged in inches (X %1 Y %2 mm)").arg(x).arg(y));
+        Preferences::instance()->revert();
+        later(100);
     });
     (*next)();
 }

@@ -70,6 +70,21 @@ TEST_F(SettingsStoreTest, CorruptValuesFallBackToDefaults)
     EXPECT_EQ(store.loadMouse(), core::MouseSettings{});
 }
 
+TEST_F(SettingsStoreTest, Units)
+{
+    {
+        SettingsStore store(path());
+        EXPECT_EQ(store.loadUnits(), core::UnitSettings{}); // mm, mm/s
+        store.save(core::UnitSettings{core::LengthUnit::Inch, core::SpeedUnit::MmPerMinute});
+        store.sync();
+    }
+    SettingsStore again(path());
+    EXPECT_EQ(again.loadUnits().length, core::LengthUnit::Inch);
+    EXPECT_EQ(again.loadUnits().speed, core::SpeedUnit::MmPerMinute);
+    writeRaw(QStringLiteral("[units]\nlength=furlong\nspeed=knots\n"));
+    EXPECT_EQ(SettingsStore(path()).loadUnits(), core::UnitSettings{});
+}
+
 TEST_F(SettingsStoreTest, OutOfRangeValuesAreClamped)
 {
     writeRaw(QStringLiteral("[spacemouse]\ndeadZone=0.9\nsensitivity=50\nrotationSpeed=0.001\n"
