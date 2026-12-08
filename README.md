@@ -130,7 +130,9 @@ their notes). Your resins are JSON files next to the printer profiles (`profiles
 The printer is chosen in the drop-down list at the top right and applies at once: the plate, the build volume
 check and Arrange use its size. *Manage printers…* (the last entry) opens the profile manager: built-in
 profiles are read-only, *Duplicate* makes your own copy to edit (screen resolution and size — the pixel size
-is shown —, build height, mirroring, orientation, output format), *Save* writes it. Your profiles are JSON
+is shown —, build height, mirroring, orientation, output format, unsupported resin options), *Save* writes it.
+Resin options the printer cannot use are shown disabled in the Slice panel with a tooltip; the print time counts an
+unsupported bottom option as its normal value (the built-in Mono 4K has one light-off delay for all layers). Your profiles are JSON
 files in `~/.local/share/ResinForge/profiles/printers/` (macOS: `~/Library/Application Support/ResinForge/…`,
 Windows: `%APPDATA%\ResinForge\…`).
 

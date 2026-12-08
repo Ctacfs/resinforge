@@ -61,6 +61,20 @@ std::string number(double v)
 
 } // namespace
 
+const char* resinFieldFallback(std::string_view key)
+{
+    if (key == "bottomLightOffS") {
+        return "normalLightOffS";
+    }
+    if (key == "bottomLiftHeightMm") {
+        return "normalLiftHeightMm";
+    }
+    if (key == "bottomLiftSpeedMmS") {
+        return "normalLiftSpeedMmS";
+    }
+    return nullptr;
+}
+
 std::span<const ResinNumberField> resinNumberFields()
 {
     return kFields;

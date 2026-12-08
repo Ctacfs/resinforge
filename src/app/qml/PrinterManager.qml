@@ -28,7 +28,8 @@ ApplicationWindow {
 
     readonly property bool builtin: loaded.builtin === true
     readonly property var editableKeys: ["name", "vendor", "model", "notes", "resolutionX", "resolutionY",
-        "screenWidthMm", "screenDepthMm", "buildHeightMm", "mirrorX", "mirrorY", "portrait", "outputFormat"]
+        "screenWidthMm", "screenDepthMm", "buildHeightMm", "mirrorX", "mirrorY", "portrait", "outputFormat",
+        "unsupported"]
     readonly property bool dirty: {
         for (const k of editableKeys) {
             if (String(draft[k]) !== String(loaded[k]))
@@ -447,6 +448,44 @@ ApplicationWindow {
                                 enabled: !root.builtin
                                 checked: root.draft.mirrorY === true
                                 onToggled: root.setField("mirrorY", checked)
+                            }
+                        }
+                    }
+                }
+
+                GroupBox {
+                    objectName: "unsupportedOptions"
+                    title: qsTr("Unsupported resin options")
+                    Layout.fillWidth: true
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Ticked options are shown disabled in the Slice panel: the machine or its file format cannot use them.")
+                            wrapMode: Text.Wrap
+                            opacity: 0.7
+                            font.pixelSize: 12
+                        }
+                        GridLayout {
+                            columns: 2
+                            columnSpacing: 12
+                            rowSpacing: 0
+                            Repeater {
+                                model: Printers.resinOptions
+                                delegate: CheckBox {
+                                    required property var modelData
+                                    objectName: "unsupported_" + modelData.key
+                                    text: modelData.label
+                                    enabled: !root.builtin
+                                    checked: (root.draft.unsupported || []).indexOf(modelData.key) >= 0
+                                    onToggled: {
+                                        let list = (root.draft.unsupported || []).filter(k => k !== modelData.key)
+                                        if (checked)
+                                            list.push(modelData.key)
+                                        root.setField("unsupported", list.sort()) // stable order for the dirty check
+                                    }
+                                }
                             }
                         }
                     }

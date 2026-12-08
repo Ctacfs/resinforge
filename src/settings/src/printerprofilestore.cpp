@@ -22,7 +22,8 @@ const QStringList& PrinterTraits::knownKeys()
                                   QStringLiteral("model"),         QStringLiteral("notes"),
                                   QStringLiteral("resolution"),    QStringLiteral("screenMm"),
                                   QStringLiteral("buildHeightMm"), QStringLiteral("mirror"),
-                                  QStringLiteral("orientation"),   QStringLiteral("outputFormat")};
+                                  QStringLiteral("orientation"),   QStringLiteral("outputFormat"),
+                                  QStringLiteral("unsupportedResinFields")};
     return keys;
 }
 
@@ -40,6 +41,11 @@ void PrinterTraits::write(QJsonObject& o, const core::PrinterProfile& p)
                                                 ? QStringLiteral("portrait")
                                                 : QStringLiteral("landscape"));
     o.insert(QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat));
+    QJsonArray unsupported;
+    for (const auto& k : p.unsupportedResinFields) {
+        unsupported.append(QString::fromStdString(k));
+    }
+    o.insert(QStringLiteral("unsupportedResinFields"), unsupported);
 }
 
 void PrinterTraits::read(const QJsonObject& o, core::PrinterProfile& p)
@@ -71,6 +77,10 @@ void PrinterTraits::read(const QJsonObject& o, core::PrinterProfile& p)
                         : core::ImageOrientation::Landscape;
     if (o.contains(QStringLiteral("outputFormat"))) {
         p.outputFormat = str(o, "outputFormat");
+    }
+    p.unsupportedResinFields.clear(); // missing: everything supported
+    for (const auto& v : o.value(QStringLiteral("unsupportedResinFields")).toArray()) {
+        p.unsupportedResinFields.push_back(v.toString().toStdString());
     }
 }
 

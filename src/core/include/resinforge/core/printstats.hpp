@@ -2,6 +2,7 @@
 
 // Print statistics from sliced layers and the resin's timing values.
 
+#include "resinforge/core/printer.hpp"
 #include "resinforge/core/resin.hpp"
 
 #include <vector>
@@ -20,6 +21,10 @@ struct PrintStats
 // Exposure of layer i: bottom for i < bottomLayers, then transition layers stepping linearly from bottom to
 // normal exposure (exclusive at both ends), then normal.
 double layerExposure(const ResinProfile& resin, int layer);
+
+// The resin as the printer will run it: unsupported bottom options take their normal counterpart (the statistics use
+// this; the writer stores only what its format can hold).
+ResinProfile printerAdjusted(const ResinProfile& resin, const PrinterProfile& printer);
 
 // Time at the end of each layer (exposure, light-off delay, lift + retract movement, summed up to that layer).
 std::vector<double> elapsedSeconds(const ResinProfile& resin, int layers);

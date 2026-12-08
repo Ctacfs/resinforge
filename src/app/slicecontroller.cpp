@@ -93,7 +93,10 @@ SliceController::SliceController(SceneController* scene, PrinterController* prin
         connect(m_scene, &SceneController::objectsChanged, this, &SliceController::checkOutdated);
     }
     if (m_printers) {
-        connect(m_printers, &PrinterController::printerChanged, this, &SliceController::checkOutdated);
+        connect(m_printers, &PrinterController::printerChanged, this, [this] {
+            checkOutdated();
+            updateStats(); // unsupported options change the estimate
+        });
     }
     if (m_resins) {
         connect(m_resins, &ResinController::valuesChanged, this, [this] {
@@ -297,8 +300,10 @@ void SliceController::updateStats()
         }
         return;
     }
-    const core::PrintStats s = core::computeStats(m_resins->effective(), m_areas, m_result->layerHeightMm);
-    m_elapsed = core::elapsedSeconds(m_resins->effective(), int(m_areas.size()));
+    // As the printer will run it (unsupported bottom options take their normal value).
+    const core::ResinProfile resin = core::printerAdjusted(m_resins->effective(), m_printers->current());
+    const core::PrintStats s = core::computeStats(resin, m_areas, m_result->layerHeightMm);
+    m_elapsed = core::elapsedSeconds(resin, int(m_areas.size()));
     m_stats = {{QStringLiteral("layers"), s.layers},
                {QStringLiteral("heightMm"), s.heightMm},
                {QStringLiteral("volumeMl"), s.volumeMl},
@@ -523,7 +528,7 @@ void SliceController::exportFile(const QUrl& file)
     core::anycubic::ExportInput in;
     in.resin = m_resins->effective();
     in.printer = m_printers->current();
-    in.stats = core::computeStats(in.resin, m_areas, m_result->layerHeightMm);
+    in.stats = core::computeStats(core::printerAdjusted(in.resin, in.printer), m_areas, m_result->layerHeightMm);
     auto result = m_result;
     auto job = std::make_shared<ExportJob>();
     m_export = job;

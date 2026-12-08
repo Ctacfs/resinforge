@@ -32,6 +32,8 @@ Pane {
         }
     }
     function isModified(key) { return Resins.modifiedFields.indexOf(key) >= 0 }
+    // Untyped on purpose: Qt 6.8's qmlcachegen turns a typed binding with indexOf into C++ that narrows qsizetype.
+    function isSupported(key) { return Printers.unsupported.indexOf(key) < 0 }
 
     // One numeric parameter: label, field (wheel/arrow stepping), unit, edited marker (click: reset), error.
     component ParamRow: ColumnLayout {
@@ -41,10 +43,17 @@ Pane {
         property string unit
         property int decimals: 2
         property real step: 0.1
+        // Shown with its value but disabled when the current printer cannot use it.
+        readonly property bool supported: root.isSupported(key)
         Layout.fillWidth: true
         spacing: 1
         RowLayout {
+            objectName: "row_" + row.key
             Layout.fillWidth: true
+            HoverHandler { id: rowHover; enabled: !row.supported }
+            ToolTip.visible: rowHover.hovered && !row.supported
+            ToolTip.text: row.supported ? "" : Printers.unsupportedHint(row.key)
+            ToolTip.delay: 300
             Rectangle {
                 objectName: "marker_" + row.key
                 implicitWidth: 4
@@ -68,9 +77,11 @@ Pane {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 font.bold: root.isModified(row.key)
+                opacity: row.supported ? 1 : 0.45
             }
             NumberField {
                 objectName: "param_" + row.key
+                enabled: row.supported
                 Layout.preferredWidth: 90
                 decimals: row.decimals
                 step: row.step

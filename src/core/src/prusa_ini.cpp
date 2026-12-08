@@ -100,6 +100,21 @@ std::string formatDouble(double v)
 }
 
 // "a;b" / "\"a\";\"b\"" -> {a, b}
+std::string joinList(const std::vector<std::string>& items)
+{
+    std::string out;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        std::string q;
+        for (char ch : items[i]) {
+            if (ch != '"' && ch != '\n') {
+                q += ch;
+            }
+        }
+        out += (i ? ";\"" : "\"") + q + "\"";
+    }
+    return out;
+}
+
 std::vector<std::string> splitList(std::string_view v)
 {
     std::vector<std::string> out;
@@ -300,6 +315,9 @@ ImportedPrinter convert(const Section& s, std::string_view sectionName, std::str
     } else {
         r.defaulted.emplace_back("outputFormat");
     }
+    if (const auto e = s.ext.find("unsupported_resin_options"); e != s.ext.end()) {
+        p.unsupportedResinFields = splitList(e->second);
+    }
     for (const auto& k : s.order) {
         if (!kConsumed.count(k)) {
             r.ignoredKeys.push_back(k);
@@ -369,6 +387,7 @@ std::string exportPrusaPrinter(const PrinterProfile& p)
     o << "; resinforge.format = 1\n";
     o << "; resinforge.vendor = " << escape(p.vendor) << "\n";
     o << "; resinforge.output_format = " << escape(p.outputFormat) << "\n";
+    o << "; resinforge.unsupported_resin_options = " << escape(joinList(p.unsupportedResinFields)) << "\n";
     return o.str();
 }
 
@@ -395,21 +414,6 @@ constexpr NoteKey kNoteKeys[] = {
     {"DELAY_BEFORE_EXPOSURE", "normalLightOffS"},
     {"ANTIALIASING", "antiAliasing"},
 };
-
-std::string joinList(const std::vector<std::string>& items)
-{
-    std::string out;
-    for (std::size_t i = 0; i < items.size(); ++i) {
-        std::string q;
-        for (char ch : items[i]) {
-            if (ch != '"' && ch != '\n') {
-                q += ch;
-            }
-        }
-        out += (i ? ";\"" : "\"") + q + "\"";
-    }
-    return out;
-}
 
 ImportedResin convertResin(const Section& s, std::string_view sectionName, std::string_view fallbackName)
 {

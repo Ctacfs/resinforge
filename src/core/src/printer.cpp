@@ -1,5 +1,6 @@
 #include "resinforge/core/printer.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace resinforge::core {
@@ -62,7 +63,15 @@ PrinterProfile photonMono4K()
     p.buildHeightMm = 165.0;
     p.outputFormat = "pwma";
     p.mirrorX = true; // as PrusaSlicer's Anycubic profiles (raster row 0 = max Y, then mirror X)
+    // .pwma 515/516 has one "wait time before cure" for all layers.
+    p.unsupportedResinFields = {"bottomLightOffS"};
     return p;
+}
+
+bool PrinterProfile::supportsResinField(std::string_view key) const
+{
+    return std::find(unsupportedResinFields.begin(), unsupportedResinFields.end(), key) ==
+           unsupportedResinFields.end();
 }
 
 const std::vector<std::string>& knownOutputFormats()

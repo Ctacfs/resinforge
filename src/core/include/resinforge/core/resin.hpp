@@ -56,6 +56,8 @@ struct ResinNumberField
     double (*get)(const ResinProfile&);
     void (*set)(ResinProfile&, double);
 };
+// The normal-layer field a printer uses instead of a bottom-layer field it does not support (nullptr: none).
+const char* resinFieldFallback(std::string_view key);
 std::span<const ResinNumberField> resinNumberFields();
 const ResinNumberField* findResinNumberField(std::string_view key);
 
