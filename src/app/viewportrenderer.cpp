@@ -369,6 +369,7 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
 {
     auto* item = static_cast<ViewportItem*>(rhiItem);
     m_item = rhiItem;
+    item->m_gpuTimeMs = m_gpuTimeMs; // GUI thread is blocked during synchronize
 
     // Deliver a finished pick to the GUI thread (queued: never mutate item state from here).
     if (const quint64 done = m_pickCompletedId.load(); done != 0 && done == m_pickRenderedId) {
@@ -534,6 +535,8 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
 
 void ViewportRenderer::render(QRhiCommandBuffer* cb)
 {
+    // The whole window's frame, one or two frames late; 0 when the API has no timestamps.
+    m_gpuTimeMs = m_rhi->isFeatureSupported(QRhi::Timestamps) ? cb->lastCompletedGpuTime() * 1000.0 : 0.0;
     QRhiResourceUpdateBatch* rub = m_rhi->nextResourceUpdateBatch();
 
     if (!m_plateUploaded) {

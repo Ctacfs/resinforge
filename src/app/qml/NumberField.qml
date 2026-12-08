@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Controls
 
 // Numeric text field: accepts "." and ",", commits on Enter or focus loss, Escape or invalid input
-// reverts, arrow keys and the mouse wheel step the value (Shift: ×10). Emits committed(value);
+// reverts, arrow keys, the mouse wheel and the ▲/▼ arrows step the value (Shift: ×10; holding an arrow repeats).
+// Emits committed(value);
 // the owner applies it and feeds the result back through `value`.
 TextField {
     id: root
@@ -50,7 +51,8 @@ TextField {
     text: format(value)
     horizontalAlignment: TextInput.AlignRight
     selectByMouse: true
-    implicitWidth: 76
+    implicitWidth: 90
+    rightPadding: arrows.width + 6
 
     onValueChanged: if (!editingText) text = format(value)
     onTextEdited: editingText = true
@@ -70,6 +72,43 @@ TextField {
             const d = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x
             if (d !== 0)
                 root.stepBy(d > 0 ? 1 : -1, wheel.modifiers)
+        }
+    }
+
+    // Step arrows for people who do not use the wheel on fields. No focus: clicking them does not commit the text
+    // through focus loss first; stepBy takes a valid typed value as its base.
+    Column {
+        id: arrows
+        anchors.right: parent.right
+        anchors.rightMargin: 3
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 1
+        visible: root.enabled && !root.readOnly
+        Repeater {
+            model: [1, -1]
+            delegate: AbstractButton {
+                required property int modelData
+                objectName: modelData > 0 ? "stepUp" : "stepDown"
+                width: 13
+                height: Math.max(8, (root.height - 8) / 2)
+                focusPolicy: Qt.NoFocus
+                autoRepeat: true
+                autoRepeatDelay: 400
+                autoRepeatInterval: 80
+                onClicked: root.stepBy(modelData, 0)
+                background: Rectangle {
+                    radius: 2
+                    color: parent.pressed ? "#55ffffff" : (parent.hovered ? "#33ffffff" : "transparent")
+                }
+                contentItem: Text {
+                    text: parent.modelData > 0 ? "▲" : "▼"
+                    font.pixelSize: 7
+                    color: root.palette.text
+                    opacity: parent.hovered ? 1 : 0.55
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
         }
     }
 }

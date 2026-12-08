@@ -47,6 +47,7 @@ private:
     // Plate: position + color vertices; triangles first, then lines.
     std::unique_ptr<QRhiBuffer> m_plateVbuf;
     int m_plateFillVertices = 0;
+    double m_gpuTimeMs = 0.0; // GPU time of the last completed frame (0 without timestamps)
     int m_plateLineVertices = 0;
     bool m_plateUploaded = false;
     resinforge::core::BuildVolume m_plateVolume{134.4, 84.0, 165.0};

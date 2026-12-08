@@ -58,7 +58,7 @@ Development options of the app (also usable for automated checks):
   blocked), cancel, empty plate; exit 0/1.
 - `--self-test-auto-slice <png>`: slicing on entering the Slice mode, typing does not slice and Enter does, two quick
   changes slice once, cancel holds ("Not sliced"), Export disabled while slicing, result shared with the island check
-  both ways; exit 0/1.
+  both ways, performance overlay numbers, a ▲ click on a field; exit 0/1.
 - `--self-test-project <png>`: save/reopen (placement, resin edits, modified marker and undo), bundle, missing
   and changed linked files with Locate, resin checksum warning, then a recovery copy and a simulated crash;
   `--self-test-recovery <png>` is the next start (restore offer, restore); exit 0/1.
@@ -179,6 +179,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 - `src/core/gizmo.hpp` — transform gizmo geometry, screen-space hit test and drag math (Qt-free).
 - `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
   build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.
+- `src/app/processstats.h` — the app's memory and CPU use for the performance overlay (`qml/PerfOverlay.qml`, F12;
+  GPU time from RHI timestamps, enabled on the window in `main()`).
 - `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML. `SceneController` (QML `Scene`)
   owns the scene, file loading and the model list; `TransformController` (QML `Transform`) edits the single selected
   model. QML singletons are created in `main()` and must not be default-constructible (QML would otherwise
