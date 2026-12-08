@@ -43,6 +43,8 @@ qt_add_qml_module(resinforge
         qml/SegmentButton.qml
         qml/ScenePanel.qml
         qml/ViewBlock.qml
+        qml/LayerRangeSlider.qml
+        qml/ViewCube.qml
         qml/NavigationPage.qml
     SOURCES
         viewportitem.h viewportitem.cpp

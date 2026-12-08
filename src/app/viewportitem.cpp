@@ -11,7 +11,10 @@
 #include "transformcontroller.h"
 #include "viewportrenderer.h"
 
+#include "resinforge/core/contours.hpp"
+
 #include <QKeyEvent>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QLoggingCategory>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -19,6 +22,11 @@
 #include <cmath>
 
 using namespace resinforge;
+
+namespace {
+ViewportItem* s_viewport = nullptr; // the (single) viewport, for viewClip()
+constexpr double kNoClip = 1e30;
+} // namespace
 
 Q_LOGGING_CATEGORY(lcViewport, "resinforge.viewport")
 
@@ -58,6 +66,17 @@ QString graphicsApiName(QSGRendererInterface::GraphicsApi api)
 
 ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
 {
+    s_viewport = this;
+    m_turnTimer.setInterval(16);
+    connect(&m_turnTimer, &QTimer::timeout, this, [this] {
+        const double t = std::min(1.0, static_cast<double>(m_turnClock.elapsed()) / 300.0);
+        const double s = t * t * (3.0 - 2.0 * t); // smoothstep
+        m_camera.turnTo(core::slerp(m_turnFrom, m_turnTo, static_cast<float>(s)));
+        if (t >= 1.0) {
+            m_turnTimer.stop();
+        }
+        update();
+    });
     setSampleCount(4);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
     setFlag(ItemIsFocusScope);
@@ -124,6 +143,10 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
     }
     if (SceneController* scene = SceneController::instance()) {
         connect(scene, &SceneController::objectsChanged, this, &ViewportItem::onSceneChanged);
+        connect(scene, &SceneController::objectsChanged, this, [this] {
+            ++m_sectionSceneGen; // the section is recomputed at the next hover
+            hideSection();
+        });
         connect(scene, &SceneController::selectionChanged, this, &ViewportItem::onSceneChanged);
         if (SupportController* supports = SupportController::instance()) {
             connect(supports, &SupportController::geometryChanged, this, &ViewportItem::onSceneChanged);
@@ -152,6 +175,7 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
         }
         connect(scene, &SceneController::loadingCountChanged, this, &ViewportItem::loadingChanged);
         connect(scene, &SceneController::firstModelAdded, this, [this] {
+            resetClip(); // a newly opened file starts without a clip
             onSceneChanged();
             fitView();
         });
@@ -165,7 +189,12 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
     resetView();
 }
 
-ViewportItem::~ViewportItem() = default;
+ViewportItem::~ViewportItem()
+{
+    if (s_viewport == this) {
+        s_viewport = nullptr;
+    }
+}
 
 bool ViewportItem::loading() const
 {
@@ -264,7 +293,229 @@ void ViewportItem::onSceneChanged()
     if (hadModel != hasModel() || triangles != triangleCount()) {
         emit modelChanged();
     }
+    const double top = m_worldBounds.valid ? double(m_worldBounds.max.z) : 0.0;
+    if (top != m_sceneTop) {
+        m_sceneTop = top;
+        applyClip();
+    }
     update();
+}
+
+// --- layer range clip ---------------------------------------------------------------------------------------
+
+void ViewportItem::setLayerHeight(double mm)
+{
+    if (!std::isfinite(mm) || mm <= 0 || mm == m_layerHeight) {
+        return;
+    }
+    m_layerHeight = mm; // the handles keep their heights (in mm)
+    applyClip();
+    m_sectionShownLayer = -1;
+    m_sectionWantedLayer = -1;
+}
+
+int ViewportItem::layerCount() const
+{
+    return std::max(1, static_cast<int>(std::ceil(m_sceneTop / m_layerHeight - 1e-9)));
+}
+
+int ViewportItem::clipLowLayer() const
+{
+    if (m_clipLowMm <= -kNoClip) {
+        return 0;
+    }
+    return std::clamp(static_cast<int>(std::lround(m_clipLowMm / m_layerHeight)), 0, layerCount() - 1);
+}
+
+int ViewportItem::clipHighLayer() const
+{
+    if (m_clipHighMm >= kNoClip) {
+        return layerCount();
+    }
+    return std::clamp(static_cast<int>(std::lround(m_clipHighMm / m_layerHeight)), clipLowLayer() + 1,
+                      layerCount());
+}
+
+void ViewportItem::setClipLayers(int low, int high)
+{
+    const int n = layerCount();
+    low = std::clamp(low, 0, n - 1);
+    high = std::clamp(high, low + 1, n);
+    m_clipLowMm = low <= 0 ? -kNoClip : low * m_layerHeight;
+    m_clipHighMm = high >= n ? kNoClip : high * m_layerHeight;
+    applyClip();
+}
+
+void ViewportItem::resetClip()
+{
+    m_clipLowMm = -kNoClip;
+    m_clipHighMm = kNoClip;
+    applyClip();
+}
+
+void ViewportItem::applyClip()
+{
+    std::optional<core::ZRange> next;
+    const bool lowSet = m_clipLowMm > -kNoClip, highSet = m_clipHighMm < kNoClip && clipHighLayer() < layerCount();
+    if (lowSet || highSet) {
+        next = core::ZRange{lowSet ? clipLowLayer() * m_layerHeight : -kNoClip,
+                            highSet ? clipHighLayer() * m_layerHeight : kNoClip};
+    }
+    m_clip = next;
+    emit clipChanged();
+    update();
+}
+
+std::optional<core::ZRange> ViewportItem::viewClip()
+{
+    return s_viewport ? s_viewport->m_clip : std::nullopt;
+}
+
+// --- section under the cursor -------------------------------------------------------------------------------
+
+void ViewportItem::hideSection()
+{
+    m_sectionWantedLayer = -1;
+    const bool had = !m_sectionLines.empty();
+    m_sectionLines.clear();
+    m_sectionShownLayer = -1;
+    if (m_sectionVisible) {
+        m_sectionVisible = false;
+        emit sectionChanged();
+    }
+    if (had) {
+        update();
+    }
+}
+
+void ViewportItem::updateSection(QPointF pos)
+{
+    SupportController* supports = SupportController::instance();
+    if (!m_viewSettings.cursorSection || !hasModel() || m_dragButton != Qt::NoButton || m_smActive ||
+        gizmoDragging() || m_turnTimer.isActive() || !supports || m_viewSettings.hidden(core::ViewCategory::Models)) {
+        hideSection();
+        return;
+    }
+    const auto placed = supports->placed(false);
+    if (!placed) {
+        hideSection();
+        return;
+    }
+    const core::Ray r = rayAt(pos);
+    const auto hit = core::castRay(*placed, {r.origin.x, r.origin.y, r.origin.z},
+                                   {r.direction.x, r.direction.y, r.direction.z}, m_clip);
+    if (!hit || hit->world.z < 0) {
+        hideSection();
+        return;
+    }
+    double z = hit->world.z;
+    // Inside the material through the cut (the cap shows there): the cursor is on the cut plane.
+    const core::Vec3d dir{r.direction.x, r.direction.y, r.direction.z};
+    if (m_clip && core::dot(hit->worldNormal, dir) > 0) {
+        if (dir.z < 0 && m_clip->high < 1e29) {
+            z = m_clip->high - 0.5 * m_layerHeight;
+        } else if (dir.z > 0 && m_clip->low > -1e29) {
+            z = m_clip->low + 0.5 * m_layerHeight;
+        }
+    }
+    const int layer = std::max(0, static_cast<int>(std::floor(z / m_layerHeight)));
+    m_sectionPos = pos;
+    m_sectionWantedLayer = layer;
+    if (layer == m_sectionShownLayer && m_sectionShownGen == m_sectionSceneGen) {
+        if (!m_sectionVisible) {
+            m_sectionVisible = true;
+            update();
+        }
+        emit sectionChanged();
+        return;
+    }
+    if (!m_sectionJobRunning) {
+        startSectionJob(layer);
+    }
+}
+
+void ViewportItem::startSectionJob(int layer)
+{
+    SceneController* scene = SceneController::instance();
+    if (!scene) {
+        return;
+    }
+    struct Part
+    {
+        std::shared_ptr<const core::Mesh> mesh;
+        core::Mat3d linear;
+        core::Vec3d translation;
+    };
+    std::vector<Part> parts;
+    for (const core::SceneObject& o : scene->scene().objects()) {
+        const core::WorldTransform w = scene->worldTransform(o);
+        parts.push_back({o.mesh, w.linear, w.translation});
+    }
+    const double z = (layer + 0.5) * m_layerHeight;
+    const quint64 gen = m_sectionSceneGen;
+    m_sectionJobRunning = true;
+    QPointer<ViewportItem> self(this);
+    (void)QtConcurrent::run([self, parts = std::move(parts), z, layer, gen] {
+        std::vector<core::ContourSegment> segments;
+        for (const Part& p : parts) {
+            if (p.mesh) {
+                core::sliceContours(*p.mesh, p.linear, p.translation, z, segments);
+            }
+        }
+        const double area = core::contourArea(segments);
+        std::vector<core::GizmoVertex> lines;
+        lines.reserve(segments.size() * 2);
+        for (const auto& s : segments) {
+            lines.push_back({float(s.a.x), float(s.a.y), float(s.a.z), 1.0f, 0.85f, 0.2f});
+            lines.push_back({float(s.b.x), float(s.b.y), float(s.b.z), 1.0f, 0.85f, 0.2f});
+        }
+        QMetaObject::invokeMethod(
+            self.data(),
+            [self, lines = std::move(lines), area, layer, gen]() mutable {
+                if (!self) {
+                    return;
+                }
+                ViewportItem* v = self.data();
+                v->m_sectionJobRunning = false;
+                if (gen == v->m_sectionSceneGen && v->m_sectionWantedLayer == layer) {
+                    v->m_sectionLines = std::move(lines);
+                    v->m_sectionShownLayer = layer;
+                    v->m_sectionShownGen = gen;
+                    v->m_sectionArea = area;
+                    v->m_sectionText = tr("%1 mm² · layer %2 · %3 mm")
+                                           .arg(area, 0, 'f', 1)
+                                           .arg(layer + 1)
+                                           .arg((layer + 1) * v->m_layerHeight, 0, 'f', 2);
+                    v->m_sectionVisible = true;
+                    emit v->sectionChanged();
+                    v->update();
+                } else if (v->m_sectionWantedLayer >= 0) {
+                    v->startSectionJob(v->m_sectionWantedLayer); // the cursor moved on meanwhile
+                }
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+// --- view cube ----------------------------------------------------------------------------------------------
+
+QVariantList ViewportItem::viewBasis() const
+{
+    const core::Vec3 r = m_camera.right(), u = m_camera.up(), b = m_camera.forward() * -1.0f;
+    return {r.x, r.y, r.z, u.x, u.y, u.z, b.x, b.y, b.z};
+}
+
+void ViewportItem::turnView(double x, double y, double z)
+{
+    const core::Vec3 dir{float(x), float(y), float(z)};
+    if (core::length(dir) < 1e-6f) {
+        return;
+    }
+    hideSection();
+    m_turnFrom = m_camera.orientation();
+    m_turnTo = core::OrbitCamera::orientationFor(dir);
+    m_turnClock.restart();
+    m_turnTimer.start();
 }
 
 QQuickRhiItemRenderer* ViewportItem::createRenderer()
@@ -419,6 +670,8 @@ void ViewportItem::resetView()
 void ViewportItem::mousePressEvent(QMouseEvent* event)
 {
     forceActiveFocus(Qt::MouseFocusReason);
+    hideSection();
+    m_turnTimer.stop();
     if (HollowController* hollow = HollowController::instance(); hollow && hollow->active()) {
         if (hollow->dragging()) {
             if (event->button() == Qt::RightButton) {
@@ -757,6 +1010,7 @@ void ViewportItem::updateGizmoState()
 
 void ViewportItem::hoverLeaveEvent(QHoverEvent* event)
 {
+    hideSection();
     if (SupportController* supports = SupportController::instance()) {
         supports->leave();
     }
@@ -783,6 +1037,7 @@ void ViewportItem::hoverMoveEvent(QHoverEvent* event)
         const core::Ray r = rayAt(event->position());
         hollow->hover({r.origin.x, r.origin.y, r.origin.z}, {r.direction.x, r.direction.y, r.direction.z});
     }
+    updateSection(event->position());
     if (m_gizmoShownMode != core::GizmoMode::None && !gizmoDragging()) {
         const QPointF p = event->position();
         QElapsedTimer timer;
@@ -960,6 +1215,8 @@ void ViewportItem::setGizmoLabel(const QString& text, QPointF pos)
 
 void ViewportItem::wheelEvent(QWheelEvent* event)
 {
+    hideSection();
+    m_turnTimer.stop();
     const double steps = core::wheelSteps(event->angleDelta().y(), m_mouseSettings);
     if (steps == 0.0) {
         event->ignore();
@@ -1092,6 +1349,8 @@ void ViewportItem::onSpaceMouseMotion(const input::SpaceMouseState& state)
         return;
     }
     m_smState = state;
+    hideSection();
+    m_turnTimer.stop();
     if (!m_smActive) {
         m_smActive = true;
         m_smClock.restart();
@@ -1226,6 +1485,9 @@ void ViewportItem::onFrameSwapped()
         m_lastEye = eye;
         m_lastOrientation = q;
         m_lastOrbitCenter = center;
+        if (moved) {
+            emit viewBasisChanged();
+        }
         if (moved && m_frameCount > 1) {
             touchPivotMarker();
         } else if (m_pivotVisible) {

@@ -26,7 +26,8 @@ handle are hidden, since their point is cut away).
 Models are closed: when the clip opens a model, the camera sees its inside, i.e. back faces. The model pipeline draws
 back faces too (cull none when the clip is active) and the fragment shader paints back-facing fragments in the flat
 cap color (gl_FrontFacing). No stencil pass, no extra geometry; same draw calls. Open meshes show their inside in the
-cap color, which is acceptable. When the clip is the full range the cull mode stays back faces.
+cap color, which is acceptable. Semi-transparent items are drawn in two passes (back faces, then front faces):
+their triangles blend unsorted, and mixing cap and surface colors in triangle order would show as blotches. When the clip is the full range the cull mode stays back faces.
 
 ### D3. Slider scale
 Positions are layer indices `0..N` where `N = ceil(top of the highest object / layerHeight)` (objects incl. supports);
@@ -51,9 +52,11 @@ block switch is on and the cursor is over a model; hidden during drags (gizmo, h
 navigation, so it never trails the cursor while the view moves.
 
 ### D6. View cube
-A QML item at the top left of the viewport (right of the left panel), drawn by the renderer into a corner viewport
-(small separate camera with the main camera's rotation, orthographic), so it rotates exactly with the view. Picking:
-the item's click is turned into a ray on the cube (faces, 12 edges, 8 corners as a 3×3×3 grid of regions). A click
+A QML Canvas at the top left of the viewport (right of the left panel), painted orthographically from the camera's
+right/up/back vectors (`ViewportItem::viewBasis`, updated when the camera moves), so it rotates exactly with the view;
+labels are drawn in each face's plane with an affine transform. Simpler than a renderer pass and costs nothing while
+the camera is still. Picking: the click is mapped onto the front-facing face it hits, and a 3×3 grid on that face gives
+the face, its 4 edges or its 4 corners (together the 6 faces, 12 edges and 8 corners). A click
 animates the camera rotation (slerp, 0.3 s) to look along the region's direction, keeping the orbit center and distance;
 Top looks straight down with +Y up on screen. Axis colors: X red, Y green, Z blue (as the gizmo).
 

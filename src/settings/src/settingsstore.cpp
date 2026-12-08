@@ -222,6 +222,7 @@ core::ViewSettings SettingsStore::loadView() const
     r.overhangAngle = readFloat(*m_settings, QStringLiteral("view/overhangAngle"), float(r.overhangAngle));
     r.islands = readBool(*m_settings, QStringLiteral("view/islands"), r.islands);
     r.trapped = readBool(*m_settings, QStringLiteral("view/trapped"), r.trapped);
+    r.cursorSection = readBool(*m_settings, QStringLiteral("view/cursorSection"), r.cursorSection);
     r.islandMinPixels = static_cast<int>(
         readFloat(*m_settings, QStringLiteral("view/islandMinPixels"), float(r.islandMinPixels)));
     r.clamp();
@@ -247,6 +248,7 @@ void SettingsStore::save(const core::ViewSettings& v)
     m_settings->setValue(QStringLiteral("view/islands"), clamped.islands);
     m_settings->setValue(QStringLiteral("view/islandMinPixels"), clamped.islandMinPixels);
     m_settings->setValue(QStringLiteral("view/trapped"), clamped.trapped);
+    m_settings->setValue(QStringLiteral("view/cursorSection"), clamped.cursorSection);
     writeSchemaVersion();
 }
 

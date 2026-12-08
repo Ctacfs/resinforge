@@ -7,6 +7,7 @@
 #include "resinforge/core/placement.hpp"
 #include "resinforge/core/result.hpp"
 #include "resinforge/core/scene.hpp"
+#include "resinforge/core/support.hpp"
 #include "resinforge/core/viewsettings.hpp"
 #include "resinforge/input/spacemouse.hpp"
 
@@ -81,6 +82,19 @@ class ViewportItem : public QQuickRhiItem
     Q_PROPERTY(QString gizmoLabel READ gizmoLabel NOTIFY gizmoLabelChanged)
     Q_PROPERTY(QPointF gizmoLabelPos READ gizmoLabelPos NOTIFY gizmoLabelChanged)
     Q_PROPERTY(QVariantList spaceMouseAxes READ spaceMouseAxes NOTIFY spaceMouseAxesChanged)
+    // Layer range slider: layers of `layerHeight` from 0 to the top of the scene; the view keeps
+    // [clipLowLayer, clipHighLayer] (the ends: no clip). View only.
+    Q_PROPERTY(double layerHeight READ layerHeight WRITE setLayerHeight NOTIFY clipChanged)
+    Q_PROPERTY(int layerCount READ layerCount NOTIFY clipChanged)
+    Q_PROPERTY(int clipLowLayer READ clipLowLayer NOTIFY clipChanged)
+    Q_PROPERTY(int clipHighLayer READ clipHighLayer NOTIFY clipChanged)
+    Q_PROPERTY(bool clipActive READ clipActive NOTIFY clipChanged)
+    // Section under the cursor: label text and position (item coordinates).
+    Q_PROPERTY(bool sectionVisible READ sectionVisible NOTIFY sectionChanged)
+    Q_PROPERTY(QString sectionText READ sectionText NOTIFY sectionChanged)
+    Q_PROPERTY(QPointF sectionPos READ sectionPos NOTIFY sectionChanged)
+    // View cube: camera right, up and back vectors in world space [rx, ry, rz, ux, uy, uz, bx, by, bz].
+    Q_PROPERTY(QVariantList viewBasis READ viewBasis NOTIFY viewBasisChanged)
 
 public:
     explicit ViewportItem(QQuickItem* parent = nullptr);
@@ -122,6 +136,27 @@ public:
     // Number of model meshes handed to the renderer for upload (for tests: transforms must not upload).
     quint64 vertexUploads() const { return m_vertexUploads; }
 
+    double layerHeight() const { return m_layerHeight; }
+    void setLayerHeight(double mm);
+    int layerCount() const;
+    int clipLowLayer() const;
+    int clipHighLayer() const;
+    bool clipActive() const { return m_clip.has_value(); }
+    Q_INVOKABLE void setClipLayers(int low, int high);
+    Q_INVOKABLE void resetClip();
+    // The view clip of the viewport (null: none), for CPU picking in the controllers.
+    static std::optional<resinforge::core::ZRange> viewClip();
+    bool sectionVisible() const { return m_sectionVisible; }
+    QString sectionText() const { return m_sectionText; }
+    QPointF sectionPos() const { return m_sectionPos; }
+    // For tests: area (mm²) and layer of the shown section (-1: none).
+    double sectionArea() const { return m_sectionArea; }
+    int sectionLayer() const { return m_sectionShownLayer; }
+    QVariantList viewBasis() const;
+    // View cube: turns the camera (animated) to look from the given world direction toward the orbit center.
+    Q_INVOKABLE void turnView(double x, double y, double z);
+    bool turning() const { return m_turnTimer.isActive(); }
+
     // Adds a model to the scene (kept for dev options and drag & drop).
     Q_INVOKABLE void loadFile(const QUrl& url);
     Q_INVOKABLE void fitView();
@@ -150,6 +185,9 @@ signals:
     void pivotChanged();
     void gizmoChanged();
     void gizmoLabelChanged();
+    void clipChanged();
+    void sectionChanged();
+    void viewBasisChanged();
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -190,6 +228,10 @@ private:
     void updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers);
     void finishGizmoDrag(bool cancel);
     void setGizmoLabel(const QString& text, QPointF pos);
+    // Section under the cursor.
+    void updateSection(QPointF pos);
+    void hideSection();
+    void startSectionJob(int layer);
 
     // Scene (GUI thread; read by the renderer in synchronize()).
     resinforge::core::OrbitCamera m_camera;
@@ -281,6 +323,28 @@ private:
     double m_benchSeconds = 0.0;
     QElapsedTimer m_benchClock;
     std::vector<qint64> m_benchFrameTimes;
+
+    // Layer range clip (world Z), read by the renderer in synchronize().
+    double m_layerHeight = 0.05;
+    double m_sceneTop = 0.0; // top of models and supports
+    std::optional<resinforge::core::ZRange> m_clip;
+    double m_clipLowMm = -1e30, m_clipHighMm = 1e30;
+    void applyClip();
+    // Section under the cursor: lines drawn by the renderer (on top), label.
+    std::vector<resinforge::core::GizmoVertex> m_sectionLines;
+    bool m_sectionVisible = false;
+    QString m_sectionText;
+    QPointF m_sectionPos;
+    double m_sectionArea = 0.0;
+    int m_sectionShownLayer = -1;   // layer of m_sectionLines
+    int m_sectionWantedLayer = -1;  // layer under the cursor
+    bool m_sectionJobRunning = false;
+    quint64 m_sectionSceneGen = 0;  // bumped on scene changes
+    quint64 m_sectionShownGen = 0;
+    // View cube turn animation.
+    QTimer m_turnTimer;
+    QElapsedTimer m_turnClock;
+    resinforge::core::Quat m_turnFrom, m_turnTo;
 
     QMetaObject::Connection m_frameSwappedConnection;
     QMetaObject::Connection m_afterAnimatingConnection;

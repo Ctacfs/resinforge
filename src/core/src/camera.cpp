@@ -62,9 +62,8 @@ void OrbitCamera::applyOrientation(const Quat& next)
     m_orientation = next;
 }
 
-void OrbitCamera::setViewDirection(Vec3 towardsEye)
+Quat OrbitCamera::orientationFor(Vec3 towardsEye)
 {
-    m_pivot.reset();
     const Vec3 back = normalize(towardsEye);
     Vec3 right = cross(kWorldUp, back);
     if (length(right) < 1e-5f) {
@@ -72,7 +71,13 @@ void OrbitCamera::setViewDirection(Vec3 towardsEye)
     }
     right = normalize(right);
     const Vec3 up = cross(back, right);
-    m_orientation = Quat::fromBasis(right, up, back);
+    return Quat::fromBasis(right, up, back);
+}
+
+void OrbitCamera::setViewDirection(Vec3 towardsEye)
+{
+    m_pivot.reset();
+    m_orientation = orientationFor(towardsEye);
 }
 
 void OrbitCamera::setDistance(float d)

@@ -267,6 +267,14 @@ struct SurfaceHit
     Vec3d world, worldNormal;
     SupportTip local;
 };
-std::optional<SurfaceHit> castRay(const std::vector<PlacedObject>& objects, Vec3d origin, Vec3d dir);
+// World Z range of the view clip (layer range slider): hits outside it are skipped.
+struct ZRange
+{
+    double low = -1e30, high = 1e30;
+    [[nodiscard]] bool contains(double z) const { return z >= low && z <= high; }
+    bool operator==(const ZRange&) const = default;
+};
+std::optional<SurfaceHit> castRay(const std::vector<PlacedObject>& objects, Vec3d origin, Vec3d dir,
+                                  std::optional<ZRange> clip = std::nullopt);
 
 } // namespace resinforge::core

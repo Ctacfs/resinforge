@@ -6,7 +6,7 @@ in every mode while the plate has models. Its scale SHALL be layers of the Slice
 of the highest object (models and supports); labels next to the handles SHALL show the layer number and its height in
 mm. Everything above the top handle and below the bottom handle SHALL be cut away in the view (models, supports,
 drain holes and previews; not the plate, its grid and outline, or the raft), and the faces cut open SHALL be filled
-with a solid cap color. The wheel over the slider SHALL move the nearer handle by one layer; double-click on a handle
+with a solid cap color (semi-transparent models: a semi-transparent cap). The wheel over the slider SHALL move the nearer handle by one layer; double-click on a handle
 SHALL move it back to its end. A layer height change SHALL keep the handles at the same height. Clicks, hover previews,
 double-click orbit centers and zoom to cursor SHALL pass through the cut-away parts. The slider SHALL affect only the
 view: slicing, export, the build volume check and project files SHALL NOT change, and the handles SHALL start at the

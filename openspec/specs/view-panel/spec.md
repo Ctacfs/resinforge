@@ -13,7 +13,8 @@ highlight downward model faces whose slope from the horizontal is below the angl
 threshold; on by default, 45°, 10–80°), an
 Islands switch (automatic island check; on by default) with the minimum island size in pixels (smaller regions are
 ignored as anti-aliasing specks; default 2, 1–100), a
-Trapped resin switch (automatic closed-cavity check in the Hollow mode; on by default), the Fit and Reset view commands and the SpaceMouse status.
+Trapped resin switch (automatic closed-cavity check in the Hollow mode; on by default), a Section under the cursor
+switch (the section outline and area at the hovered height, in every mode; on by default), the Fit and Reset view commands and the SpaceMouse status.
 The settings SHALL apply immediately and persist between runs; they SHALL NOT be stored in project files.
 
 #### Scenario: Hide the raft
@@ -43,6 +44,10 @@ The settings SHALL apply immediately and persist between runs; they SHALL NOT be
 #### Scenario: Turn off the trapped resin check
 - **WHEN** the user turns Trapped resin off in the Hollow mode
 - **THEN** a running check is cancelled, the closed cavity list is hidden, and real slices still report closed cavities in the Slice panel
+
+#### Scenario: Section switch
+- **WHEN** the user turns off Section under the cursor
+- **THEN** no section outline or label is drawn while hovering a model, and the next run starts with it off
 
 ### Requirement: Display only
 Visibility and transparency SHALL affect only the viewport. Slicing, export, the build volume check, project files

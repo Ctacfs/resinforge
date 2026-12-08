@@ -65,6 +65,9 @@ Development options of the app (also usable for automated checks):
 - `--self-test-view <png>`: View block on an asymmetric sphere with supports: panel buttons, three model states by
   pixel, hidden models not clickable, clicks through hidden supports, slice not outdated by view changes,
   persistence, no vertex upload; exit 0/1.
+- `--self-test-viewport-tools <png>`: layer range clip (cap pixel from the top, picking through the cut, no upload),
+  section under the cursor (area vs. the layer contour, 50 ms budget, switch, hidden by the wheel), view cube (Top,
+  Front, edge click, orbit center kept), clip reset for a new file; exit 0/1.
 - `--self-test-support-editing <png>`: automatic island check (quiet period, sphere bottom island, supported, jump,
   min size, off), Apply to selected + undo, tip drag (one undo step, cancel), G move with Enter/Esc, overhang tint
   by pixels from below; exit 0/1.
@@ -156,6 +159,11 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   by `SettingsStore` (`view/*`), exposed by `Preferences` (applied and saved immediately). `RenderItem` has a
   category; the renderer draws opaque items, then the semi-transparent ones back to front with a blended pipeline,
   and skips hidden ones in drawing and picking. App: `qml/ViewBlock.qml`, Plates block in `qml/ScenePanel.qml`.
+- Viewport tools: layer range clip (`ViewportItem` clip properties, `ViewportItem::viewClip()` for CPU picking via
+  `core::castRay(..., ZRange)`; shaders discard outside the range and paint back faces of models as the cap),
+  `qml/LayerRangeSlider.qml`; section under the cursor (`src/core/contours.hpp`: plane contours and area; background
+  job per hovered layer, lines drawn on top); `qml/ViewCube.qml` (Canvas from `viewBasis`, `turnView` animates
+  `OrbitCamera::turnTo`).
 - `src/core/gizmo.hpp` — transform gizmo geometry, screen-space hit test and drag math (Qt-free).
 - `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
   build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.

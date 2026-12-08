@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QMetaObject>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <rhi/qshader.h>
@@ -59,7 +60,7 @@ constexpr float kSupportGhostColor[4] = {0.40f, 0.85f, 0.95f, 1.0f};
 
 // Uniform block layouts (std140): mesh = mvp + modelView + color + info; flat = mvp.
 constexpr std::size_t kMaxIslandMarkers = 500;
-constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16 + 16;
+constexpr quint32 kMeshUboSize = 64 + 64 + 16 + 16 + 16 + 16 + 16; // ... overhang, clip, zRow
 constexpr quint32 kFlatUboSize = 64 + 16; // mvp + params (x: alpha)
 
 std::vector<ColorVertex> buildPlateVertices(const core::BuildVolume& volume, int& fillCount, int& lineCount)
@@ -126,7 +127,8 @@ void ViewportRenderer::releaseResources()
     m_pickDepth.reset();
     m_pickTex.reset();
     m_meshPipeline.reset();
-    m_meshBlendPipeline.reset();
+    m_meshBlendBackPipeline.reset();
+    m_meshBlendFrontPipeline.reset();
     m_fillBlendPipeline.reset();
     m_lineBlendPipeline.reset();
     m_plateUbuf.reset();
@@ -137,6 +139,7 @@ void ViewportRenderer::releaseResources()
     m_slotCapacity = 0;
     m_fillPipeline.reset();
     m_gizmoPipeline.reset();
+    m_overlayLinePipeline.reset();
     m_gizmoVbuf.reset();
     m_gizmoCapacity = 0;
     m_linePipeline.reset();
@@ -268,6 +271,7 @@ void ViewportRenderer::createMainPipelines()
     m_fillPipeline = makeFlat(QRhiGraphicsPipeline::Triangles);
     m_linePipeline = makeFlat(QRhiGraphicsPipeline::Lines);
     m_gizmoPipeline = makeFlat(QRhiGraphicsPipeline::Triangles, false);
+    m_overlayLinePipeline = makeFlat(QRhiGraphicsPipeline::Lines, false);
     m_fillBlendPipeline = makeFlat(QRhiGraphicsPipeline::Triangles, true, true);
     m_lineBlendPipeline = makeFlat(QRhiGraphicsPipeline::Lines, true, true);
 
@@ -286,19 +290,23 @@ void ViewportRenderer::createMainPipelines()
     m_meshPipeline->setRenderPassDescriptor(rp);
     m_meshPipeline->create();
 
-    m_meshBlendPipeline.reset(m_rhi->newGraphicsPipeline());
-    m_meshBlendPipeline->setDepthTest(true);
-    m_meshBlendPipeline->setDepthWrite(false);
-    m_meshBlendPipeline->setTargetBlends({blend});
-    m_meshBlendPipeline->setCullMode(QRhiGraphicsPipeline::None);
-    m_meshBlendPipeline->setSampleCount(samples);
-    m_meshBlendPipeline->setShaderStages(
-        {{QRhiShaderStage::Vertex, loadShader(QStringLiteral("mesh.vert"))},
-         {QRhiShaderStage::Fragment, loadShader(QStringLiteral("mesh.frag"))}});
-    m_meshBlendPipeline->setVertexInputLayout(meshLayout);
-    m_meshBlendPipeline->setShaderResourceBindings(m_meshSrb.get());
-    m_meshBlendPipeline->setRenderPassDescriptor(rp);
-    m_meshBlendPipeline->create();
+    // Semi-transparent items are drawn in two passes, back faces then front faces: their triangles are not sorted,
+    // and mixing the two (cap color inside a cut) in draw order would show as blotches.
+    for (auto [pipeline, cull] : {std::pair{&m_meshBlendBackPipeline, QRhiGraphicsPipeline::Front},
+                                  std::pair{&m_meshBlendFrontPipeline, QRhiGraphicsPipeline::Back}}) {
+        pipeline->reset(m_rhi->newGraphicsPipeline());
+        (*pipeline)->setDepthTest(true);
+        (*pipeline)->setDepthWrite(false);
+        (*pipeline)->setTargetBlends({blend});
+        (*pipeline)->setCullMode(cull);
+        (*pipeline)->setSampleCount(samples);
+        (*pipeline)->setShaderStages({{QRhiShaderStage::Vertex, loadShader(QStringLiteral("mesh.vert"))},
+                                      {QRhiShaderStage::Fragment, loadShader(QStringLiteral("mesh.frag"))}});
+        (*pipeline)->setVertexInputLayout(meshLayout);
+        (*pipeline)->setShaderResourceBindings(m_meshSrb.get());
+        (*pipeline)->setRenderPassDescriptor(rp);
+        (*pipeline)->create();
+    }
 }
 
 void ViewportRenderer::createPickResources()
@@ -385,6 +393,11 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         item->m_itemsTakenGeneration = m_itemsGeneration;
     }
     m_viewSettings = item->m_viewSettings;
+    m_clip.reset();
+    if (item->m_clip) {
+        m_clip = std::pair{static_cast<float>(std::max(item->m_clip->low, -1e30)),
+                           static_cast<float>(std::min(item->m_clip->high, 1e30))};
+    }
     m_overhangs = item->overhangsShown();
     item->m_vertexUploads = m_vertexUploads;
     item->m_idPickSupported = m_pickIdSupported;
@@ -470,6 +483,9 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
         const std::size_t n = std::min<std::size_t>(list.size(), kMaxIslandMarkers);
         m_gizmoVertices.reserve(m_gizmoVertices.size() + n * 24);
         for (std::size_t k = 0; k < n; ++k) {
+            if (m_clip && (list[k].z < m_clip->first || list[k].z > m_clip->second)) {
+                continue; // its point is cut away
+            }
             const core::Vec3 c{static_cast<float>(list[k].x), static_cast<float>(list[k].y),
                                static_cast<float>(list[k].z)};
             const float s = gv.worldPerPixel(c) * 6.0f;
@@ -487,6 +503,11 @@ void ViewportRenderer::synchronize(QQuickRhiItem* rhiItem)
                 }
             }
         }
+    }
+
+    m_sectionFirst = m_gizmoVertices.size();
+    if (item->m_sectionVisible) {
+        m_gizmoVertices.insert(m_gizmoVertices.end(), item->m_sectionLines.begin(), item->m_sectionLines.end());
     }
 
     if (item->m_pickInFlight && item->m_pickId != m_pickRequestedId) {
@@ -584,6 +605,15 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     for (const auto& [d, i] : blendedByDistance) {
         blended.push_back(i);
     }
+    // Layer range clip: models, supports and holes (not the raft); cut models show their inside as the cap.
+    std::array<float, 4> clipBuf{};
+    auto clipOf = [&](const RenderItem& it) -> const float* {
+        const bool clipped = m_clip && it.category != core::ViewCategory::Raft &&
+                             it.category != core::ViewCategory::Plate;
+        clipBuf = {clipped ? m_clip->first : 0.0f, clipped ? m_clip->second : 0.0f, clipped ? 1.0f : 0.0f,
+                   clipped && it.style == RenderItem::Model ? 1.0f : 0.0f};
+        return clipBuf.data();
+    };
     std::vector<std::size_t> pickable = opaque;
     pickable.insert(pickable.end(), blended.begin(), blended.end());
     // Per-model uniforms; models whose buffer is missing are skipped when drawing.
@@ -624,6 +654,9 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 128, 16, rgba);
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 144, 16, info);
         rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 160, 16, overhang);
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 176, 16, clipOf(it));
+        const float zRow[4] = {it.model(2, 0), it.model(2, 1), it.model(2, 2), it.model(2, 3)};
+        rub->updateDynamicBuffer(m_meshUbuf.get(), offset + 192, 16, zRow);
     }
     auto drawModels = [&](QRhiCommandBuffer* cmd, QRhiShaderResourceBindings* srb,
                           const std::vector<std::size_t>& order) {
@@ -662,6 +695,9 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
             rub->updateDynamicBuffer(m_pickUbuf.get(), offset, 64, pickMvp.constData());
             rub->updateDynamicBuffer(m_pickUbuf.get(), offset + 64, 64, modelView.constData());
             rub->updateDynamicBuffer(m_pickUbuf.get(), offset + 144, 16, info);
+            rub->updateDynamicBuffer(m_pickUbuf.get(), offset + 176, 16, clipOf(it));
+            const float zRow[4] = {it.model(2, 0), it.model(2, 1), it.model(2, 2), it.model(2, 3)};
+            rub->updateDynamicBuffer(m_pickUbuf.get(), offset + 192, 16, zRow);
         }
 
         cb->beginPass(m_pickRt.get(), Qt::transparent, {1.0f, 0}, rub);
@@ -721,16 +757,20 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         drawPlate(true);
     }
     const auto markerFirst = static_cast<quint32>(m_markerFirst);
-    if (gizmoCount > markerFirst && m_gizmoVbuf) {
+    const auto sectionFirst = static_cast<quint32>(m_sectionFirst);
+    if (sectionFirst > markerFirst && m_gizmoVbuf) {
         cb->setGraphicsPipeline(m_fillPipeline.get());
         cb->setShaderResources(m_flatSrb.get());
         const QRhiCommandBuffer::VertexInput markerIn(m_gizmoVbuf.get(), 0);
         cb->setVertexInput(0, 1, &markerIn);
-        cb->draw(gizmoCount - markerFirst, 1, markerFirst);
+        cb->draw(sectionFirst - markerFirst, 1, markerFirst);
     }
-    if (!blended.empty()) {
-        cb->setGraphicsPipeline(m_meshBlendPipeline.get());
-        drawModels(cb, m_meshSrb.get(), blended);
+    for (std::size_t i : blended) { // back to front; per item its back faces, then its front faces
+        const std::vector<std::size_t> one{i};
+        cb->setGraphicsPipeline(m_meshBlendBackPipeline.get());
+        drawModels(cb, m_meshSrb.get(), one);
+        cb->setGraphicsPipeline(m_meshBlendFrontPipeline.get());
+        drawModels(cb, m_meshSrb.get(), one);
     }
     if (markerFirst > 0 && m_gizmoVbuf) {
         cb->setGraphicsPipeline(m_gizmoPipeline.get());
@@ -738,6 +778,13 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
         const QRhiCommandBuffer::VertexInput gizmoIn(m_gizmoVbuf.get(), 0);
         cb->setVertexInput(0, 1, &gizmoIn);
         cb->draw(markerFirst);
+    }
+    if (gizmoCount > sectionFirst && m_gizmoVbuf) { // section under the cursor, on top
+        cb->setGraphicsPipeline(m_overlayLinePipeline.get());
+        cb->setShaderResources(m_flatSrb.get());
+        const QRhiCommandBuffer::VertexInput sectionIn(m_gizmoVbuf.get(), 0);
+        cb->setVertexInput(0, 1, &sectionIn);
+        cb->draw(gizmoCount - sectionFirst, 1, sectionFirst);
     }
     cb->endPass();
 }

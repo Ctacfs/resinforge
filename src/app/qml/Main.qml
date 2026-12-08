@@ -650,6 +650,45 @@ ApplicationWindow {
                 }
             }
 
+            // View cube and layer range slider on the left edge of the 3D view (hidden while the layer preview
+            // replaces it).
+            ViewCube {
+                id: viewCube
+                objectName: "viewCube"
+                viewport: viewport
+                visible: !(window.mode === "slice" && Slicing.previewActive)
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.margins: 8
+            }
+            LayerRangeSlider {
+                objectName: "layerRange"
+                viewport: viewport
+                visible: viewport.hasModel && !(window.mode === "slice" && Slicing.previewActive)
+                anchors.left: parent.left
+                anchors.top: viewCube.bottom
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: 14
+                anchors.topMargin: 12
+                anchors.bottomMargin: 60
+            }
+            Binding {
+                target: viewport
+                property: "layerHeight"
+                value: Resins.values["layerHeightMm"] === undefined ? 0.05 : Resins.values["layerHeightMm"]
+            }
+            // Section under the cursor: area, layer, height next to the cursor.
+            Label {
+                objectName: "sectionLabel"
+                visible: viewport.sectionVisible
+                text: viewport.sectionText
+                x: viewport.x + viewport.sectionPos.x + 16
+                y: viewport.y + viewport.sectionPos.y + 14
+                padding: 4
+                color: "#ffe08a"
+                background: Rectangle { color: "#d0202020"; radius: 3 }
+            }
+
             PerfOverlay {
                 viewport: viewport
                 visible: overlayAction.checked

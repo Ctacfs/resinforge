@@ -1,4 +1,5 @@
 #include "supportcontroller.h"
+#include "viewportitem.h"
 
 #include "preferences.h"
 #include "resinforge/core/hollow.hpp"
@@ -576,7 +577,7 @@ std::optional<core::SurfaceHit> castVisible(const std::vector<core::PlacedObject
     if (viewHidden(core::ViewCategory::Models)) {
         return std::nullopt;
     }
-    return core::castRay(objects, origin, dir);
+    return core::castRay(objects, origin, dir, ViewportItem::viewClip());
 }
 // True when the whole contact patch of a support at `surface` falls into a drain hole of the model (the holes
 // are cut there, so the support would hold nothing). Through holes use their found depth.
@@ -602,7 +603,9 @@ std::optional<std::pair<core::ObjectId, core::SupportPick>> SupportController::p
         return best;
     }
     for (const auto& [id, c] : m_display) {
-        if (const auto p = core::pickSupport(c.built, origin, dir); p && (!best || p->t < best->second.t)) {
+        if (const auto p = core::pickSupport(c.built, origin, dir);
+            p && (!best || p->t < best->second.t) &&
+            (!ViewportItem::viewClip() || ViewportItem::viewClip()->contains((origin + dir * p->t).z))) {
             best = std::pair{id, *p};
         }
     }
@@ -1273,7 +1276,7 @@ void SupportController::dragTip(core::Vec3d origin, core::Vec3d dir)
     const TipDrag& d = *m_tipDrag;
     switch (d.kind) {
     case TipDrag::Tip: {
-        const auto hit = core::castRay({*owner}, origin, dir);
+        const auto hit = core::castRay({*owner}, origin, dir, ViewportItem::viewClip());
         if (!hit) {
             return; // off the model: keep the last position
         }
@@ -1448,7 +1451,7 @@ void SupportController::updateMove(core::Vec3d origin, core::Vec3d dir)
         auto project = [&](core::SupportTip& tip) {
             const core::Vec3d target = toWorld(*owner, tip.point) + offset;
             const core::Vec3d d = core::normalize(target - origin);
-            const auto hit = core::castRay({*owner}, origin, d);
+            const auto hit = core::castRay({*owner}, origin, d, ViewportItem::viewClip());
             if (hit && core::length(hit->world - target) < 10.0) {
                 tip = hit->local;
             } else {

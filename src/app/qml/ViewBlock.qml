@@ -150,6 +150,16 @@ ColumnLayout {
         ToolTip.delay: 500
         ToolTip.text: qsTr("In the Hollow mode, check for closed cavities automatically after changes (resin trapped without a drain hole)")
     }
+    CheckBox {
+        objectName: "viewCursorSection"
+        text: qsTr("Section under the cursor")
+        checked: Preferences.viewCursorSection
+        onToggled: Preferences.viewCursorSection = checked
+        Layout.fillWidth: true
+        ToolTip.visible: hovered
+        ToolTip.delay: 500
+        ToolTip.text: qsTr("Outline and area of the layer at the height of the point under the cursor")
+    }
 
     RowLayout {
         Layout.fillWidth: true

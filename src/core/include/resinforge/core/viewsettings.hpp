@@ -27,6 +27,7 @@ struct ViewSettings
     bool islands = true;         // automatic island check
     int islandMinPixels = 2;     // smaller regions are ignored
     bool trapped = true;         // automatic closed-cavity check in the Hollow mode
+    bool cursorSection = true;   // section outline and area at the hovered height
 
     static constexpr double kMinOpacity = 0.1;
     static constexpr double kMaxOpacity = 0.9;

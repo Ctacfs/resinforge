@@ -10,6 +10,7 @@
 #include <QQuickRhiItemRenderer>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <rhi/qrhi.h>
 #include <unordered_map>
 #include <vector>
@@ -76,8 +77,8 @@ private:
     std::unique_ptr<QRhiBuffer> m_meshUbuf; // one slot per model
     std::unique_ptr<QRhiShaderResourceBindings> m_meshSrb;
     std::unique_ptr<QRhiGraphicsPipeline> m_meshPipeline;
-    std::unique_ptr<QRhiGraphicsPipeline>
-        m_meshBlendPipeline; // semi-transparent items: blend, no depth write
+    // Semi-transparent items: blend, no depth write; back faces, then front faces.
+    std::unique_ptr<QRhiGraphicsPipeline> m_meshBlendBackPipeline, m_meshBlendFrontPipeline;
     quint32 m_slotStride = 0;
     int m_slotCapacity = 0;
 
@@ -87,6 +88,11 @@ private:
     quint32 m_gizmoCapacity = 0;                                // vertices
     std::vector<resinforge::core::GizmoVertex> m_gizmoVertices; // gizmo, then island markers
     std::size_t m_markerFirst = 0;
+    // Section under the cursor: lines on top (no depth test), after the gizmo vertices in the same buffer.
+    std::unique_ptr<QRhiGraphicsPipeline> m_overlayLinePipeline;
+    std::size_t m_sectionFirst = 0;
+    // Layer range clip (world Z); null: none.
+    std::optional<std::pair<float, float>> m_clip;
 
     // Pick.
     bool m_pickSupported = false;
