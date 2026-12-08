@@ -2,6 +2,7 @@
 #include "resinforge/core/layerimage.hpp"
 #include "resinforge/core/slicer.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -222,6 +223,20 @@ TEST(PrintStats, TimeEstimateMatchesSpecExample)
     r.transitionLayers = 0;
     const double expected = 6 * (35 + 1.0 + 8 + 8 / 3.0) + 94 * (2.5 + 0.5 + 3 + 2);
     EXPECT_NEAR(core::printSeconds(r, 100), expected, 1e-9);
+}
+
+TEST(PrintStats, ElapsedTimeToALayer)
+{
+    core::ResinProfile r = core::genericMono4KResin();
+    r.transitionLayers = 0;
+    const auto e = core::elapsedSeconds(r, 100);
+    ASSERT_EQ(e.size(), 100u);
+    // Layer 10 (index 9) is finished after 6 bottom layers and 4 normal ones.
+    EXPECT_NEAR(e[9], 6 * (35 + 1.0 + 8 + 8 / 3.0) + 4 * (2.5 + 0.5 + 3 + 2), 1e-9);
+    EXPECT_DOUBLE_EQ(e.back(), core::printSeconds(r, 100));
+    EXPECT_TRUE(std::is_sorted(e.begin(), e.end()));
+    EXPECT_TRUE(core::elapsedSeconds(r, 0).empty());
+    EXPECT_EQ(core::printSeconds(r, 0), 0.0);
 }
 
 TEST(PrintStats, TransitionLayersInterpolate)

@@ -9,6 +9,9 @@
 #include "slicecontroller.h"
 #include "transformcontroller.h"
 #include "viewportitem.h"
+#include "resinforge/core/printstats.hpp"
+
+#include <qpa/qwindowsysteminterface.h>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -1051,7 +1054,10 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
         c->expect(*printSeconds > 0, QStringLiteral("print time estimated"));
         qInfo("self-test-slice: %d layers in %.2f s, middle area %.1f mm² (analytic %.1f)",
               slicing->layerCount(), r->seconds, area, expected);
-        // Layer preview.
+        // Layer preview (a 3D clip set before it must come back after it).
+        if (auto* vp = window->findChild<ViewportItem*>(QStringLiteral("viewport"))) {
+            vp->setClipLayers(0, vp->layerCount() / 2);
+        }
         slicing->setPreviewActive(true);
         slicing->setCurrentLayer(mid);
         later(400);
@@ -1070,12 +1076,51 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
             c->timing(ms < 50, QStringLiteral("layer decode %1 ms").arg(ms));
             qInfo("self-test-slice: preview decode %.2f ms", ms);
         }
+        // One layer slider: the viewport's slider in single mode; the panel's slider is gone.
+        c->expect(window->findChild<QQuickItem*>(QStringLiteral("layerSlider")) == nullptr,
+                  QStringLiteral("no layer slider in the panel"));
+        auto* one = window->findChild<QQuickItem*>(QStringLiteral("previewLayerSlider"));
+        c->expect(one && one->isVisible() && std::lround(one->property("value").toDouble()) == slicing->currentLayer(),
+                  QStringLiteral("preview slider on the viewport edge at the current layer"));
+        // Time to a layer: matches the timing model; shown in the slider label.
+        const int layer10 = std::min(9, slicing->layerCount() - 1);
+        const auto elapsed = resinforge::core::elapsedSeconds(resins->effective(), slicing->layerCount());
+        const QVariantMap info = slicing->layerInfo(layer10);
+        c->expect(std::abs(info.value(QStringLiteral("elapsedS")).toDouble() - elapsed[std::size_t(layer10)]) < 1e-6 &&
+                      std::abs(info.value(QStringLiteral("totalS")).toDouble() - *printSeconds) < 1e-6,
+                  QStringLiteral("time to layer 10: %1 s of %2 s")
+                      .arg(info.value(QStringLiteral("elapsedS")).toDouble())
+                      .arg(info.value(QStringLiteral("totalS")).toDouble()));
+        auto* label = window->findChild<QQuickItem*>(QStringLiteral("previewLayerLabel"));
+        const QString midText = slicing->layerInfo(slicing->currentLayer()).value(QStringLiteral("elapsedText")).toString();
+        c->expect(label && !midText.isEmpty() && label->property("text").toString().contains(midText),
+                  QStringLiteral("slider label shows the time (%1)").arg(label ? label->property("text").toString() : QString()));
+        // The wheel over the slider steps one layer.
+        if (one) {
+            const int before = slicing->currentLayer();
+            const QPointF p = one->mapToScene(QPointF(one->width() / 2, one->height() / 2));
+            QWindowSystemInterface::handleWheelEvent(window, p, window->mapToGlobal(p), QPoint(), QPoint(0, 120));
+            QWindowSystemInterface::flushWindowSystemEvents();
+            c->expect(slicing->currentLayer() == before + 1,
+                      QStringLiteral("wheel over the slider: layer %1 → %2").arg(before).arg(slicing->currentLayer()));
+        }
+        // Leaving the preview brings the 3D view's clip back unchanged.
+        if (auto* vp = window->findChild<ViewportItem*>(QStringLiteral("viewport"))) {
+            slicing->setPreviewActive(false);
+            c->expect(vp->clipActive() && vp->clipHighLayer() == vp->layerCount() / 2,
+                      QStringLiteral("3D clip kept across the preview"));
+            vp->resetClip();
+            slicing->setPreviewActive(true);
+        }
         *shot = window->grabWindow();
         // Exposure change: result stays valid, statistics update.
         resins->setField(QStringLiteral("normalExposureS"), resins->effective().normalExposureS + 1.0);
         c->expect(!slicing->outdated(), QStringLiteral("exposure change keeps the result"));
         const double after = slicing->stats().value(QStringLiteral("printSeconds")).toDouble();
         c->expect(after > *printSeconds + slicing->layerCount() * 0.5, QStringLiteral("print time updated"));
+        c->expect(std::abs(slicing->layerInfo(slicing->layerCount() - 1).value(QStringLiteral("elapsedS")).toDouble() -
+                           after) < 1e-6,
+                  QStringLiteral("time to the last layer follows the resin edit"));
         resins->reset();
         // Layer height change: outdated.
         resins->setField(QStringLiteral("layerHeightMm"), 0.1);
@@ -1492,7 +1537,6 @@ void runRecoverySelfTest(QQuickWindow* window, SceneController* scene, ProjectCo
 
 #include "supportcontroller.h"
 
-#include <qpa/qwindowsysteminterface.h>
 
 void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                         SupportController* supports, ResinController* resins, SliceController* slicing,

@@ -673,10 +673,13 @@ ApplicationWindow {
                     anchors.bottom: parent.bottom
                     anchors.margins: 10
                     anchors.leftMargin: 44 // right of the left ruler
-                    readonly property var info: { Slicing.currentLayer; Slicing.layerCount; return Slicing.layerInfo(Slicing.currentLayer) }
-                    text: info.number ? qsTr("Layer %1 / %2   z = %3 mm   %4 mm²   (wheel: zoom, drag: pan, double-click: fit, ↑↓ PgUp PgDn: layers)")
+                    objectName: "previewInfo"
+                    readonly property var info: { Slicing.currentLayer; Slicing.layerCount; Slicing.stats; return Slicing.layerInfo(Slicing.currentLayer) }
+                    width: parent.width - 44 - 120 // left ruler, layer slider
+                    elide: Text.ElideRight
+                    text: info.number ? qsTr("Layer %1 / %2   z = %3 mm   %4 mm²   %5   (wheel: zoom, drag: pan, double-click: fit, ↑↓ PgUp PgDn: layers)")
                                             .arg(info.number).arg(Slicing.layerCount).arg(Number(info.heightMm).toFixed(3))
-                                            .arg(Number(info.areaMm2).toFixed(1)) : ""
+                                            .arg(Number(info.areaMm2).toFixed(1)).arg(info.elapsedText) : ""
                     opacity: 0.75
                 }
             }
@@ -702,6 +705,30 @@ ApplicationWindow {
                 anchors.rightMargin: 14
                 anchors.topMargin: 12
                 anchors.bottomMargin: 60
+            }
+            // The same place in the layer preview: one handle over the sliced layers, with the time to the layer.
+            LayerRangeSlider {
+                objectName: "previewLayerRange"
+                z: 2 // over the preview
+                single: true
+                viewport: viewport
+                visible: window.mode === "slice" && Slicing.previewActive && Slicing.layerCount > 0
+                singleCount: Slicing.layerCount
+                singleValue: Slicing.currentLayer
+                singleLabel: {
+                    Slicing.stats
+                    const info = Slicing.layerInfo(Slicing.currentLayer)
+                    return info.number ? qsTr("%1\n%2 mm\n%3").arg(info.number).arg(Number(info.heightMm).toFixed(2))
+                                                              .arg(info.elapsedText) : ""
+                }
+                onSingleMoved: layer => Slicing.currentLayer = layer
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 14
+                anchors.topMargin: 112
+                anchors.bottomMargin: 60
+                implicitWidth: 200
             }
             Binding {
                 target: viewport

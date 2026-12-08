@@ -123,6 +123,7 @@ private:
     double m_progressValue = 0;
     std::shared_ptr<const resinforge::core::SliceResult> m_result;
     std::vector<double> m_areas;
+    std::vector<double> m_elapsed; // time at the end of each layer (current resin), with the statistics
     Fingerprint m_resultFingerprint;
     bool m_outdated = false;
     QVariantMap m_stats;

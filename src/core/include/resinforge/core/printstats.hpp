@@ -21,7 +21,10 @@ struct PrintStats
 // normal exposure (exclusive at both ends), then normal.
 double layerExposure(const ResinProfile& resin, int layer);
 
-// Time of a print with `layers` layers (exposure, light-off delay, lift + retract movement).
+// Time at the end of each layer (exposure, light-off delay, lift + retract movement, summed up to that layer).
+std::vector<double> elapsedSeconds(const ResinProfile& resin, int layers);
+
+// Time of a print with `layers` layers: the last element of elapsedSeconds().
 double printSeconds(const ResinProfile& resin, int layers);
 
 // layerAreasMm2: lit area per layer.

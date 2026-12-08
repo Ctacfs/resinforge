@@ -97,8 +97,9 @@ resolution with the resin's anti-aliasing (nonzero winding, so overlapping model
 correctly). The panel then shows the estimated print time, layer count and height, resin volume and the
 largest layer. Moving models or changing the printer, layer height or anti-aliasing marks the result as
 outdated; exposure and motion changes only update the statistics. *Layers* switches the view to a 2D
-preview of one layer: slider (or ↑/↓, PgUp/PgDn, mouse wheel on the slider), wheel zoom towards the cursor,
-drag to pan, double-click to fit.
+preview of one layer: the layer slider on the right edge of the view (or ↑/↓, PgUp/PgDn, mouse wheel on the
+slider), wheel zoom towards the cursor, drag to pan, double-click to fit. The slider's label and the info line show
+when the layer is finished ("after 1 h 12 min of 2 h 43 min", from the print time model, updated on resin edits).
 
 *Export .pwma…* writes the sliced result for the printer (Anycubic Photon Mono 4K: `.pwma`, file version
 516) in the background; the file layout follows UVtools' implementation and opens in UVtools. Layers keep
