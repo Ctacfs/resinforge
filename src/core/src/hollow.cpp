@@ -1,5 +1,7 @@
 #include "resinforge/core/hollow.hpp"
 
+#include "resinforge/core/bvh.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <barrier>
@@ -8,6 +10,7 @@
 #include <deque>
 #include <functional>
 #include <limits>
+#include <numbers>
 #include <numeric>
 #include <thread>
 
@@ -34,6 +37,9 @@ std::string HollowState::validate() const
         }
         if (!finite(h.depth) || h.depth < kMinDepth - 1e-9 || h.depth > kMaxDepth + 1e-9) {
             return "hole depth out of range";
+        }
+        if (!finite(h.offset) || std::abs(h.offset) > kMaxOffset + 1e-9) {
+            return "hole offset out of range";
         }
         if (length(h.at.normal) < 1e-12) {
             return "hole normal is zero";
@@ -189,6 +195,111 @@ std::vector<HoleCylinder> holeCylinders(const DrainHole& hole, const Mat3d& line
         Vec3d ep, en;
         world(e, ep, en);
         out.push_back({ep + en * HollowState::kOutside, c, r}); // from the hole's mouth (contact point)
+    }
+    return out;
+}
+
+HoleDepth resolveHoleDepth(const DrainHole& hole, const Bvh& bvh, const Mat3d& linear,
+                           std::optional<double> wall)
+{
+    constexpr double kMax = HollowState::kMaxDepth;
+    Vec3d c, n;
+    holeFrame(hole, linear, {}, c, n);
+    const Mat3d inv = linear.inverse();
+    const Vec3d in = n * -1.0;
+    const Vec3d dm = inv * in; // mesh direction; the ray parameter is world mm
+    const Vec3 dir{float(dm.x), float(dm.y), float(dm.z)};
+    // Disc basis.
+    const Vec3d helper = std::abs(n.z) < 0.9 ? Vec3d{0, 0, 1} : Vec3d{1, 0, 0};
+    const Vec3d u = normalize(cross(n, helper)), v = cross(n, u);
+    const double r = hole.diameter * 0.5;
+    // World distance bound -> mesh distance bound (Frobenius norm >= the largest singular value).
+    double invNorm = 0;
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            invNorm += inv.m[i][j] * inv.m[i][j];
+        }
+    }
+    invNorm = std::sqrt(invNorm);
+
+    double touch = std::numeric_limits<double>::infinity();
+    std::vector<Vec3d> samples{c};
+    for (int ring = 1; ring <= 2; ++ring) {
+        for (int k = 0; k < 8; ++k) {
+            const double a = k * (std::numbers::pi / 4) + (ring == 1 ? std::numbers::pi / 8 : 0.0);
+            samples.push_back(c + u * (r * ring * 0.5 * std::cos(a)) + v * (r * ring * 0.5 * std::sin(a)));
+        }
+    }
+    for (const Vec3d& q : samples) {
+        const Vec3d pm = inv * q;
+        const Vec3 o{float(pm.x), float(pm.y), float(pm.z)};
+        // Walk the hits: the first one leaving solid material ends the search; an entry first means the
+        // sample starts outside (the cavity march starts there).
+        double entry = 0, exit = kMax + 1e-3;
+        float tMin = 1e-3f;
+        bool first = true, anyHit = false;
+        while (true) {
+            const auto hit = bvh.intersect(o, dir, tMin, float(std::min(touch, kMax + 1e-3)));
+            if (!hit) {
+                break;
+            }
+            anyHit = true;
+            if (dot(hit->normal, dir) > 0.0f) {
+                exit = hit->t;
+                break;
+            }
+            if (first) {
+                entry = hit->t;
+            }
+            first = false;
+            tMin = hit->t + 1e-3f;
+        }
+        touch = std::min(touch, exit);
+        if (wall && *wall > 0 && anyHit) {
+            // Hollow cavity: inside the material, farther than the wall from the surface. The distance is
+            // 1-Lipschitz, so stepping by (wall - distance) never skips the cavity boundary.
+            const float bound = float(*wall * invNorm) + 1e-3f;
+            double t = entry + 1e-3;
+            while (t < std::min(touch, exit)) {
+                const Vec3d p = q + in * t;
+                const Vec3d mp = inv * p;
+                const auto cp = bvh.closestPoint({float(mp.x), float(mp.y), float(mp.z)}, bound);
+                double d = std::numeric_limits<double>::infinity();
+                if (cp) {
+                    d = length(linear * (Vec3d{cp->x, cp->y, cp->z} - mp));
+                }
+                if (d > *wall) {
+                    touch = std::min(touch, t);
+                    break;
+                }
+                t += std::max(0.05, *wall - d);
+            }
+        }
+    }
+    HoleDepth out;
+    if (!(touch <= kMax)) {
+        out.depth = kMax;
+        out.found = false;
+        return out;
+    }
+    out.depth = std::clamp(touch + hole.offset, HollowState::kMinDepth, kMax);
+    return out;
+}
+
+HollowState resolveHoles(const HollowState& state, const Bvh& bvh, const Mat3d& linear,
+                         std::vector<HoleId>* notFound)
+{
+    HollowState out = state;
+    const std::optional<double> wall = state.enabled ? std::optional<double>(state.wall) : std::nullopt;
+    for (DrainHole& h : out.holes) {
+        if (!h.through) {
+            continue;
+        }
+        const HoleDepth d = resolveHoleDepth(h, bvh, linear, wall);
+        h.depth = d.depth;
+        if (!d.found && notFound) {
+            notFound->push_back(h.id);
+        }
     }
     return out;
 }
@@ -393,6 +504,75 @@ struct Run
 };
 
 } // namespace
+
+bool cutHoles(std::vector<LayerImage>& layers, const HollowLayerParams& P, std::stop_token stop)
+{
+    if (P.holes.empty() || P.pixelWidthMm <= 0 || P.pixelDepthMm <= 0 || P.layerHeightMm <= 0) {
+        return true;
+    }
+    const double pw = P.pixelWidthMm, pd = P.pixelDepthMm, lh = P.layerHeightMm;
+    std::atomic<bool> stopped{false};
+    const int threads = P.threads > 0 ? P.threads : int(std::max(1u, std::thread::hardware_concurrency()));
+    parallelFor(int(layers.size()), threads, [&](int l, int) {
+        if (stopped.load(std::memory_order_relaxed)) {
+            return;
+        }
+        if (stop.stop_requested()) {
+            stopped = true;
+            return;
+        }
+        LayerImage& src = layers[std::size_t(l)];
+        if (src.empty()) {
+            return;
+        }
+        const double zMm = (l + 0.5) * lh;
+        const bool holed = std::any_of(P.holes.begin(), P.holes.end(), [&](const HoleCylinder& c) {
+            return zMm >= std::min(c.a.z, c.b.z) - c.radius && zMm <= std::max(c.a.z, c.b.z) + c.radius;
+        });
+        if (!holed) {
+            return;
+        }
+        const int x0 = src.minX(), y0 = src.minY();
+        const int w = src.maxX() - x0 + 1, h = src.maxY() - y0 + 1;
+        std::vector<std::uint8_t> region(std::size_t(w) * std::size_t(h));
+        decodeRegion(src, x0, y0, w, h, region.data());
+        bool changed = false;
+        for (const HoleCylinder& c : P.holes) {
+            const double r = c.radius;
+            if (zMm < std::min(c.a.z, c.b.z) - r || zMm > std::max(c.a.z, c.b.z) + r) {
+                continue;
+            }
+            const int xa = std::max(x0, int(std::floor((std::min(c.a.x, c.b.x) - r + P.originX) / pw)));
+            const int xb = std::min(x0 + w - 1, int(std::ceil((std::max(c.a.x, c.b.x) + r + P.originX) / pw)));
+            const int ya = std::max(y0, int(std::floor((std::min(c.a.y, c.b.y) - r + P.originY) / pd)));
+            const int yb = std::min(y0 + h - 1, int(std::ceil((std::max(c.a.y, c.b.y) + r + P.originY) / pd)));
+            for (int y = ya; y <= yb; ++y) {
+                std::uint8_t* row = region.data() + std::size_t(y - y0) * std::size_t(w);
+                const double wy = (y + 0.5) * pd - P.originY;
+                for (int x = xa; x <= xb; ++x) {
+                    if (row[x - x0] != 0 && insideCylinder(c, {(x + 0.5) * pw - P.originX, wy, zMm})) {
+                        row[x - x0] = 0;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        LayerImage out(src.width(), src.height());
+        std::vector<std::uint8_t> full(std::size_t(src.width()), 0);
+        out.appendDarkRows(y0);
+        for (int y = 0; y < h; ++y) {
+            std::memcpy(full.data() + x0, region.data() + std::size_t(y) * std::size_t(w), std::size_t(w));
+            out.appendRow(full, x0, x0 + w);
+        }
+        out.appendDarkRows(src.height() - y0 - h);
+        out.shrink();
+        src = std::move(out);
+    });
+    return !stopped && !stop.stop_requested();
+}
 
 std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, const HollowLayerParams& P,
                                               std::stop_token stop)

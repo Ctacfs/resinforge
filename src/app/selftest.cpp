@@ -3078,6 +3078,81 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
             QStringLiteral("lattice in the middle layer (%1 mm², ring %2 mm²)").arg(area).arg(*ringArea));
         c->expect(slicing->stats().value(QStringLiteral("trapped")).toInt() == 0,
                   QStringLiteral("the lattice closes no cavity"));
+        later(0);
+    });
+    // Through: a hole on the +Y side reaches the Hollow cavity (depth ≈ wall), the offset adds to it.
+    steps->push_back([=] {
+        hollow->clearSelection();
+        hollow->setHoleThrough(true);
+        hollow->setHoleOffset(0);
+        QQuickItem* throughButton = findItem(window->contentItem(), QStringLiteral("depthThrough"));
+        c->expect(throughButton && throughButton->property("checked").toBool(),
+                  QStringLiteral("Through selected in the panel"));
+        hollow->setAdding(true);
+        const std::size_t before = holes().size();
+        hollow->hover(*center + core::Vec3d{0, 100, 0}, {0, -1, 0});
+        const auto shown = hollow->preview();
+        clickFrom({0, -1, 0}, 0);
+        hollow->setAdding(false);
+        const auto hs = holes();
+        c->expect(hs.size() == before + 1 && hs.back().through, QStringLiteral("Through hole placed"));
+        if (hs.size() == before + 1) {
+            const auto w = scene->worldTransform(object());
+            bool found = false;
+            const core::DrainHole r = hollow->resolved(object(), hs.back(), w.linear, &found);
+            c->expect(found && std::abs(r.depth - 2.0) < 0.2,
+                      QStringLiteral("Through depth reaches the cavity (%1 mm, wall 2 mm)").arg(r.depth));
+            c->expect(hollow->activeDepth().startsWith(QStringLiteral("Through")),
+                      QStringLiteral("panel shows the found depth (%1)").arg(hollow->activeDepth()));
+            const auto cyl = core::holeCylinders(r, w.linear, w.translation).front();
+            c->expect(shown && core::length(cyl.b - shown->b) < 1e-6,
+                      QStringLiteral("preview shows the found depth"));
+            // Panel changes apply to the selected hole at once (no Apply button).
+            hollow->setHoleOffset(1.0);
+            const core::DrainHole r2 = hollow->resolved(object(), holes().back(), w.linear);
+            c->expect(holes().back().offset == 1.0 && std::abs(r2.depth - (r.depth + 1.0)) < 1e-6,
+                      QStringLiteral("offset +1 mm applied at once (%1 mm)").arg(r2.depth));
+            // Slider drag: live, one undo step back to +1 mm.
+            hollow->dragOffset(0.5);
+            hollow->dragOffset(2.0);
+            hollow->offsetDragEnded();
+            c->expect(holes().back().offset == 2.0, QStringLiteral("slider drag applied live"));
+            scene->undo();
+            c->expect(holes().back().offset == 1.0 && hollow->holeOffset() == 1.0,
+                      QStringLiteral("slider drag is one undo step, the panel follows (%1)")
+                          .arg(holes().back().offset));
+            QQuickItem* depthField = findItem(window->contentItem(), QStringLiteral("hollow_depth"));
+            QQuickItem* offsetField = findItem(window->contentItem(), QStringLiteral("hollow_offset"));
+            c->expect(depthField && !depthField->isVisible() && offsetField && offsetField->isVisible(),
+                      QStringLiteral("Through shows Offset, hides Depth"));
+        }
+        later(100);
+    });
+    // Hollow off: the holes are still cut (the Through hole now finds nothing within 30 mm and is 30 mm deep).
+    steps->push_back([=] {
+        hollow->setHollowEnabled(false);
+        c->expect(hollow->activeDepth().contains(QStringLiteral("no inner surface")),
+                  QStringLiteral("not-found note without Hollow (%1)").arg(hollow->activeDepth()));
+        slicing->slice();
+        waitFor([=] { return !slicing->busy() && slicing->hasResult() && !slicing->outdated(); }, 120000,
+                QStringLiteral("sliced without Hollow"));
+    });
+    steps->push_back([=] {
+        const auto r = slicing->result();
+        const double z = center->z;
+        const auto& layer = r->layers[std::size_t(std::lround(z / r->layerHeightMm))];
+        const auto px = [&](double x, double y) {
+            return layer.pixel(int((x + r->width * r->pixelWidthMm * 0.5) / r->pixelWidthMm),
+                               int((y + r->height * r->pixelDepthMm * 0.5) / r->pixelDepthMm));
+        };
+        c->expect(px(center->x, center->y + *radius - 1.0) == 0,
+                  QStringLiteral("hole cut in the solid model's layer"));
+        c->expect(px(center->x, center->y - *radius * 0.5) == 255, QStringLiteral("rest of the model solid"));
+        scene->undo(); // Hollow on again
+        c->expect(object().hollowed(), QStringLiteral("undo: Hollow on again"));
+        hollow->clearSelection(); // panel back to Manual for new holes, without touching the Through hole
+        hollow->setHoleThrough(false);
+        hollow->setHoleOffset(0);
         *saved = *object().hollow;
         project->saveAs(QUrl::fromLocalFile(projectPath));
         waitFor([=] { return !project->busy(); }, 20000, QStringLiteral("project saved"));

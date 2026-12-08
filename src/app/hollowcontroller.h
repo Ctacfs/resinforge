@@ -46,6 +46,10 @@ class HollowController : public QObject
     Q_PROPERTY(double infillShare READ infillShare NOTIFY targetChanged) // estimate, 0..1
     Q_PROPERTY(double holeDiameter READ holeDiameter WRITE setHoleDiameter NOTIFY newHoleChanged)
     Q_PROPERTY(double holeDepth READ holeDepth WRITE setHoleDepth NOTIFY newHoleChanged)
+    Q_PROPERTY(bool holeThrough READ holeThrough WRITE setHoleThrough NOTIFY newHoleChanged)
+    Q_PROPERTY(double holeOffset READ holeOffset WRITE setHoleOffset NOTIFY newHoleChanged)
+    // Depth of the active hole: "Manual: 3.0 mm", "Through: 2.4 mm" or the not-found note; empty without one.
+    Q_PROPERTY(QString activeDepth READ activeDepth NOTIFY depthInfoChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool channelSelected READ channelSelected NOTIFY selectionChanged)
     Q_PROPERTY(bool growing READ growing NOTIFY toolChanged)
@@ -78,6 +82,16 @@ public:
     double infillShare() const;
     int holeCount() const;
     double holeDiameter() const { return m_diameter; }
+    bool holeThrough() const { return m_through; }
+    void setHoleThrough(bool on);
+    double holeOffset() const { return m_offset; }
+    void setHoleOffset(double mm);
+    QString activeDepth() const;
+    // The hole with its depth resolved (Through: up to the next inner surface; the model's BVH must be ready,
+    // otherwise the Manual depth is used). `found` (optional): false when a Through hole found no surface.
+    resinforge::core::DrainHole resolved(const resinforge::core::SceneObject& o,
+                                         const resinforge::core::DrainHole& hole,
+                                         const resinforge::core::Mat3d& linear, bool* found = nullptr) const;
     void setHoleDiameter(double mm);
     double holeDepth() const;
     void setHoleDepth(double mm);
@@ -95,7 +109,9 @@ public:
     Q_INVOKABLE void setInfillCell(double mm);
     Q_INVOKABLE void setInfillStrut(double mm);
     Q_INVOKABLE void setInfillBraces(bool on);
-    Q_INVOKABLE int applyToSelected();
+    // Offset slider: live changes on the selected holes form one undo step until offsetDragEnded().
+    Q_INVOKABLE void dragOffset(double mm);
+    Q_INVOKABLE void offsetDragEnded();
     Q_INVOKABLE int deleteSelected();
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void cancel(); // Esc: drag, E, the Add hole tool, then the selection
@@ -153,6 +169,7 @@ public:
     static constexpr int kDebounceMs = 1000;
 
 signals:
+    void depthInfoChanged();
     void activeChanged();
     void targetChanged();
     void newHoleChanged();
@@ -181,6 +198,7 @@ private:
         resinforge::core::Vec3d translation;
         std::vector<resinforge::core::HoleId> selected;
         resinforge::core::HoleId active = 0;
+        bool pending = false; // a Through hole drawn with the Manual depth while the BVH was building
         std::shared_ptr<const resinforge::core::Mesh> normal, selectedMesh, activeMesh;
     };
     struct Pick
@@ -195,6 +213,10 @@ private:
     std::optional<Pick> pickHole(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir) const;
     void edit(resinforge::core::ObjectId id, resinforge::core::HollowState state, const std::string& key = {},
               bool gesture = false);
+    // Puts a change of the panel's hole values on the selected holes (one undo step; `gesture`: merged into
+    // the offset slider's step). Returns the number of changed holes.
+    int applyToSelected(const std::function<void(resinforge::core::DrainHole&)>& change, bool gesture = false);
+    void loadActiveHole(); // the panel shows the active hole's values
     void setSelection(std::vector<HoleRef> s);
     void setMessage(const QString& text);
     resinforge::core::InfillSettings infill() const; // the target's, or the defaults
@@ -227,6 +249,17 @@ private:
     double m_diameter = 3.0;
     double m_depth = 3.0;
     bool m_depthEdited = false;
+    bool m_through = false;
+    double m_offset = 0.0;
+    struct DepthEntry
+    {
+        const resinforge::core::Mesh* mesh = nullptr;
+        resinforge::core::DrainHole hole;
+        resinforge::core::Mat3d linear;
+        std::optional<double> wall;
+        resinforge::core::HoleDepth depth;
+    };
+    mutable std::vector<DepthEntry> m_depthCache;
     QString m_message;
     std::vector<HoleRef> m_selection; // last element is the active hole
     struct ChannelRef

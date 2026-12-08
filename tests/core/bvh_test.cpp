@@ -130,3 +130,20 @@ TEST(Bvh, PerfTwoMillionTriangles)
                 mesh->triangleCount(), buildMs, bvh.nodeCount(), rayUs);
     EXPECT_GT(hits, 5000);
 }
+
+TEST(Bvh, ClosestPointWithinABound)
+{
+    const core::Bvh bvh(std::make_shared<const core::Mesh>(test::makeBox({-10, -10, 0}, {10, 10, 20})));
+    // 2 mm inside the +X face, far from the others.
+    const auto p = bvh.closestPoint({8, 0, 10}, 3.0f);
+    ASSERT_TRUE(p);
+    EXPECT_NEAR(p->x, 10.0f, 1e-4f);
+    EXPECT_NEAR(p->y, 0.0f, 1e-4f);
+    EXPECT_NEAR(p->z, 10.0f, 1e-4f);
+    EXPECT_FALSE(bvh.closestPoint({8, 0, 10}, 1.5f)); // nothing within 1.5 mm
+    // Outside, nearest to an edge.
+    const auto e = bvh.closestPoint({12, 12, 10}, 5.0f);
+    ASSERT_TRUE(e);
+    EXPECT_NEAR(e->x, 10.0f, 1e-4f);
+    EXPECT_NEAR(e->y, 10.0f, 1e-4f);
+}

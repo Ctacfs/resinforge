@@ -308,4 +308,95 @@ void BvhCache::prune()
     std::erase_if(m_entries, [](const auto& kv) { return kv.second.mesh.expired(); });
 }
 
+namespace {
+
+// Closest point on triangle abc to p (Ericson, Real-Time Collision Detection 5.1.5).
+Vec3 closestOnTriangle(Vec3 p, Vec3 a, Vec3 b, Vec3 c)
+{
+    const Vec3 ab = b - a, ac = c - a, ap = p - a;
+    const float d1 = dot(ab, ap), d2 = dot(ac, ap);
+    if (d1 <= 0.0f && d2 <= 0.0f) {
+        return a;
+    }
+    const Vec3 bp = p - b;
+    const float d3 = dot(ab, bp), d4 = dot(ac, bp);
+    if (d3 >= 0.0f && d4 <= d3) {
+        return b;
+    }
+    const float vc = d1 * d4 - d3 * d2;
+    if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
+        return a + ab * (d1 / (d1 - d3));
+    }
+    const Vec3 cp = p - c;
+    const float d5 = dot(ab, cp), d6 = dot(ac, cp);
+    if (d6 >= 0.0f && d5 <= d6) {
+        return c;
+    }
+    const float vb = d5 * d2 - d1 * d6;
+    if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
+        return a + ac * (d2 / (d2 - d6));
+    }
+    const float va = d3 * d6 - d5 * d4;
+    if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
+        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    }
+    const float denom = 1.0f / (va + vb + vc);
+    return a + ab * (vb * denom) + ac * (vc * denom);
+}
+
+float boxDistance2(Vec3 bmin, Vec3 bmax, Vec3 p)
+{
+    const float dx = std::max({bmin.x - p.x, 0.0f, p.x - bmax.x});
+    const float dy = std::max({bmin.y - p.y, 0.0f, p.y - bmax.y});
+    const float dz = std::max({bmin.z - p.z, 0.0f, p.z - bmax.z});
+    return dx * dx + dy * dy + dz * dz;
+}
+
+} // namespace
+
+std::optional<Vec3> Bvh::closestPoint(Vec3 p, float maxDist) const
+{
+    if (m_order.empty()) {
+        return std::nullopt;
+    }
+    const auto& pos = m_mesh->positions();
+    float best2 = maxDist * maxDist;
+    std::optional<Vec3> best;
+    std::array<std::uint32_t, 128> stack{};
+    int sp = 0;
+    stack[static_cast<std::size_t>(sp++)] = 0;
+    while (sp > 0) {
+        const Node& node = m_nodes[stack[static_cast<std::size_t>(--sp)]];
+        if (boxDistance2(node.bmin, node.bmax, p) >= best2) {
+            continue;
+        }
+        if (node.count > 0) {
+            for (std::uint32_t i = node.first; i < node.first + node.count; ++i) {
+                const float* t = pos.data() + std::size_t{m_order[i]} * 9;
+                const Vec3 q = closestOnTriangle(p, {t[0], t[1], t[2]}, {t[3], t[4], t[5]}, {t[6], t[7], t[8]});
+                const Vec3 d = q - p;
+                const float d2 = dot(d, d);
+                if (d2 < best2) {
+                    best2 = d2;
+                    best = q;
+                }
+            }
+            continue;
+        }
+        const Node& l = m_nodes[node.first];
+        const Node& r = m_nodes[node.first + 1];
+        const float dl = boxDistance2(l.bmin, l.bmax, p), dr = boxDistance2(r.bmin, r.bmax, p);
+        // Push the farther child first so the nearer one is visited first.
+        const std::uint32_t nearer = dl <= dr ? node.first : node.first + 1;
+        const std::uint32_t farther = dl <= dr ? node.first + 1 : node.first;
+        if (std::max(dl, dr) < best2 && sp < 128) {
+            stack[static_cast<std::size_t>(sp++)] = farther;
+        }
+        if (std::min(dl, dr) < best2 && sp < 128) {
+            stack[static_cast<std::size_t>(sp++)] = nearer;
+        }
+    }
+    return best;
+}
+
 } // namespace resinforge::core

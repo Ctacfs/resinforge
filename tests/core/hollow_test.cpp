@@ -1,4 +1,5 @@
 #include "mesh_generators.hpp"
+#include "resinforge/core/bvh.hpp"
 #include "resinforge/core/hollow.hpp"
 #include "resinforge/core/islands.hpp"
 #include "resinforge/core/printstats.hpp"
@@ -6,6 +7,7 @@
 #include "resinforge/core/slicer.hpp"
 
 #include <cmath>
+#include <numbers>
 #include <cstdio>
 #include <cstdlib>
 #include <gtest/gtest.h>
@@ -496,4 +498,129 @@ TEST(HollowPerf, BenchmarkModel)
         EXPECT_LE(rf->seconds, rh->seconds * 1.25 + 0.05);
     }
 #endif
+}
+
+namespace {
+
+// 20 × 20 × 20 mm box (base at z = 0) with a 14 × 14 × 14 mm cavity in its mesh: 3 mm walls.
+std::shared_ptr<const core::Mesh> cavityBox()
+{
+    return share(test::merge(test::makeBox({-10, -10, 0}, {10, 10, 20}),
+                             test::makeBox({-7, -7, 3}, {7, 7, 17}, true)));
+}
+
+core::DrainHole throughHole(Vec3d point, Vec3d normal, double offset = 0)
+{
+    core::DrainHole h;
+    h.id = 1;
+    h.at = {point, normal};
+    h.diameter = 3.0;
+    h.depth = 5.0;
+    h.through = true;
+    h.offset = offset;
+    return h;
+}
+
+} // namespace
+
+TEST(PierceHoles, ValidationOfTheOffset)
+{
+    core::HollowState s;
+    s.holes.push_back(throughHole({10, 0, 10}, {1, 0, 0}, 10.0));
+    EXPECT_EQ(s.validate(), "");
+    s.holes[0].offset = -10.5;
+    EXPECT_NE(s.validate(), "");
+}
+
+TEST(PierceHoles, ThroughReachesAnStlCavity)
+{
+    const core::Bvh bvh(cavityBox());
+    const Mat3d I = Mat3d::identity();
+    auto d = core::resolveHoleDepth(throughHole({10, 0, 10}, {1, 0, 0}), bvh, I, std::nullopt);
+    EXPECT_TRUE(d.found);
+    EXPECT_NEAR(d.depth, 3.0, 0.01);
+    EXPECT_NEAR(core::resolveHoleDepth(throughHole({10, 0, 10}, {1, 0, 0}, 1.0), bvh, I, {}).depth, 4.0, 0.01);
+    EXPECT_NEAR(core::resolveHoleDepth(throughHole({10, 0, 10}, {1, 0, 0}, -1.0), bvh, I, {}).depth, 2.0, 0.01);
+    // Scaled ×2: the wall is 6 mm.
+    const Mat3d S = Mat3d::uniform(2.0);
+    EXPECT_NEAR(core::resolveHoleDepth(throughHole({10, 0, 10}, {1, 0, 0}), bvh, S, {}).depth, 6.0, 0.01);
+}
+
+TEST(PierceHoles, TiltedHoleTouchesWithItsEdge)
+{
+    const core::Bvh bvh(cavityBox());
+    auto h = throughHole({10, 0, 10}, {1, 0, 0});
+    const double a = 30.0 * std::numbers::pi / 180.0;
+    h.axis = Vec3d{std::cos(a), 0, std::sin(a)};
+    // The lowest-x point of the bottom disc reaches x = 7 first: (3 - r sin 30°) / cos 30°.
+    const double expected = (3.0 - 1.5 * std::sin(a)) / std::cos(a);
+    EXPECT_NEAR(core::resolveHoleDepth(h, bvh, Mat3d::identity(), {}).depth, expected, 0.01);
+}
+
+TEST(PierceHoles, ThroughReachesTheHollowCavity)
+{
+    const core::Bvh bvh(share(test::makeSphere(40000, 20.0f)));
+    const Mat3d I = Mat3d::identity();
+    auto d = core::resolveHoleDepth(throughHole({20, 0, 0}, {1, 0, 0}), bvh, I, 2.0);
+    EXPECT_TRUE(d.found);
+    EXPECT_NEAR(d.depth, 2.0, 0.1);
+    EXPECT_NEAR(core::resolveHoleDepth(throughHole({20, 0, 0}, {1, 0, 0}, 1.0), bvh, I, 2.0).depth, 3.0, 0.1);
+    // Without Hollow the solid sphere is 40 mm across: nothing within 30 mm.
+    auto none = core::resolveHoleDepth(throughHole({20, 0, 0}, {1, 0, 0}), bvh, I, std::nullopt);
+    EXPECT_FALSE(none.found);
+    EXPECT_DOUBLE_EQ(none.depth, core::HollowState::kMaxDepth);
+}
+
+TEST(PierceHoles, ResolveHolesKeepsManualHoles)
+{
+    const core::Bvh bvh(cavityBox());
+    core::HollowState s;
+    s.holes.push_back(throughHole({10, 0, 10}, {1, 0, 0}));
+    auto manual = throughHole({-10, 0, 10}, {-1, 0, 0});
+    manual.id = 2;
+    manual.through = false;
+    s.holes.push_back(manual);
+    std::vector<core::HoleId> notFound;
+    const auto r = core::resolveHoles(s, bvh, Mat3d::identity(), &notFound);
+    EXPECT_NEAR(r.holes[0].depth, 3.0, 0.01);
+    EXPECT_DOUBLE_EQ(r.holes[1].depth, 5.0);
+    EXPECT_TRUE(notFound.empty());
+}
+
+TEST(PierceHoles, HoleOnAModelWithoutHollowIsCut)
+{
+    // Solid box, a 3 mm Manual hole 5 mm deep on its +X side.
+    core::HollowState state;
+    auto h = throughHole({10, 0, 10}, {1, 0, 0});
+    h.through = false;
+    state.holes.push_back(h);
+    SliceInput in = screen();
+    core::SliceObject o;
+    o.mesh = share(test::makeBox({-10, -10, 0}, {10, 10, 20}));
+    o.hollow = core::makeSliceHollow(&state, Mat3d::identity(), {});
+    ASSERT_TRUE(o.hollow);
+    EXPECT_FALSE(o.hollow->cavity);
+    in.objects.push_back(o);
+    const auto r = core::slice(in);
+    ASSERT_TRUE(r);
+    EXPECT_EQ(pixelAt(*r, 8.0, 0, 10.0), 0);   // inside the hole
+    EXPECT_EQ(pixelAt(*r, 3.0, 0, 10.0), 255); // beyond its depth
+    EXPECT_EQ(pixelAt(*r, 8.0, 0, 15.0), 255); // above it
+    EXPECT_EQ(pixelAt(*r, 0.0, 0, 10.0), 255); // no cavity without Hollow
+}
+
+TEST(PierceHoles, ThroughHoleOpensAnStlCavityInTheLayers)
+{
+    core::HollowState state;
+    state.holes.push_back(throughHole({10, 0, 10}, {1, 0, 0}));
+    SliceInput in = screen();
+    core::SliceObject o;
+    o.mesh = cavityBox();
+    o.hollow = core::makeSliceHollow(&state, Mat3d::identity(), {});
+    in.objects.push_back(o);
+    const auto r = core::slice(in);
+    ASSERT_TRUE(r);
+    EXPECT_EQ(pixelAt(*r, 8.5, 0, 10.0), 0);   // the hole through the 3 mm wall
+    EXPECT_EQ(pixelAt(*r, 8.5, 0, 14.0), 255); // wall above the hole
+    EXPECT_EQ(pixelAt(*r, 8.5, 0, 6.0), 255);  // wall below the hole
 }

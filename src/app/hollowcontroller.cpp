@@ -23,6 +23,7 @@ namespace core = resinforge::core;
 namespace {
 HollowController* s_instance = nullptr;
 const std::string kDragKey = "hole-drag";
+const std::string kOffsetKey = "hole-offset";
 constexpr double kCoarseMm = 0.1; // pixel and layer size of the background check
 
 bool viewHidden(core::ViewCategory c)
@@ -72,6 +73,9 @@ HollowController::HollowController(SceneController* scene, SupportController* su
     connect(&m_debounce, &QTimer::timeout, this, &HollowController::startCheck);
     connect(m_scene, &SceneController::objectsChanged, this, &HollowController::onSceneChanged);
     connect(m_scene, &SceneController::selectionChanged, this, &HollowController::targetChanged);
+    connect(this, &HollowController::selectionChanged, this, &HollowController::depthInfoChanged);
+    connect(this, &HollowController::targetChanged, this, &HollowController::depthInfoChanged);
+    connect(m_scene, &SceneController::objectsChanged, this, &HollowController::depthInfoChanged);
     if (PrinterController* printers = PrinterController::instance()) {
         connect(printers, &PrinterController::printerChanged, this, &HollowController::schedule);
     }
@@ -177,7 +181,9 @@ void HollowController::setHoleDiameter(double mm)
     if (mm != m_diameter) {
         m_diameter = mm;
         emit newHoleChanged();
+        refreshPreview();
     }
+    applyToSelected([mm](core::DrainHole& h) { h.diameter = mm; });
 }
 
 void HollowController::setHoleDepth(double mm)
@@ -188,6 +194,132 @@ void HollowController::setHoleDepth(double mm)
     m_depth = std::clamp(mm, core::HollowState::kMinDepth, core::HollowState::kMaxDepth);
     m_depthEdited = true;
     emit newHoleChanged();
+    refreshPreview();
+    const double d = m_depth;
+    applyToSelected([d](core::DrainHole& h) { h.depth = d; });
+}
+
+void HollowController::setHoleThrough(bool on)
+{
+    if (on != m_through) {
+        m_through = on;
+        emit newHoleChanged();
+        refreshPreview();
+    }
+    applyToSelected([on](core::DrainHole& h) { h.through = on; });
+}
+
+void HollowController::setHoleOffset(double mm)
+{
+    if (!std::isfinite(mm)) {
+        return;
+    }
+    mm = std::clamp(std::round(mm * 10.0) / 10.0, -core::HollowState::kMaxOffset, core::HollowState::kMaxOffset);
+    if (mm != m_offset) {
+        m_offset = mm;
+        emit newHoleChanged();
+        refreshPreview();
+    }
+    applyToSelected([mm](core::DrainHole& h) { h.offset = mm; });
+}
+
+void HollowController::dragOffset(double mm)
+{
+    if (!std::isfinite(mm)) {
+        return;
+    }
+    mm = std::clamp(std::round(mm * 10.0) / 10.0, -core::HollowState::kMaxOffset, core::HollowState::kMaxOffset);
+    if (mm != m_offset) {
+        m_offset = mm;
+        emit newHoleChanged();
+        refreshPreview();
+    }
+    applyToSelected([mm](core::DrainHole& h) { h.offset = mm; }, true);
+}
+
+void HollowController::offsetDragEnded()
+{
+    m_scene->scene().endGesture(0, kOffsetKey);
+}
+
+void HollowController::loadActiveHole()
+{
+    if (m_selection.empty()) {
+        return;
+    }
+    const auto [objId, holeId] = m_selection.back();
+    const core::SceneObject* o = m_scene->scene().find(objId);
+    const core::DrainHole* h = o && o->hollow ? o->hollow->find(holeId) : nullptr;
+    if (!h) {
+        return;
+    }
+    if (m_diameter == h->diameter && m_depthEdited && m_depth == h->depth && m_through == h->through &&
+        m_offset == h->offset) {
+        return;
+    }
+    m_diameter = h->diameter;
+    m_depth = h->depth;
+    m_depthEdited = true;
+    m_through = h->through;
+    m_offset = h->offset;
+    emit newHoleChanged();
+}
+
+core::DrainHole HollowController::resolved(const core::SceneObject& o, const core::DrainHole& hole,
+                                           const core::Mat3d& linear, bool* found) const
+{
+    if (found) {
+        *found = true;
+    }
+    if (!hole.through || !o.mesh) {
+        return hole;
+    }
+    const std::optional<double> wall =
+        o.hollowed() ? std::optional<double>(o.hollow->wall) : std::nullopt;
+    core::DrainHole out = hole;
+    for (const DepthEntry& e : m_depthCache) {
+        if (e.mesh == o.mesh.get() && e.hole == hole && e.linear == linear && e.wall == wall) {
+            out.depth = e.depth.depth;
+            if (found) {
+                *found = e.depth.found;
+            }
+            return out;
+        }
+    }
+    core::BvhCache& bvhs = m_supports->bvhs();
+    if (!bvhs.ready(o.mesh.get())) {
+        return hole; // still building: the Manual depth until it is ready
+    }
+    const core::HoleDepth d = core::resolveHoleDepth(hole, *bvhs.get(o.mesh), linear, wall);
+    if (m_depthCache.size() >= 256) {
+        m_depthCache.clear();
+    }
+    m_depthCache.push_back({o.mesh.get(), hole, linear, wall, d});
+    out.depth = d.depth;
+    if (found) {
+        *found = d.found;
+    }
+    return out;
+}
+
+QString HollowController::activeDepth() const
+{
+    if (m_selection.empty()) {
+        return {};
+    }
+    const auto [objId, holeId] = m_selection.back();
+    const core::SceneObject* o = m_scene->scene().find(objId);
+    const core::DrainHole* h = o && o->hollow ? o->hollow->find(holeId) : nullptr;
+    if (!h) {
+        return {};
+    }
+    if (!h->through) {
+        return tr("Manual: %1 mm").arg(h->depth, 0, 'f', 1);
+    }
+    bool found = true;
+    const core::DrainHole r = resolved(*o, *h, m_scene->worldTransform(*o).linear, &found);
+    return found ? tr("Through: %1 mm").arg(r.depth, 0, 'f', 1)
+                 : tr("Through: no inner surface within %1 mm").arg(core::HollowState::kMaxDepth, 0, 'f', 0);
 }
 
 void HollowController::edit(core::ObjectId id, core::HollowState state, const std::string& key, bool gesture)
@@ -297,6 +429,7 @@ void HollowController::setSelection(std::vector<HoleRef> s)
         return;
     }
     m_selection = std::move(s);
+    loadActiveHole();
     emit selectionChanged();
     emit geometryChanged();
 }
@@ -316,6 +449,7 @@ void HollowController::onSceneChanged()
     });
     const auto channel = m_channel;
     setSelection(std::move(sel));
+    loadActiveHole(); // undo/redo: the panel follows the active hole
     if (channel) {
         const core::SceneObject* o = scene.find(channel->object);
         const core::DrainHole* h = o && o->hollow ? o->hollow->find(channel->hole) : nullptr;
@@ -386,7 +520,7 @@ int HollowController::deleteSelected()
     return removed;
 }
 
-int HollowController::applyToSelected()
+int HollowController::applyToSelected(const std::function<void(core::DrainHole&)>& change, bool gesture)
 {
     core::Scene& scene = m_scene->scene();
     int changed = 0;
@@ -402,15 +536,28 @@ int HollowController::applyToSelected()
             continue;
         }
         core::HollowState s = *o->hollow;
+        int here = 0;
         for (core::DrainHole& h : s.holes) {
-            if (std::find(m_selection.begin(), m_selection.end(), HoleRef{id, h.id}) != m_selection.end() &&
-                (h.diameter != m_diameter || h.depth != holeDepth())) {
-                h.diameter = m_diameter;
-                h.depth = holeDepth();
-                ++changed;
+            if (std::find(m_selection.begin(), m_selection.end(), HoleRef{id, h.id}) == m_selection.end()) {
+                continue;
+            }
+            const core::DrainHole before = h;
+            change(h);
+            if (!(h == before)) {
+                ++here;
             }
         }
-        edit(id, std::move(s));
+        if (here > 0) {
+            edit(id, std::move(s), gesture ? kOffsetKey : std::string{}, gesture);
+            changed += here;
+        }
+    }
+    if (changed > 0 && !gesture) {
+        // A Through hole that found nothing: say so.
+        setMessage(activeDepth().contains(QStringLiteral("no inner surface"))
+                       ? tr("No inner surface within %1 mm: the hole is %1 mm deep")
+                             .arg(core::HollowState::kMaxDepth, 0, 'f', 0)
+                       : QString());
     }
     return changed;
 }
@@ -466,7 +613,7 @@ std::optional<HollowController::Pick> HollowController::pickHole(core::Vec3d ori
         }
         const core::WorldTransform w = m_scene->worldTransform(o);
         for (const core::DrainHole& h : o.hollow->holes) {
-            const auto cyl = core::holeCylinders(h, w.linear, w.translation);
+            const auto cyl = core::holeCylinders(resolved(o, h, w.linear), w.linear, w.translation);
             for (std::size_t k = 0; k < cyl.size(); ++k) {
                 const auto t =
                     core::rayCapsule(cyl[k].a, cyl[k].b, std::max(cyl[k].radius, 0.6), origin, dir);
@@ -560,12 +707,19 @@ void HollowController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
     h.at = surface->local;
     h.diameter = m_diameter;
     h.depth = holeDepth();
+    h.through = m_through;
+    h.offset = m_offset;
     s.holes.push_back(h);
     scene.select(obj.id);
     edit(obj.id, std::move(s));
     setSelection({{obj.id, h.id}});
-    setMessage(obj.hollowed() ? QString()
-                              : tr("Hollow is off for this model: its holes are kept but not cut"));
+    bool found = true;
+    if (const core::SceneObject* placed = scene.find(obj.id)) {
+        resolved(*placed, h, m_scene->worldTransform(*placed).linear, &found);
+    }
+    setMessage(found ? QString()
+                     : tr("No inner surface within %1 mm: the hole is %1 mm deep")
+                           .arg(core::HollowState::kMaxDepth, 0, 'f', 0));
     emit holeAdded(true);
 }
 
@@ -779,9 +933,11 @@ std::optional<core::HoleCylinder> HollowController::previewFor(core::Vec3d origi
     h.at = surface->local;
     h.diameter = m_diameter;
     h.depth = holeDepth();
+    h.through = m_through;
+    h.offset = m_offset;
     const core::WorldTransform w = m_scene->worldTransform(obj);
     owner = obj.id;
-    return core::holeCylinders(h, w.linear, w.translation).front();
+    return core::holeCylinders(resolved(obj, h, w.linear), w.linear, w.translation).front();
 }
 
 void HollowController::setPreview(std::optional<core::HoleCylinder> c, core::ObjectId owner)
@@ -851,7 +1007,8 @@ std::vector<HollowController::DisplayItem> HollowController::displayItems()
         if (auto it = m_display.find(o.id); it != m_display.end() && it->second.state == o.hollow.get() &&
                                             it->second.linear == w.linear &&
                                             it->second.translation == w.translation &&
-                                            it->second.selected == sel && it->second.active == active) {
+                                            it->second.selected == sel && it->second.active == active &&
+                                            !(it->second.pending && m_supports->bvhs().ready(o.mesh.get()))) {
             c = it->second;
         } else {
             c.state = o.hollow.get();
@@ -859,12 +1016,16 @@ std::vector<HollowController::DisplayItem> HollowController::displayItems()
             c.translation = w.translation;
             c.selected = sel;
             c.active = active;
+            c.pending = !m_supports->bvhs().ready(o.mesh.get()) &&
+                        std::any_of(o.hollow->holes.begin(), o.hollow->holes.end(),
+                                    [](const core::DrainHole& h) { return h.through; });
             std::vector<std::tuple<core::Vec3d, core::Vec3d, double>> normal, selected, act;
             for (const core::DrainHole& h : o.hollow->holes) {
                 auto& to = h.id == active                                         ? act
                            : std::find(sel.begin(), sel.end(), h.id) != sel.end() ? selected
                                                                                   : normal;
-                for (const core::HoleCylinder& cyl : core::holeCylinders(h, w.linear, w.translation)) {
+                for (const core::HoleCylinder& cyl :
+                     core::holeCylinders(resolved(o, h, w.linear), w.linear, w.translation)) {
                     to.emplace_back(cyl.a, cyl.b, cyl.radius);
                 }
                 if (&to != &normal) { // selected: the tail to the rotation handle
@@ -1009,6 +1170,7 @@ void HollowController::startCheck()
     input.resolutionX = std::max(1, int(std::lround(input.screenWidthMm / kCoarseMm)));
     input.resolutionY = std::max(1, int(std::lround(input.screenDepthMm / kCoarseMm)));
     input.cavityCellMm = kCoarseMm;
+    input.bvhs = &m_supports->bvhs();
     for (const core::SceneObject& o : m_scene->scene().objects()) {
         if (o.hollowed()) {
             const core::WorldTransform w = m_scene->worldTransform(o);

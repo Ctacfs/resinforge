@@ -192,13 +192,23 @@ bool cutTriangle(const float* v, float zp, float& ax, float& ay, float& bx, floa
 std::shared_ptr<const SliceHollow> makeSliceHollow(const HollowState* state, const Mat3d& linear,
                                                    const Vec3d& translation)
 {
-    if (!state || !state->enabled) {
+    if (!state || (!state->enabled && state->holes.empty())) {
         return nullptr;
     }
     auto h = std::make_shared<SliceHollow>();
+    h->cavity = state->enabled;
     h->wallMm = state->wall;
-    h->holes = holeCylinders(*state, linear, translation);
-    if (state->infill.enabled) {
+    h->linear = linear;
+    h->translation = translation;
+    for (const DrainHole& hole : state->holes) {
+        if (hole.through) {
+            h->through.push_back(hole);
+        } else {
+            const auto c = holeCylinders(hole, linear, translation);
+            h->holes.insert(h->holes.end(), c.begin(), c.end());
+        }
+    }
+    if (state->enabled && state->infill.enabled) {
         h->infill = state->infill;
     }
     return h;
@@ -453,6 +463,38 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
         hp.originY = in.screenDepthMm / 2;
         hp.wallMm = o->hollow->wallMm;
         hp.holes = o->hollow->holes;
+        if (!o->hollow->through.empty()) {
+            const std::shared_ptr<const Bvh> bvh =
+                in.bvhs ? in.bvhs->get(o->mesh) : std::make_shared<const Bvh>(o->mesh);
+            const std::optional<double> wall =
+                o->hollow->cavity ? std::optional<double>(o->hollow->wallMm) : std::nullopt;
+            for (DrainHole hole : o->hollow->through) {
+                hole.depth = resolveHoleDepth(hole, *bvh, o->hollow->linear, wall).depth;
+                const auto c = holeCylinders(hole, o->hollow->linear, o->hollow->translation);
+                hp.holes.insert(hp.holes.end(), c.begin(), c.end());
+            }
+        }
+        hp.cavityCellMm = in.cavityCellMm;
+        hp.tag = o->tag;
+        hp.threads = threads;
+        if (!o->hollow->cavity) {
+            if (!cutHoles(own, hp, stop)) {
+                return std::nullopt;
+            }
+            for (int i = 0; i < layerCount; ++i) {
+                LayerImage& dst = result.layers[std::size_t(i)];
+                LayerImage& src = own[std::size_t(i)];
+                if (!src.empty()) {
+                    dst = dst.empty() ? std::move(src) : LayerImage::maxOf(dst, src);
+                }
+            }
+            if (progress) {
+                progress->layersDone.fetch_add(layerCount, std::memory_order_relaxed);
+            }
+            result.hollowSeconds +=
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - th).count();
+            continue;
+        }
         if (const auto& infill = o->hollow->infill) {
             const Boundsd b = transformedBounds(o->mesh->positions(), o->linear);
             if (b.valid) {
