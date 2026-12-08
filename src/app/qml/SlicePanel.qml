@@ -32,6 +32,8 @@ Pane {
         }
     }
     function isModified(key) { return Resins.modifiedFields.indexOf(key) >= 0 }
+    // Untyped on purpose: Qt 6.8's qmlcachegen turns a typed binding with indexOf into C++ that narrows qsizetype.
+    function isSupported(key) { return Printers.unsupported.indexOf(key) < 0 }
 
     // One numeric parameter: label, field (wheel/arrow stepping), unit, edited marker (click: reset), error.
     component ParamRow: ColumnLayout {
@@ -42,7 +44,7 @@ Pane {
         property int decimals: 2
         property real step: 0.1
         // Shown with its value but disabled when the current printer cannot use it.
-        readonly property bool supported: Printers.unsupported.indexOf(key) < 0
+        readonly property bool supported: root.isSupported(key)
         Layout.fillWidth: true
         spacing: 1
         RowLayout {
