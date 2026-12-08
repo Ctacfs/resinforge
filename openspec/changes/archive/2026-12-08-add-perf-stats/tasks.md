@@ -12,4 +12,4 @@
 
 - [x] 3.1 Self-test: overlay numbers present after slicing; an arrow click steps a field once
 - [x] 3.2 README, CLAUDE.md
-- [ ] 3.3 Manual check by the user
+- [x] 3.3 Manual check by the user (memory and CPU match the system monitor; the GPU line on Windows is checked after the first release)
