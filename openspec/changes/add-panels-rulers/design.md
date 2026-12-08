@@ -14,6 +14,12 @@ moving the layer slider to the viewport (next changes).
 
 ## Decisions
 
+### D0. Sides
+The mode panel goes to the left, below the mode buttons that switch it; the common panel (View, Plates) to the right.
+The view cube and the layer range slider anchor to the viewport's right edge (cube top right, slider below it, handle
+labels on the slider's left), next to the common panel whose View block they belong with. Only the order in the
+`RowLayout` and the anchors change; the panels' content stays as is.
+
 ### D1. Collapse in the layout, not as an overlay
 A collapsed panel is replaced in the `RowLayout` by a 22 px tab, so the viewport area grows: the view cube, the layer
 range slider and the layer preview keep their places relative to the visible area and never end up under a panel.
@@ -22,8 +28,8 @@ the viewport content in z order, as now.
 
 ### D2. Controls
 Each panel gets a small ‹ / › button in its top inner corner; the collapsed tab shows the opposite arrow and the
-panel's name rotated (left: "Scene", right: the active mode's name). Ctrl+[ and Ctrl+] toggle the left and right panel
-(not used elsewhere; Tab keeps moving focus between fields). Collapsing the right panel does not change the mode, and
+panel's name rotated (left: the active mode's name, right: "Scene"). Ctrl+[ and Ctrl+] toggle the left and right panel
+(not used elsewhere; Tab keeps moving focus between fields). Collapsing the mode panel does not change the mode, and
 switching modes keeps it collapsed. Keyboard shortcuts of a collapsed panel's mode (H, E, X, ...) keep working.
 
 ### D3. Persistence
