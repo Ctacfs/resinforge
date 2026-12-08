@@ -16,7 +16,9 @@ Two gaps found in the manual check of `add-hole-tool`:
   cavity, or the cavity made by Hollow. An **Offset** (−10…+10 mm, default 0) moves the bottom from that point
   (positive: deeper, negative: shorter).
 - The Drain holes section gets a **Depth: Manual / Through** choice and an **Offset** field for new holes (the Depth
-  field is used by Manual); *Apply to selected* puts the mode, depth and offset on the selected holes.
+  field is used by Manual); *Apply to selected* goes: the panel shows
+  the active hole's values and changes apply to the selected holes at once; Manual/Through is a "Hole depth"
+  subsection showing Depth or Offset (with a centered slider synced with the field).
 - A Through hole updates its depth when it is moved or tilted, when the wall changes and when the model is scaled;
   the preview of Add hole shows the found depth. If no surface is found within 30 mm, the hole stays 30 mm deep and
   the panel says so.

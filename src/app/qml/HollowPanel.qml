@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ResinForge
 
-// Hollow mode side panel: the selected model's Hollow switch, wall and infill, values for new drain holes (Apply to
-// selected), hints for placing holes and channels, and the closed cavity ("trapped resin") list.
+// Hollow mode side panel: the selected model's Hollow switch, wall and infill, drain hole values (the active
+// hole's; changes apply to the selected holes at once), hints for placing holes and channels, and the closed cavity ("trapped resin") list.
 Pane {
     id: root
 
@@ -165,8 +165,10 @@ Pane {
                 value: Hollow.holeDiameter
                 onCommitted: v => Hollow.holeDiameter = v
             }
+            Label { text: qsTr("Hole depth"); opacity: 0.85; Layout.topMargin: 4 }
             RowLayout {
                 Layout.fillWidth: true
+                Layout.leftMargin: 10
                 ButtonGroup { id: depthModeGroup }
                 RadioButton {
                     objectName: "depthManual"
@@ -176,7 +178,7 @@ Pane {
                     onClicked: Hollow.holeThrough = false
                     ToolTip.visible: hovered
                     ToolTip.delay: 500
-                    ToolTip.text: qsTr("New holes get the depth below")
+                    ToolTip.text: qsTr("A fixed depth")
                 }
                 RadioButton {
                     objectName: "depthThrough"
@@ -186,22 +188,40 @@ Pane {
                     onClicked: Hollow.holeThrough = true
                     ToolTip.visible: hovered
                     ToolTip.delay: 500
-                    ToolTip.text: qsTr("New holes reach the next surface inside the model (a cavity in the mesh or the Hollow cavity), plus the offset")
+                    ToolTip.text: qsTr("The hole reaches the next surface inside the model (a cavity in the mesh or the Hollow cavity), plus the offset")
                 }
             }
             ValueRow {
+                visible: !Hollow.holeThrough
+                Layout.leftMargin: 10
                 label: qsTr("Depth")
                 key: "depth"
-                fieldEnabled: !Hollow.holeThrough
                 value: Hollow.holeDepth
                 onCommitted: v => Hollow.holeDepth = v
             }
             ValueRow {
+                visible: Hollow.holeThrough
+                Layout.leftMargin: 10
                 label: qsTr("Offset")
                 key: "offset"
-                fieldEnabled: Hollow.holeThrough
                 value: Hollow.holeOffset
                 onCommitted: v => Hollow.holeOffset = v
+            }
+            Slider {
+                objectName: "offsetSlider"
+                visible: Hollow.holeThrough
+                Layout.fillWidth: true
+                Layout.leftMargin: 10
+                from: -10
+                to: 10
+                stepSize: 0.1
+                snapMode: Slider.SnapAlways
+                value: Hollow.holeOffset
+                onMoved: Hollow.dragOffset(value)
+                onPressedChanged: if (!pressed) Hollow.offsetDragEnded()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Shorter (left) or deeper (right) than the found depth; 0 in the middle")
             }
             Label {
                 objectName: "activeDepth"
@@ -212,13 +232,6 @@ Pane {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Button {
-                    objectName: "applyHoles"
-                    text: qsTr("Apply to selected")
-                    enabled: Hollow.selectedCount > 0
-                    Layout.fillWidth: true
-                    onClicked: Hollow.applyToSelected()
-                }
                 Button {
                     objectName: "resetHoleDirection"
                     text: qsTr("Reset direction")

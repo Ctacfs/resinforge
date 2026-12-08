@@ -23,6 +23,7 @@ namespace core = resinforge::core;
 namespace {
 HollowController* s_instance = nullptr;
 const std::string kDragKey = "hole-drag";
+const std::string kOffsetKey = "hole-offset";
 constexpr double kCoarseMm = 0.1; // pixel and layer size of the background check
 
 bool viewHidden(core::ViewCategory c)
@@ -180,7 +181,9 @@ void HollowController::setHoleDiameter(double mm)
     if (mm != m_diameter) {
         m_diameter = mm;
         emit newHoleChanged();
+        refreshPreview();
     }
+    applyToSelected([mm](core::DrainHole& h) { h.diameter = mm; });
 }
 
 void HollowController::setHoleDepth(double mm)
@@ -191,6 +194,9 @@ void HollowController::setHoleDepth(double mm)
     m_depth = std::clamp(mm, core::HollowState::kMinDepth, core::HollowState::kMaxDepth);
     m_depthEdited = true;
     emit newHoleChanged();
+    refreshPreview();
+    const double d = m_depth;
+    applyToSelected([d](core::DrainHole& h) { h.depth = d; });
 }
 
 void HollowController::setHoleThrough(bool on)
@@ -200,6 +206,7 @@ void HollowController::setHoleThrough(bool on)
         emit newHoleChanged();
         refreshPreview();
     }
+    applyToSelected([on](core::DrainHole& h) { h.through = on; });
 }
 
 void HollowController::setHoleOffset(double mm)
@@ -207,12 +214,55 @@ void HollowController::setHoleOffset(double mm)
     if (!std::isfinite(mm)) {
         return;
     }
-    mm = std::clamp(mm, -core::HollowState::kMaxOffset, core::HollowState::kMaxOffset);
+    mm = std::clamp(std::round(mm * 10.0) / 10.0, -core::HollowState::kMaxOffset, core::HollowState::kMaxOffset);
     if (mm != m_offset) {
         m_offset = mm;
         emit newHoleChanged();
         refreshPreview();
     }
+    applyToSelected([mm](core::DrainHole& h) { h.offset = mm; });
+}
+
+void HollowController::dragOffset(double mm)
+{
+    if (!std::isfinite(mm)) {
+        return;
+    }
+    mm = std::clamp(std::round(mm * 10.0) / 10.0, -core::HollowState::kMaxOffset, core::HollowState::kMaxOffset);
+    if (mm != m_offset) {
+        m_offset = mm;
+        emit newHoleChanged();
+        refreshPreview();
+    }
+    applyToSelected([mm](core::DrainHole& h) { h.offset = mm; }, true);
+}
+
+void HollowController::offsetDragEnded()
+{
+    m_scene->scene().endGesture(0, kOffsetKey);
+}
+
+void HollowController::loadActiveHole()
+{
+    if (m_selection.empty()) {
+        return;
+    }
+    const auto [objId, holeId] = m_selection.back();
+    const core::SceneObject* o = m_scene->scene().find(objId);
+    const core::DrainHole* h = o && o->hollow ? o->hollow->find(holeId) : nullptr;
+    if (!h) {
+        return;
+    }
+    if (m_diameter == h->diameter && m_depthEdited && m_depth == h->depth && m_through == h->through &&
+        m_offset == h->offset) {
+        return;
+    }
+    m_diameter = h->diameter;
+    m_depth = h->depth;
+    m_depthEdited = true;
+    m_through = h->through;
+    m_offset = h->offset;
+    emit newHoleChanged();
 }
 
 core::DrainHole HollowController::resolved(const core::SceneObject& o, const core::DrainHole& hole,
@@ -379,6 +429,7 @@ void HollowController::setSelection(std::vector<HoleRef> s)
         return;
     }
     m_selection = std::move(s);
+    loadActiveHole();
     emit selectionChanged();
     emit geometryChanged();
 }
@@ -398,6 +449,7 @@ void HollowController::onSceneChanged()
     });
     const auto channel = m_channel;
     setSelection(std::move(sel));
+    loadActiveHole(); // undo/redo: the panel follows the active hole
     if (channel) {
         const core::SceneObject* o = scene.find(channel->object);
         const core::DrainHole* h = o && o->hollow ? o->hollow->find(channel->hole) : nullptr;
@@ -468,7 +520,7 @@ int HollowController::deleteSelected()
     return removed;
 }
 
-int HollowController::applyToSelected()
+int HollowController::applyToSelected(const std::function<void(core::DrainHole&)>& change, bool gesture)
 {
     core::Scene& scene = m_scene->scene();
     int changed = 0;
@@ -484,18 +536,28 @@ int HollowController::applyToSelected()
             continue;
         }
         core::HollowState s = *o->hollow;
+        int here = 0;
         for (core::DrainHole& h : s.holes) {
-            if (std::find(m_selection.begin(), m_selection.end(), HoleRef{id, h.id}) != m_selection.end() &&
-                (h.diameter != m_diameter || h.depth != holeDepth() || h.through != m_through ||
-                 h.offset != m_offset)) {
-                h.diameter = m_diameter;
-                h.depth = holeDepth();
-                h.through = m_through;
-                h.offset = m_offset;
-                ++changed;
+            if (std::find(m_selection.begin(), m_selection.end(), HoleRef{id, h.id}) == m_selection.end()) {
+                continue;
+            }
+            const core::DrainHole before = h;
+            change(h);
+            if (!(h == before)) {
+                ++here;
             }
         }
-        edit(id, std::move(s));
+        if (here > 0) {
+            edit(id, std::move(s), gesture ? kOffsetKey : std::string{}, gesture);
+            changed += here;
+        }
+    }
+    if (changed > 0 && !gesture) {
+        // A Through hole that found nothing: say so.
+        setMessage(activeDepth().contains(QStringLiteral("no inner surface"))
+                       ? tr("No inner surface within %1 mm: the hole is %1 mm deep")
+                             .arg(core::HollowState::kMaxDepth, 0, 'f', 0)
+                       : QString());
     }
     return changed;
 }

@@ -154,8 +154,9 @@ bottom touches the next surface inside the model (a cavity already in the STL, o
 **Offset** (−10…+10 mm); it follows moves, tilts, wall and scale changes, the preview shows it, and the panel shows the
 active hole's depth (nothing within 30 mm: 30 mm and a note). Holes are cut on every model, with or without Hollow;
 click a hole to select it (Ctrl+click adds), drag a selected hole to slide it, drag the handle at the end of its tail
-to tilt it about its contact point (up to 80° from the surface; *Reset direction* undoes that), **X** or Delete removes, *Apply to
-selected* puts the panel values on the selected holes. For models printed directly on the plate, **E** adds a
+to tilt it about its contact point (up to 80° from the surface; *Reset direction* undoes that), **X** or Delete removes. The panel
+shows the active hole's values, and changing one applies it to the selected holes at once (one undo step; the Offset
+slider is one step per drag). For models printed directly on the plate, **E** adds a
 **channel** from the active hole's mouth to another point of the surface (the plate closes a hole in the bottom face);
 a preview runs from the hole toward the cursor, and a click adds it.
 Holes are stored on the model, follow its transforms, and are drawn semi-transparent in every mode. With *Trapped

@@ -3107,14 +3107,25 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
             const auto cyl = core::holeCylinders(r, w.linear, w.translation).front();
             c->expect(shown && core::length(cyl.b - shown->b) < 1e-6,
                       QStringLiteral("preview shows the found depth"));
+            // Panel changes apply to the selected hole at once (no Apply button).
             hollow->setHoleOffset(1.0);
-            c->expect(hollow->applyToSelected() == 1, QStringLiteral("offset applied to the selected hole"));
             const core::DrainHole r2 = hollow->resolved(object(), holes().back(), w.linear);
-            c->expect(std::abs(r2.depth - (r.depth + 1.0)) < 1e-6,
-                      QStringLiteral("offset +1 mm (%1 mm)").arg(r2.depth));
+            c->expect(holes().back().offset == 1.0 && std::abs(r2.depth - (r.depth + 1.0)) < 1e-6,
+                      QStringLiteral("offset +1 mm applied at once (%1 mm)").arg(r2.depth));
+            // Slider drag: live, one undo step back to +1 mm.
+            hollow->dragOffset(0.5);
+            hollow->dragOffset(2.0);
+            hollow->offsetDragEnded();
+            c->expect(holes().back().offset == 2.0, QStringLiteral("slider drag applied live"));
+            scene->undo();
+            c->expect(holes().back().offset == 1.0 && hollow->holeOffset() == 1.0,
+                      QStringLiteral("slider drag is one undo step, the panel follows (%1)")
+                          .arg(holes().back().offset));
+            QQuickItem* depthField = findItem(window->contentItem(), QStringLiteral("hollow_depth"));
+            QQuickItem* offsetField = findItem(window->contentItem(), QStringLiteral("hollow_offset"));
+            c->expect(depthField && !depthField->isVisible() && offsetField && offsetField->isVisible(),
+                      QStringLiteral("Through shows Offset, hides Depth"));
         }
-        hollow->setHoleThrough(false);
-        hollow->setHoleOffset(0);
         later(100);
     });
     // Hollow off: the holes are still cut (the Through hole now finds nothing within 30 mm and is 30 mm deep).
@@ -3139,6 +3150,9 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
         c->expect(px(center->x, center->y - *radius * 0.5) == 255, QStringLiteral("rest of the model solid"));
         scene->undo(); // Hollow on again
         c->expect(object().hollowed(), QStringLiteral("undo: Hollow on again"));
+        hollow->clearSelection(); // panel back to Manual for new holes, without touching the Through hole
+        hollow->setHoleThrough(false);
+        hollow->setHoleOffset(0);
         *saved = *object().hollow;
         project->saveAs(QUrl::fromLocalFile(projectPath));
         waitFor([=] { return !project->busy(); }, 20000, QStringLiteral("project saved"));

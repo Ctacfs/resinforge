@@ -109,7 +109,9 @@ public:
     Q_INVOKABLE void setInfillCell(double mm);
     Q_INVOKABLE void setInfillStrut(double mm);
     Q_INVOKABLE void setInfillBraces(bool on);
-    Q_INVOKABLE int applyToSelected();
+    // Offset slider: live changes on the selected holes form one undo step until offsetDragEnded().
+    Q_INVOKABLE void dragOffset(double mm);
+    Q_INVOKABLE void offsetDragEnded();
     Q_INVOKABLE int deleteSelected();
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void cancel(); // Esc: drag, E, the Add hole tool, then the selection
@@ -211,6 +213,10 @@ private:
     std::optional<Pick> pickHole(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir) const;
     void edit(resinforge::core::ObjectId id, resinforge::core::HollowState state, const std::string& key = {},
               bool gesture = false);
+    // Puts a change of the panel's hole values on the selected holes (one undo step; `gesture`: merged into
+    // the offset slider's step). Returns the number of changed holes.
+    int applyToSelected(const std::function<void(resinforge::core::DrainHole&)>& change, bool gesture = false);
+    void loadActiveHole(); // the panel shows the active hole's values
     void setSelection(std::vector<HoleRef> s);
     void setMessage(const QString& text);
     resinforge::core::InfillSettings infill() const; // the target's, or the defaults

@@ -47,7 +47,13 @@ pixels in that model's own layers, without the cavity grid. Models with Hollow k
 
 ### D5. UI
 Drain holes section: a two-way "Manual / Through" switch, Depth (enabled for Manual), Offset (enabled for Through).
-The selected hole shows its resolved depth ("Through: 2.4 mm"). Apply to selected writes mode, depth and offset.
+The selected hole shows its resolved depth ("Through: 2.4 mm"). A "Hole depth" subsection: Manual
+shows Depth, Through shows Offset with a slider (−10…+10, centered, synced with the field). There is no Apply button:
+the panel shows the active hole's values (loaded on selection and after undo/redo) and a change of one value writes
+that value to the selected holes at once — one undo step per field commit; a slider drag is one gesture
+(`Scene::setHollow` with a merge key, ended on release). Cost per change: one scene edit (snapshot of the hollow
+state), Through depth resolution for the changed holes (< 1 ms each), the debounced trapped check and an outdated
+slice — the same as a hole drag today.
 
 ## Risks / Trade-offs
 

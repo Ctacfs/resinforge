@@ -17,10 +17,13 @@ depth. Placing a hole SHALL select it and its model and make it the
 active hole. A click on a hole SHALL select it (Ctrl+click adds or removes; the last one is active); dragging a selected
 hole SHALL slide it along the surface; a selected hole SHALL show a tail from its outer end with a handle, and dragging
 the handle SHALL tilt the hole about its contact point (at most 80° from the surface normal; "Reset direction" puts the
-selected holes back along the normal); X or Delete SHALL remove the selected holes; "Apply to selected" SHALL put the
-panel's diameter, depth mode, depth and offset on them; Esc SHALL stop a drag, then E, then the Add hole tool, then clear the hole selection. Holes SHALL be stored in model coordinates,
+selected holes back along the normal); X or Delete SHALL remove the selected holes; the panel SHALL show the active hole's
+diameter, depth mode, depth and offset, and a change of one of them SHALL apply to the selected holes at once (that
+value only; with no hole selected it is used for new holes); in the "Hole depth" subsection Manual SHALL show the
+Depth field and Through the Offset field with a slider (−10…+10 mm, 0 in the middle) kept in sync with it, and a
+slider drag SHALL update the holes live and be one undo step; Esc SHALL stop a drag, then E, then the Add hole tool, then clear the hole selection. Holes SHALL be stored in model coordinates,
 follow moves, rotations and scaling, and be drawn as semi-transparent cylinders in every mode (active and selected
-holes highlighted). Every placement, drag, removal or apply SHALL be one undo step. Holes SHALL be cut on every model,
+holes highlighted). Every placement, drag, removal or value change SHALL be one undo step. Holes SHALL be cut on every model,
 with or without Hollow. Dragging a hole SHALL keep it on the part of the surface it is
 on (the surface point under the cursor nearest to the hole), so a hole on the bottom can be dragged from any view. A
 support or branch whose whole contact patch falls inside a drain hole SHALL NOT be placed (with a
@@ -46,6 +49,11 @@ message); a patch that touches the model anywhere SHALL be placed.
 #### Scenario: Holes follow the model
 - **WHEN** a model with two holes is rotated 90° about X
 - **THEN** both holes stay on the same model points with their axes rotated
+
+#### Scenario: Values apply at once
+- **WHEN** a Through hole is selected and the user drags the offset slider from 0 to +2 mm and releases it
+- **THEN** the hole's depth follows the slider while dragging, the Offset field shows 2.0, and one Ctrl+Z returns
+  the hole to offset 0
 
 #### Scenario: Through hole reaches the cavity
 - **WHEN** with Through selected, the user places a hole on a hollowed sphere with a 2 mm wall

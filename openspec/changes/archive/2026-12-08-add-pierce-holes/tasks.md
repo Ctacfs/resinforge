@@ -10,11 +10,11 @@
 
 ## 3. Application
 
-- [x] 3.1 `HollowController`: mode/offset for new holes, Apply to selected, resolved depth cache, preview depth, messages (no "not cut" note; "no inner surface within 30 mm")
+- [x] 3.1 `HollowController`: mode/offset for new holes, values applied to the selected holes at once (offset slider: one gesture), resolved depth cache, preview depth, messages (no "not cut" note; "no inner surface within 30 mm")
 - [x] 3.2 `qml/HollowPanel.qml`: Manual/Through switch, Offset field, resolved depth of the selected hole
 
 ## 4. Tests and docs
 
 - [x] 4.1 `--self-test-hollow`: Through hole on the hollowed sphere reaches the cavity (depth ≈ wall), offset, hole on a solid model cut in a sliced layer
 - [x] 4.2 README, CLAUDE.md
-- [ ] 4.3 Manual check by the user
+- [x] 4.3 Manual check by the user
