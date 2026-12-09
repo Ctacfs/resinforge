@@ -827,13 +827,22 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         c->expect(printers->profiles().size() == 3, QStringLiteral("three profiles listed"));
         // Unsupported resin options: saved with the profile, reported for the current printer.
         c->expect(printers->currentId() == *tinyId, QStringLiteral("tiny printer current"));
+        // The replacement is part of the printer profile.
         const QVariantMap un = printers->save(
-            *tinyId, {{QStringLiteral("unsupported"), QStringList{QStringLiteral("bottomLiftSpeedMmS")}}});
+            *tinyId, {{QStringLiteral("unsupported"),
+                       QVariantMap{{QStringLiteral("bottomLiftSpeedMmS"), QStringLiteral("normalLiftSpeedMmS")},
+                                   {QStringLiteral("bottomLift2SpeedMmS"), QString()}}}});
         c->expect(un.value("ok").toBool() &&
-                      printers->unsupported() == QStringList{QStringLiteral("bottomLiftSpeedMmS")},
-                  QStringLiteral("unsupported option saved (%1)").arg(printers->unsupported().join(u',')));
+                      printers->unsupported() == QStringList{QStringLiteral("bottomLift2SpeedMmS"),
+                                                             QStringLiteral("bottomLiftSpeedMmS")},
+                  QStringLiteral("unsupported options saved (%1)").arg(printers->unsupported().join(u',')));
+        c->expect(printers->profile(*tinyId).value(QStringLiteral("unsupported")).toMap()
+                          .value(QStringLiteral("bottomLiftSpeedMmS")) == QStringLiteral("normalLiftSpeedMmS"),
+                  QStringLiteral("replacement stored with the profile"));
+        c->expect(!printers->unsupportedHint(QStringLiteral("bottomLift2SpeedMmS")).contains(QStringLiteral("instead")),
+                  QStringLiteral("no replacement named when there is none"));
         c->expect(printers->unsupportedHint(QStringLiteral("bottomLiftSpeedMmS"))
-                      .contains(QStringLiteral("uses the lift speed for all layers")),
+                      .contains(QStringLiteral("Normal layers › Lift speed")),
                   QStringLiteral("hint names the fallback: %1")
                       .arg(printers->unsupportedHint(QStringLiteral("bottomLiftSpeedMmS"))));
         c->expect(printers->unsupportedHint(QStringLiteral("bottomExposureS")).isEmpty(),
@@ -998,10 +1007,25 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
         c->expect(normalOff && normalOff->isEnabled(), QStringLiteral("normal light-off delay enabled"));
         const QString hint = printers->unsupportedHint(QStringLiteral("bottomLightOffS"));
         c->expect(hint.contains(QStringLiteral("does not support")) &&
-                      hint.contains(QStringLiteral("light-off delay for all layers")),
+                      hint.contains(QStringLiteral("Normal layers › Light-off delay")),
                   QStringLiteral("tooltip: %1").arg(hint));
         auto* row = window->findChild<QQuickItem*>(QStringLiteral("row_bottomLightOffS"));
         c->expect(row != nullptr, QStringLiteral("row with the tooltip"));
+        // Two-stage motion: the retract heights 2 mirror the lift on the Mono 4K (disabled); the other new rows are
+        // there and enabled; Motion is gone (its retract speed is in Normal layers).
+        for (const char* k : {"bottomRetract2HeightMm", "normalRetract2HeightMm"}) {
+            auto* f = window->findChild<QQuickItem*>(QStringLiteral("param_%1").arg(QLatin1String(k)));
+            c->expect(f && f->isVisible() && !f->isEnabled(), QStringLiteral("%1 disabled on the Mono 4K").arg(QLatin1String(k)));
+        }
+        for (const char* k : {"bottomLift2HeightMm", "bottomLift2SpeedMmS", "bottomRetractSpeedMmS",
+                              "bottomRetract2SpeedMmS", "normalLift2HeightMm", "normalLift2SpeedMmS",
+                              "retractSpeedMmS", "retract2SpeedMmS"}) {
+            auto* f = window->findChild<QQuickItem*>(QStringLiteral("param_%1").arg(QLatin1String(k)));
+            c->expect(f && f->isVisible() && f->isEnabled(), QStringLiteral("%1 shown and enabled").arg(QLatin1String(k)));
+        }
+        c->expect(printers->unsupportedHint(QStringLiteral("normalRetract2HeightMm"))
+                      .contains(QStringLiteral("Normal layers › Lift height")),
+                  QStringLiteral("retract mirror hint: %1").arg(printers->unsupportedHint(QStringLiteral("normalRetract2HeightMm"))));
         later(100);
     });
     QTimer::singleShot(500, window, [next] { (*next)(); });
@@ -1171,8 +1195,10 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
         scene->selectAll();
         later(100);
     });
-    // Export (.pwma) and read the file back.
+    // Export (.pwma) and read the file back; a second lift stage on the normal layers goes into the file.
     steps->push_back([=] {
+        resins->setField(QStringLiteral("normalLift2HeightMm"), 3.0);
+        resins->setField(QStringLiteral("normalLift2SpeedMmS"), 6.0);
         c->expect(slicing->exportBlocker().isEmpty(),
                   QStringLiteral("export possible: %1").arg(slicing->exportBlocker()));
         const QString path = QFileInfo(screenshot).absolutePath() + QStringLiteral("/slice-export");
@@ -1197,6 +1223,15 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                     c->expect(int(file->layers.size()) == slicing->layerCount(),
                               QStringLiteral("layer count in the file"));
                     c->expect(file->machineName == "Photon Mono 4K", QStringLiteral("machine name"));
+                    c->expect(file->advancedMode && std::abs(file->normalLift2Height - 3.0f) < 1e-4f &&
+                                  std::abs(file->normalLift2Speed - 6.0f) < 1e-4f &&
+                                  std::abs(file->liftHeight - float(resins->values()
+                                                                        .value(QStringLiteral("normalLiftHeightMm"))
+                                                                        .toDouble() + 3.0)) < 1e-4f,
+                              QStringLiteral("two-stage lift in the file (advanced %1, stage 2 %2 mm at %3 mm/s)")
+                                  .arg(file->advancedMode)
+                                  .arg(file->normalLift2Height)
+                                  .arg(file->normalLift2Speed));
                     const auto img =
                         resinforge::core::anycubic::decodeLayer(*file, data, file->layers.size() / 2);
                     c->expect(
@@ -1206,6 +1241,8 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                 c->expect(slicing->exportMessage().startsWith(QStringLiteral("Saved slice-export.pwma")),
                           QStringLiteral("export message: %1").arg(slicing->exportMessage()));
                 qInfo("self-test-slice: exported %s", qPrintable(slicing->exportMessage()));
+                resins->resetField(QStringLiteral("normalLift2HeightMm"));
+                resins->resetField(QStringLiteral("normalLift2SpeedMmS"));
                 later(100);
             });
         slicing->exportFile(QUrl::fromLocalFile(path)); // extension added by the controller

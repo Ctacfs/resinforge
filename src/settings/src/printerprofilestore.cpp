@@ -41,9 +41,9 @@ void PrinterTraits::write(QJsonObject& o, const core::PrinterProfile& p)
                                                 ? QStringLiteral("portrait")
                                                 : QStringLiteral("landscape"));
     o.insert(QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat));
-    QJsonArray unsupported;
-    for (const auto& k : p.unsupportedResinFields) {
-        unsupported.append(QString::fromStdString(k));
+    QJsonObject unsupported; // option → the option the printer uses instead ("" = none)
+    for (const auto& [k, v] : p.unsupportedResinFields) {
+        unsupported.insert(QString::fromStdString(k), QString::fromStdString(v));
     }
     o.insert(QStringLiteral("unsupportedResinFields"), unsupported);
 }
@@ -79,8 +79,16 @@ void PrinterTraits::read(const QJsonObject& o, core::PrinterProfile& p)
         p.outputFormat = str(o, "outputFormat");
     }
     p.unsupportedResinFields.clear(); // missing: everything supported
-    for (const auto& v : o.value(QStringLiteral("unsupportedResinFields")).toArray()) {
-        p.unsupportedResinFields.push_back(v.toString().toStdString());
+    const QJsonValue unsupported = o.value(QStringLiteral("unsupportedResinFields"));
+    if (unsupported.isObject()) {
+        const QJsonObject m = unsupported.toObject();
+        for (auto it = m.begin(); it != m.end(); ++it) {
+            p.unsupportedResinFields[it.key().toStdString()] = it.value().toString().toStdString();
+        }
+    } else { // a plain list (early development format): no replacements
+        for (const auto& v : unsupported.toArray()) {
+            p.unsupportedResinFields[v.toString().toStdString()] = {};
+        }
     }
 }
 

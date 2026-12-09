@@ -131,8 +131,11 @@ The printer is chosen in the drop-down list at the top right and applies at once
 check and Arrange use its size. *Manage printers…* (the last entry) opens the profile manager: built-in
 profiles are read-only, *Duplicate* makes your own copy to edit (screen resolution and size — the pixel size
 is shown —, build height, mirroring, orientation, output format, unsupported resin options), *Save* writes it.
-Resin options the printer cannot use are shown disabled in the Slice panel with a tooltip; the print time counts an
-unsupported bottom option as its normal value (the built-in Mono 4K has one light-off delay for all layers). Your profiles are JSON
+Resin options the printer cannot use are listed in its profile, each with what the printer uses instead; the Slice
+panel shows them disabled with a tooltip and the print time counts the replacement (the built-in Mono 4K has one
+light-off delay for all layers, and comes back the way it went up, so "Retract height 2" follows the first lift
+height). Lifts have two stages per group (bottom/normal): lift height and speed (slow), then Lift height 2 and speed 2
+(fast; 0 = one stage); coming back, the rest of the lift at the retract speed, then Retract height 2 at Retract speed 2. Your profiles are JSON
 files in `~/.local/share/ResinForge/profiles/printers/` (macOS: `~/Library/Application Support/ResinForge/…`,
 Windows: `%APPDATA%\ResinForge\…`).
 

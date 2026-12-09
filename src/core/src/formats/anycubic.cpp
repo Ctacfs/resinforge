@@ -468,7 +468,11 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     w.f32(resin.normalLightOffS); // one light-off delay ("wait time before cure") for all layers
     w.f32(resin.bottomExposureS);
     w.f32(resin.bottomLayers);
-    w.f32(resin.normalLiftHeightMm);
+    // Two-stage lifts (UVtools): header and layer definitions carry the total height at the first-stage speed.
+    const double bottomLift2 = std::max(0.0, resin.bottomLift2HeightMm);
+    const double normalLift2 = std::max(0.0, resin.normalLift2HeightMm);
+    const bool twoStage = v516 && (bottomLift2 > 0 || normalLift2 > 0);
+    w.f32(resin.normalLiftHeightMm + normalLift2);
     w.f32(resin.normalLiftSpeedMmS);
     w.f32(resin.retractSpeedMmS);
     w.f32(in.stats.volumeMl);
@@ -483,7 +487,7 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     w.u32(std::uint32_t(resin.transitionLayers));
     w.u32(0); // transition layer type
     if (v516) {
-        w.u32(0); // advanced mode (two-stage lifts): off
+        w.u32(twoStage ? 1 : 0); // advanced mode (two-stage lifts, "TSMC")
     }
 
     // Preview (RGB565, little-endian). Table length includes the base and the data.
@@ -523,23 +527,25 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     w.patchU32(aExtra, std::uint32_t(afterDefs)); // version 515: points at the layer data (as UVtools)
 
     if (v516) {
-        // Extra: per-group two-stage lifts (stage 2 unused: height 0).
+        // Extra: per-group two-stage lifts. Per stage: height, lift speed, retract speed of that stretch; stage 1
+        // (nearest the vat) is retracted last, slowly ("retract speed 2"), stage 2 first, fast ("retract speed 1").
+        // No retract distances: the platform comes back the way it went up (the printer profile says so).
         w.str("EXTRA", kMarkSize);
         w.u32(24); // UVtools: "Don't know why..."
         w.u32(2);
         w.f32(resin.bottomLiftHeightMm);
         w.f32(resin.bottomLiftSpeedMmS);
-        w.f32(resin.retractSpeedMmS); // bottom retract speed 2
-        w.f32(0);                     // bottom lift height 2
-        w.f32(resin.bottomLiftSpeedMmS);
-        w.f32(resin.retractSpeedMmS); // bottom retract speed 1
+        w.f32(resin.bottomRetract2SpeedMmS); // bottom retract speed 2 (slow)
+        w.f32(bottomLift2);
+        w.f32(bottomLift2 > 0 ? resin.bottomLift2SpeedMmS : resin.bottomLiftSpeedMmS);
+        w.f32(resin.bottomRetractSpeedMmS); // bottom retract speed 1 (fast)
         w.u32(2);
         w.f32(resin.normalLiftHeightMm);
         w.f32(resin.normalLiftSpeedMmS);
-        w.f32(resin.retractSpeedMmS); // retract speed 2
-        w.f32(0);                     // lift height 2
-        w.f32(resin.normalLiftSpeedMmS);
-        w.f32(resin.retractSpeedMmS); // retract speed 1
+        w.f32(resin.retract2SpeedMmS); // retract speed 2 (slow)
+        w.f32(normalLift2);
+        w.f32(normalLift2 > 0 ? resin.normalLift2SpeedMmS : resin.normalLiftSpeedMmS);
+        w.f32(resin.retractSpeedMmS); // retract speed 1 (fast)
         // Machine.
         w.patchU32(aMachine, std::uint32_t(w.pos()));
         w.str("MACHINE", kMarkSize);
@@ -566,7 +572,7 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
         Writer e(entry);
         e.u32(std::uint32_t(at));
         e.u32(std::uint32_t(encoded[i].data.size()));
-        e.f32(bottom ? resin.bottomLiftHeightMm : resin.normalLiftHeightMm);
+        e.f32(bottom ? resin.bottomLiftHeightMm + bottomLift2 : resin.normalLiftHeightMm + normalLift2);
         e.f32(bottom ? resin.bottomLiftSpeedMmS : resin.normalLiftSpeedMmS);
         e.f32(layerExposure(resin, int(i)));
         e.f32(sr.layerHeightMm);
@@ -634,6 +640,10 @@ std::optional<File> read(const std::vector<std::uint8_t>& data, std::string* err
         f.perLayerSettings = h.u32() != 0;
         f.printTime = h.u32();
         f.transitionLayers = h.u32();
+        if (f.version >= kVersion516) {
+            h.u32(); // transition layer type
+            f.advancedMode = h.u32() != 0;
+        }
         if (!h.ok()) {
             return fail("truncated header");
         }
@@ -689,16 +699,16 @@ std::optional<File> read(const std::vector<std::uint8_t>& data, std::string* err
             e.u32();
             f.bottomLiftHeight = e.f32();
             f.bottomLiftSpeed = e.f32();
-            e.f32();
-            e.f32();
-            e.f32();
+            f.bottomRetract2Speed = e.f32();
+            f.bottomLift2Height = e.f32();
+            f.bottomLift2Speed = e.f32();
             f.bottomRetractSpeed = e.f32();
             e.u32();
             f.normalLiftHeight = e.f32();
             f.normalLiftSpeed = e.f32();
-            e.f32();
-            e.f32();
-            e.f32();
+            f.normalRetract2Speed = e.f32();
+            f.normalLift2Height = e.f32();
+            f.normalLift2Speed = e.f32();
             f.normalRetractSpeed = e.f32();
             if (!e.ok()) {
                 return fail("truncated EXTRA");

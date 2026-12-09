@@ -116,12 +116,26 @@ TEST(PrinterProfileStore, UnsupportedResinOptions)
     ASSERT_TRUE(builtin);
     EXPECT_FALSE(builtin->profile.supportsResinField("bottomLightOffS"));
     EXPECT_TRUE(builtin->profile.supportsResinField("normalLightOffS"));
+    EXPECT_EQ(builtin->profile.unsupportedResinFields.at("normalRetract2HeightMm"), "normalLiftHeightMm");
     core::PrinterProfile p = old->profile;
-    p.unsupportedResinFields = {"bottomLiftSpeedMmS", "futureOption"};
+    p.unsupportedResinFields = {{"bottomLiftSpeedMmS", "normalLiftSpeedMmS"}, {"futureOption", ""}};
     ASSERT_TRUE(store.save(old->id, p).ok());
     PrinterProfileStore reloaded(tmp.path());
     ASSERT_TRUE(reloaded.find("user:old"));
     EXPECT_EQ(reloaded.find("user:old")->profile.unsupportedResinFields, p.unsupportedResinFields);
+}
+
+TEST(PrinterProfileStore, UnsupportedListFormatLoads)
+{
+    QTemporaryDir tmp;
+    writeFile(tmp.path() + "/list.json",
+              R"({"format":1,"kind":"printer","name":"List","resolution":[100,200],"screenMm":[10,20],)"
+              R"("buildHeightMm":50,"outputFormat":"pwma","unsupportedResinFields":["bottomLightOffS"]})");
+    PrinterProfileStore store(tmp.path());
+    ASSERT_TRUE(store.find("user:list"));
+    const auto& m = store.find("user:list")->profile.unsupportedResinFields;
+    ASSERT_EQ(m.size(), 1u);
+    EXPECT_EQ(m.at("bottomLightOffS"), ""); // no replacement in the list form
 }
 
 TEST(SettingsStore, CurrentPrinterRoundTrip)

@@ -176,6 +176,50 @@ TEST(Anycubic, HandleEndsUpOnTheMirroredSide)
     EXPECT_LT(static_cast<double>(sumX) / static_cast<double>(count), 1920 - 400);
 }
 
+TEST(Anycubic, TwoStageLift)
+{
+    Sliced s = sliceHandle(0.5, 2);
+    // Spec example: normal layers lift 2 mm at 1 mm/s, then 4 mm at 4 mm/s.
+    s.resin.normalLiftHeightMm = 2;
+    s.resin.normalLiftSpeedMmS = 1;
+    s.resin.normalLift2HeightMm = 4;
+    s.resin.normalLift2SpeedMmS = 4;
+    s.resin.retractSpeedMmS = 5;
+    s.resin.retract2SpeedMmS = 2;
+    s.resin.bottomRetractSpeedMmS = 3.5;
+    s.resin.bottomRetract2SpeedMmS = 0.5;
+    std::vector<std::uint8_t> file;
+    ASSERT_FALSE(ac::write(exportOf(s), file));
+    const auto f = ac::read(file);
+    ASSERT_TRUE(f);
+    EXPECT_TRUE(f->advancedMode);
+    EXPECT_NEAR(f->liftHeight, 6.0, 1e-6); // total in the header
+    EXPECT_NEAR(f->liftSpeed, 1.0, 1e-6);
+    EXPECT_NEAR(f->retractSpeed, 5.0, 1e-6);
+    EXPECT_NEAR(f->layers.back().liftHeight, 6.0, 1e-6);
+    EXPECT_NEAR(f->layers.front().liftHeight, s.resin.bottomLiftHeightMm, 1e-6); // bottom: one stage
+    EXPECT_NEAR(f->normalLiftHeight, 2.0, 1e-6);
+    EXPECT_NEAR(f->normalLiftSpeed, 1.0, 1e-6);
+    EXPECT_NEAR(f->normalLift2Height, 4.0, 1e-6);
+    EXPECT_NEAR(f->normalLift2Speed, 4.0, 1e-6);
+    EXPECT_NEAR(f->normalRetractSpeed, 5.0, 1e-6);
+    EXPECT_NEAR(f->normalRetract2Speed, 2.0, 1e-6);
+    EXPECT_NEAR(f->bottomLift2Height, 0.0, 1e-6);
+    EXPECT_NEAR(f->bottomRetractSpeed, 3.5, 1e-6);
+    EXPECT_NEAR(f->bottomRetract2Speed, 0.5, 1e-6);
+
+    // One stage: advanced mode off. 515 (no EXTRA table): total height at the first-stage speed.
+    std::vector<std::uint8_t> v515;
+    ASSERT_FALSE(ac::write(exportOf(s, 515), v515));
+    const auto g = ac::read(v515);
+    ASSERT_TRUE(g);
+    EXPECT_NEAR(g->liftHeight, 6.0, 1e-6);
+    EXPECT_NEAR(g->liftSpeed, 1.0, 1e-6);
+    const Sliced one = sliceHandle(0.5, 2);
+    ASSERT_FALSE(ac::write(exportOf(one), file));
+    EXPECT_FALSE(ac::read(file)->advancedMode);
+}
+
 TEST(Anycubic, Version515HasNoExtraTables)
 {
     const Sliced s = sliceHandle(0.5, 2);

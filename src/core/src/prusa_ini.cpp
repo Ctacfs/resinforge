@@ -316,7 +316,12 @@ ImportedPrinter convert(const Section& s, std::string_view sectionName, std::str
         r.defaulted.emplace_back("outputFormat");
     }
     if (const auto e = s.ext.find("unsupported_resin_options"); e != s.ext.end()) {
-        p.unsupportedResinFields = splitList(e->second);
+        p.unsupportedResinFields.clear();
+        for (const std::string& item : splitList(e->second)) { // "option" or "option:replacement"
+            const auto colon = item.find(':');
+            p.unsupportedResinFields[item.substr(0, colon)] =
+                colon == std::string::npos ? std::string() : item.substr(colon + 1);
+        }
     }
     for (const auto& k : s.order) {
         if (!kConsumed.count(k)) {
@@ -387,7 +392,11 @@ std::string exportPrusaPrinter(const PrinterProfile& p)
     o << "; resinforge.format = 1\n";
     o << "; resinforge.vendor = " << escape(p.vendor) << "\n";
     o << "; resinforge.output_format = " << escape(p.outputFormat) << "\n";
-    o << "; resinforge.unsupported_resin_options = " << escape(joinList(p.unsupportedResinFields)) << "\n";
+    std::vector<std::string> unsupported;
+    for (const auto& [k, v] : p.unsupportedResinFields) {
+        unsupported.push_back(v.empty() ? k : k + ":" + v);
+    }
+    o << "; resinforge.unsupported_resin_options = " << escape(joinList(unsupported)) << "\n";
     return o.str();
 }
 
@@ -512,6 +521,7 @@ ImportedResin convertResin(const Section& s, std::string_view sectionName, std::
             setNumber(f->key, v);
         }
     }
+    defaultMissingTwoStage(p, [&provided](std::string_view key) { return provided.count(std::string(key)) > 0; });
     for (const auto& f : resinNumberFields()) {
         if (!provided.count(f.key)) {
             r.defaulted.emplace_back(f.key);
@@ -593,6 +603,11 @@ std::string exportPrusaResin(const ResinProfile& p)
     // No PrusaSlicer equivalent in the material (its corrections live in the printer): extension lines.
     o << "; resinforge.xyCompensationMm = " << formatDouble(p.xyCompensationMm) << "\n";
     o << "; resinforge.elephantFootMm = " << formatDouble(p.elephantFootMm) << "\n";
+    for (const char* key : {"bottomLift2HeightMm", "bottomLift2SpeedMmS", "bottomRetractSpeedMmS",
+                            "bottomRetract2HeightMm", "bottomRetract2SpeedMmS", "normalLift2HeightMm",
+                            "normalLift2SpeedMmS", "normalRetract2HeightMm", "retract2SpeedMmS"}) {
+        o << "; resinforge." << key << " = " << formatDouble(findResinNumberField(key)->get(p)) << "\n";
+    }
     return o.str();
 }
 
