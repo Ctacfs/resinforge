@@ -47,12 +47,25 @@ for p in libqwayland.so libqwayland-egl.so libqwayland-generic.so; do
 done
 [ -n "$wayland" ] || { echo "No Wayland platform plugin in $plugins" >&2; exit 1; }
 export EXTRA_PLATFORM_PLUGINS="$wayland"
+# The Qt plugin deploys the Wayland platform plugins but not the client-side integrations they load at run time
+# (xdg-shell, decorations, EGL graphics integration): without xdg-shell no window opens on Wayland. Copy them in
+# and let linuxdeploy deploy their dependencies.
+deps_only=""
+for d in wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client; do
+    if [ -d "$plugins/$d" ]; then
+        mkdir -p "$work/AppDir/usr/plugins/$d"
+        cp "$plugins/$d"/*.so "$work/AppDir/usr/plugins/$d/"
+        deps_only="$deps_only --deploy-deps-only=$work/AppDir/usr/plugins/$d"
+    fi
+done
 export APPIMAGE_EXTRACT_AND_RUN=1 # no FUSE needed (CI containers)
 export OUTPUT="$out/ResinForge-$version-x86_64.AppImage"
 export PATH="$tools:$PATH"
 
+# shellcheck disable=SC2086 # deps_only is a list of options
 "$tools/linuxdeploy-x86_64.AppImage" \
     --appdir "$work/AppDir" \
+    $deps_only \
     --desktop-file "$work/AppDir/usr/share/applications/$app_id.desktop" \
     --icon-file "$work/AppDir/usr/share/icons/hicolor/256x256/apps/$app_id.png" \
     --plugin qt \

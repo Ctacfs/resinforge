@@ -123,6 +123,12 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1000x24" "$app" --config smoke/settings.conf \
             --profiles-dir smoke/profiles --recovery-dir smoke/recovery --grab smoke/grab.png smoke.stl
           test -s smoke/grab.png
+          # Native Wayland needs the client integrations inside the package (xdg-shell above all).
+          "$app" --appimage-extract >/dev/null
+          for f in platforms/libqxcb.so wayland-shell-integration/libxdg-shell.so; do
+            test -f "squashfs-root/usr/plugins/$f" || { echo "::error::$f missing from the AppImage"; exit 1; }
+          done
+          ls squashfs-root/usr/plugins/platforms/libqwayland*.so
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-appimage
