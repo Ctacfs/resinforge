@@ -1,0 +1,51 @@
+# Design
+
+## Context
+
+Qt 6.8 LTS is the minimum and what CI uses on Ubuntu and Windows. The app uses Qt private GUI API (`GuiPrivate`), so a
+binary is tied to the exact Qt it was built with: distro packages must be rebuilt on Qt updates (fine for Arch/AUR),
+and self-contained packages must bundle Qt. Linux users run Wayland or X11; the SpaceMouse goes through libspnav and
+the spacenavd daemon. The repository is private for now (release assets visible to collaborators only).
+
+## Goals / Non-Goals
+
+**Goals:** packages that install and start on common Linux distributions and on Windows 10/11 without a build;
+reproducible from a tag; nothing published without the user.
+
+**Non-Goals:** macOS; Flatpak/Flathub (needs a public repo and a Flathub review — later, the AppImage covers the
+alpha); `.deb`/`.rpm` (distro Qt is older than 6.7 on Debian/Ubuntu LTS, so they would have to bundle Qt anyway —
+the AppImage does that); code signing; auto-update; a portable mode that keeps settings next to the exe.
+
+## Decisions
+
+1. **Version:** `project(VERSION 0.1.0)` stays the numeric source of truth; `RESINFORGE_VERSION_SUFFIX` (cache
+   string, default `-dev`) is appended for display. The release workflow checks that the tag `vX.Y.Z[-suffix]`
+   matches the CMake version and passes the suffix (`-alpha.1`, or empty for a final release). Windows VERSIONINFO
+   gets the numeric part.
+2. **AppImage via linuxdeploy + linuxdeploy-plugin-qt** (pinned by checksum): it follows QML imports (`QML_SOURCES_PATHS`)
+   and bundles platform plugins. `EXTRA_PLATFORM_PLUGINS=libqwayland-egl.so;libqwayland-generic.so` plus the Wayland
+   shell integration plugins, so it runs natively on Wayland and falls back to XCB. Built on `ubuntu-22.04` with Qt
+   from install-qt-action (its Linux binaries need glibc 2.28+, so the 22.04 runner sets the baseline at 2.35 —
+   Ubuntu 22.04, Debian 12, Fedora 36+, current Arch). Smoke test: `--appimage-extract-and-run --grab` under Xvfb
+   with software GL, the same path as the GUI tests.
+3. **Arch PKGBUILD** builds from the tag's source tarball with system Qt and libspnav; the CI job runs `makepkg` in
+   the existing Arch container (no publishing to the AUR in this change).
+4. **Windows: Inno Setup** (free, scriptable, available on the runner via Chocolatey) over WiX/MSI: per-user install
+   (`PrivilegesRequired=lowest`, with the option to install for all users), Start menu shortcut, `.rfproj`
+   association, uninstaller, upgrade in place by AppId. The portable ZIP is the same windeployqt folder zipped
+   (`windeployqt --qmldir src/app/qml --no-translations`, plus the MSVC runtime DLLs so no VC++ redistributable is
+   needed).
+5. **Release job** creates a draft release with `gh release create --draft --prerelease` (pre-release when the tag has
+   a suffix) and uploads `ResinForge-<ver>-x86_64.AppImage`, `ResinForge-<ver>-windows-x64-setup.exe`,
+   `ResinForge-<ver>-windows-x64-portable.zip`, `SHA256SUMS`. A manual dry run (`workflow_dispatch`) uploads the same
+   files as workflow artifacts only. GitHub adds the source archives (AGPL source offer).
+6. **Icon:** an original placeholder (a resin vat with a layer stack, flat SVG). The PNGs (16–512) and the `.ico` are
+   rendered once with `packaging/icons/render.sh` (rsvg-convert + ImageMagick) and committed next to the SVG, so
+   builds need no extra tools; re-run the script when the SVG changes.
+7. **About** is a small QML dialog (Help menu); notices are installed as `THIRD-PARTY-NOTICES.txt` and shown from it.
+
+## Risks / Trade-offs
+
+- Unsigned Windows binaries trigger SmartScreen → documented in the release notes.
+- AppImage on very old distributions (glibc < 2.35) will not start → stated in the notes; Flatpak later.
+- linuxdeploy downloads at CI time → pinned versions and SHA-256 checks.
