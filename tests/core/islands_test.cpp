@@ -1,4 +1,5 @@
 #include "mesh_generators.hpp"
+#include "test_env.hpp"
 #include "resinforge/core/islands.hpp"
 
 #include <chrono>
@@ -143,4 +144,10 @@ TEST(Islands, PerfThousandLayers)
     std::printf("[ perf ] islands: %zu layers sliced in %.0f ms, islands found in %.0f ms (%zu)\n",
                 s->layers.size(), sliceMs, islandMs, islands.size());
     EXPECT_TRUE(islands.empty()); // a sphere on the plate grows from its first layer
+#ifdef NDEBUG
+    // Detection runs in every slice job (checks before export): at most 0.5 s on top of slicing.
+    if (!resinforge::test::onCi()) {
+        EXPECT_LE(islandMs, 500.0);
+    }
+#endif
 }

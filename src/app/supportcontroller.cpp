@@ -470,6 +470,39 @@ const SupportController::Cache* SupportController::geometry(const core::SceneObj
     return &c;
 }
 
+std::optional<core::Vec3d> SupportController::selectProblems(bool steep)
+{
+    const auto all = placed();
+    if (!all) {
+        return std::nullopt;
+    }
+    std::vector<std::pair<core::ObjectId, core::SupportId>> picked;
+    std::optional<core::Vec3d> first;
+    for (const core::SceneObject& o : m_scene->scene().objects()) {
+        if (!o.supports || o.supports->supports.empty()) {
+            continue;
+        }
+        const Cache* c = geometry(o, *all, false);
+        if (!c) {
+            continue;
+        }
+        for (const core::BuiltSupport& b : c->built) {
+            const bool hit = steep ? (b.problem == core::SupportProblem::None && b.steep())
+                                   : b.problem != core::SupportProblem::None;
+            if (hit) {
+                picked.emplace_back(o.id, b.id);
+                if (!first) {
+                    first = b.contactA;
+                }
+            }
+        }
+    }
+    if (!picked.empty()) {
+        setSelection(std::move(picked));
+    }
+    return first;
+}
+
 std::vector<SupportController::DisplayItem> SupportController::displayItems()
 {
     std::vector<DisplayItem> items;

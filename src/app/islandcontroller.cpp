@@ -122,6 +122,13 @@ void IslandController::schedule()
         }
         return;
     }
+    // The Slice mode's current result already has its islands: show them at once, no quiet period.
+    if (m_slicing->resultMatches(m_slicing->fingerprint()) &&
+        m_slicing->islandMinPixels() == m_preferences->view().islandMinPixels) {
+        m_debounce.stop();
+        start();
+        return;
+    }
     cancel(); // restart after the quiet period
     if (m_checked) {
         m_checked = false;
@@ -166,6 +173,13 @@ void IslandController::start()
         job->cached = m_slicing->result(); // the Slice mode's current result: same input, no new slice
         m_slice.reset();
         ++m_slicesReused;
+        if (m_slicing->islandMinPixels() == job->minPixels) {
+            // Its islands too: shown at once, without detection.
+            m_job = job;
+            job->done = true;
+            finish(job.get(), m_slicing->islands(), job->cached);
+            return;
+        }
     } else {
         m_slice.reset(); // stale: free it before slicing again
     }
@@ -228,7 +242,8 @@ void IslandController::finish(Job* job, std::vector<core::Island> islands,
     m_resultMinPixels = job->minPixels;
     m_slice = std::move(slice);
     m_sliceFingerprint = job->fingerprint;
-    m_slicing->adopt(m_slice, m_sliceFingerprint); // the Slice mode shows it without slicing again
+    // The Slice mode shows it (and its islands) without slicing again.
+    m_slicing->adopt(m_slice, m_sliceFingerprint, islands, job->minPixels);
     m_retired.push_back(std::move(m_job));
     m_job.reset();
     m_islands = std::move(islands);

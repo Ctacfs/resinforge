@@ -13,6 +13,13 @@ Pane {
     padding: 8
 
     readonly property string separatorId: "__separator__"
+    signal goToCheck(string id)
+
+    function openExportDialog() {
+        exportFileDialog.selectedFile = "file:///" + Slicing.suggestedFileName
+        exportFileDialog.open()
+    }
+
     property string pendingSelection: ""
     property string message: ""
     property bool messageIsError: false
@@ -264,9 +271,10 @@ Pane {
                 onClicked: {
                     if (Slicing.exporting) {
                         Slicing.cancelExport()
+                    } else if (Slicing.exportWarnings.length > 0) {
+                        exportConfirm.open()
                     } else {
-                        exportFileDialog.selectedFile = "file:///" + Slicing.suggestedFileName
-                        exportFileDialog.open()
+                        root.openExportDialog()
                     }
                 }
                 ToolTip.visible: hovered && Slicing.exportBlocker !== ""
@@ -290,8 +298,45 @@ Pane {
             wrapMode: Text.Wrap
             font.pixelSize: 12
         }
+        Dialog {
+            id: exportConfirm
+            objectName: "exportConfirm"
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            modal: true
+            title: qsTr("Export with warnings?")
+            width: Math.min(460, parent ? parent.width - 40 : 460)
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 6
+                Repeater {
+                    model: Slicing.exportWarnings
+                    delegate: Label {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        text: "⚠  " + modelData
+                        color: "#ffcc80"
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+            footer: DialogButtonBox {
+                Button {
+                    objectName: "exportAnyway"
+                    text: qsTr("Export anyway")
+                    DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                }
+                Button {
+                    objectName: "exportConfirmCancel"
+                    text: qsTr("Cancel")
+                    DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                }
+            }
+            onAccepted: root.openExportDialog()
+        }
         FileDialog {
             id: exportFileDialog
+            objectName: "exportFileDialog"
             title: qsTr("Export for the printer")
             fileMode: FileDialog.SaveFile
             nameFilters: [qsTr("%1 files (*.%2)").arg(Slicing.outputExtension.toUpperCase()).arg(Slicing.outputExtension)]
@@ -340,14 +385,40 @@ Pane {
             Label { text: qsTr("Sliced in"); opacity: 0.7 }
             Label { text: qsTr("%1 s").arg(Number(Slicing.stats.sliceSeconds || 0).toFixed(2)); opacity: 0.7 }
         }
+        // Checks before export: ✓ or ⚠ with a count; a click on a warning goes to where it is fixed.
         Label {
-            objectName: "trappedWarning"
+            text: qsTr("Checks")
+            font.bold: true
+            visible: Slicing.hasResult
+            Layout.topMargin: 4
+        }
+        ColumnLayout {
+            objectName: "checksList"
             Layout.fillWidth: true
-            visible: Slicing.hasResult && (Slicing.stats.trapped || 0) > 0
-            text: qsTr("⚠ %n closed cavity(ies) in hollowed models: resin stays trapped without a drain hole", "",
-                       Slicing.stats.trapped || 0)
-            color: "#ffcc80"
-            wrapMode: Text.Wrap
+            visible: Slicing.hasResult
+            spacing: 0
+            opacity: Slicing.outdated || Slicing.busy ? 0.55 : 1
+            Repeater {
+                model: Slicing.checks
+                delegate: ItemDelegate {
+                    required property var modelData
+                    objectName: "check_" + modelData.id
+                    Layout.fillWidth: true
+                    padding: 2
+                    leftPadding: 4
+                    enabled: !modelData.ok && modelData.known
+                    contentItem: Label {
+                        text: (modelData.ok ? "✓  " : modelData.known ? "⚠  " : "…  ") + modelData.text
+                        color: modelData.ok ? "#a5d6a7" : modelData.known ? "#ffcc80" : palette.windowText
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 12
+                    }
+                    onClicked: root.goToCheck(modelData.id)
+                    ToolTip.visible: hovered && enabled
+                    ToolTip.text: qsTr("Show it")
+                    ToolTip.delay: 500
+                }
+            }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: palette.mid; Layout.topMargin: 4; Layout.bottomMargin: 2 }
 
