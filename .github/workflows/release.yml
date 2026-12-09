@@ -23,7 +23,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  QT_VERSION: "6.8.3"
+  # Packages bundle current Qt (6.8 LTS stays the minimum to build, guarded by CI's linux-qt-lts): newer Qt's
+  # Wayland client sends the window icon (xdg-toplevel-icon), so an AppImage shows its icon without a desktop file.
+  QT_VERSION: "6.12.1"
   CTEST_OUTPUT_ON_FAILURE: "1"
 
 jobs:

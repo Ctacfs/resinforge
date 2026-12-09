@@ -18,7 +18,7 @@ version is a bare `0.1.0` with no way to mark a pre-release. The first release w
 - **Help → About ResinForge:** version, Qt version, license (AGPL-3.0-or-later), link to the source, third-party
   notices (Qt LGPL-3.0, miniz MIT, libspnav BSD).
 - **Linux packages:**
-  - **AppImage** (x86_64) — the universal package: Qt 6.8 LTS bundled (incl. Wayland and XCB platform plugins and
+  - **AppImage** (x86_64) — the universal package: current Qt bundled (6.12; it sends the window icon on Wayland) (incl. Wayland and XCB platform plugins and
     QML imports), libspnav bundled (the SpaceMouse needs spacenavd on the host as today), built on Ubuntu 22.04 for an
     older glibc baseline.
   - **Arch PKGBUILD** in `packaging/arch/` (for the AUR later), built against the system Qt; CI builds it in the Arch

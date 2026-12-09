@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are built by `.github/workflows/release.yml`: an AppImage (Ubuntu 22.04, Qt 6.8 LTS bundled), the Arch
+Releases are built by `.github/workflows/release.yml`: an AppImage (Ubuntu 22.04, current Qt bundled), the Arch
 package (built and checked, not attached), a Windows installer (Inno Setup) and a portable ZIP, plus `SHA256SUMS`.
 
 ## Version

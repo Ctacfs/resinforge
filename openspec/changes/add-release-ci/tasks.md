@@ -20,7 +20,7 @@
 - [x] 4.1 `release.yml`: tag/version check, Linux AppImage job (build, unit tests, smoke `--grab`), Arch PKGBUILD
       job, Windows job (build, unit tests, windeployqt, ZIP, installer, silent install/uninstall smoke), checksums,
       draft pre-release for tags, artifacts for manual runs
-- [ ] 4.2 Dry run on the branch (workflow_dispatch) and check the artifacts
+- [x] 4.2 Dry run on the branch (workflow_dispatch) and check the artifacts
 
 ## 5. Docs
 
