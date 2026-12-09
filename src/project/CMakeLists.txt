@@ -1,4 +1,4 @@
-find_package(Qt6 6.7 REQUIRED COMPONENTS Core)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core)
 include(${PROJECT_SOURCE_DIR}/cmake/Miniz.cmake)
 
 # Project files (.rfproj): ZIP container, project.json, profile checksums. Qt Core only.

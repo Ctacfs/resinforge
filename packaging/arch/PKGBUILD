@@ -1,0 +1,43 @@
+# Maintainer: ResinForge contributors <https://github.com/ResinForge/ResinForge>
+# Arch Linux package of a ResinForge release (for the AUR). The release workflow builds it from the tagged source.
+# Update _tag (and pkgver, with "-" replaced by "_") and sha256sums for a new release.
+
+pkgname=resinforge
+_tag=0.1.0-alpha.1
+pkgver=${_tag//-/_}
+_srcname=ResinForge-$_tag # top directory of GitHub's source archive
+pkgrel=1
+pkgdesc="Fast, no-nonsense open-source slicer for MSLA resin 3D printers"
+arch=('x86_64')
+url="https://github.com/ResinForge/ResinForge"
+license=('AGPL-3.0-or-later')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'libspnav' 'hicolor-icon-theme' 'gcc-libs' 'glibc')
+makedepends=('cmake' 'ninja' 'qt6-shadertools' 'gtest')
+optdepends=('spacenavd: SpaceMouse support')
+source=("$pkgname-$_tag.tar.gz::$url/archive/refs/tags/v$_tag.tar.gz")
+sha256sums=('SKIP')
+
+_suffix() {
+    # "0.1.0-alpha.1" -> "-alpha.1"; "0.1.0" -> ""
+    case "$_tag" in
+        *-*) echo "-${_tag#*-}" ;;
+        *) echo "" ;;
+    esac
+}
+
+build() {
+    cmake -S "$_srcname" -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DRESINFORGE_VERSION_SUFFIX="$(_suffix)" \
+        -DRESINFORGE_GUI_TESTS=OFF
+    cmake --build build
+}
+
+check() {
+    ctest --test-dir build --output-on-failure -LE gui
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+}

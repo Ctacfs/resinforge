@@ -3819,6 +3819,46 @@ void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContro
         Preferences::instance()->revert();
         later(100);
     });
+    // Help → About: version, Qt version and the third-party notices.
+    steps->push_back([=] {
+        QObject* about = window->findChild<QObject*>(QStringLiteral("aboutDialog"));
+        c->expect(about != nullptr, QStringLiteral("About dialog exists"));
+        if (about) {
+            QMetaObject::invokeMethod(about, "open");
+        }
+        later(300);
+    });
+    steps->push_back([=] {
+        QObject* about = window->findChild<QObject*>(QStringLiteral("aboutDialog"));
+        auto* content = about ? about->property("contentItem").value<QQuickItem*>() : nullptr;
+        std::function<QQuickItem*(QQuickItem*, const QString&)> find = [&](QQuickItem* it, const QString& name) {
+            if (!it) {
+                return static_cast<QQuickItem*>(nullptr);
+            }
+            if (it->objectName() == name) {
+                return it;
+            }
+            for (QQuickItem* child : it->childItems()) {
+                if (QQuickItem* hit = find(child, name)) {
+                    return hit;
+                }
+            }
+            return static_cast<QQuickItem*>(nullptr);
+        };
+        auto* version = find(content, QStringLiteral("aboutVersion"));
+        auto* notices = find(content, QStringLiteral("aboutNotices"));
+        const QString text = version ? version->property("text").toString() : QString();
+        c->expect(about && about->property("opened").toBool(), QStringLiteral("About opens"));
+        c->expect(text == QStringLiteral("ResinForge ") + QCoreApplication::applicationVersion(),
+                  QStringLiteral("About shows the version (%1)").arg(text));
+        const QString n = notices ? notices->property("text").toString() : QString();
+        c->expect(n.contains(QStringLiteral("LGPL")) && n.contains(QStringLiteral("miniz")),
+                  QStringLiteral("About shows the third-party notices"));
+        if (about) {
+            QMetaObject::invokeMethod(about, "close");
+        }
+        later(100);
+    });
     (*next)();
 }
 

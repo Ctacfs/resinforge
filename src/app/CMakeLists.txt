@@ -1,13 +1,13 @@
 # QRhi headers (<rhi/qrhi.h>) are semi-public: they live in GuiPrivate and have limited
 # compatibility guarantees across Qt minor versions. That is an accepted trade-off (see design.md).
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 Concurrent ShaderTools)
-# Up to Qt 6.8 the Gui package defines Qt6::GuiPrivate itself; newer Qt ships it as a separate package.
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 Concurrent ShaderTools)
+# Older Qt defined Qt6::GuiPrivate in the Gui package; newer Qt ships it as a separate package.
 if(NOT TARGET Qt6::GuiPrivate)
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 endif()
 
-qt_standard_project_setup(REQUIRES 6.7)
+qt_standard_project_setup(REQUIRES 6.10)
 if(QT_KNOWN_POLICY_QTP0004)
     qt_policy(SET QTP0004 NEW)
 endif()
@@ -28,6 +28,7 @@ qt_add_qml_module(resinforge
         qml/HollowPanel.qml
         qml/PerfOverlay.qml
         qml/ErrorBanner.qml
+        qml/AboutDialog.qml
         qml/PreferencesWindow.qml
         qml/SpaceMousePage.qml
         qml/MousePage.qml
@@ -91,10 +92,30 @@ set_target_properties(resinforge PROPERTIES
     MACOSX_BUNDLE ON
     OUTPUT_NAME resinforge)
 
-target_compile_definitions(resinforge PRIVATE RESINFORGE_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(resinforge PRIVATE RESINFORGE_VERSION="${RESINFORGE_FULL_VERSION}")
+
+# Window icon (all platforms) and, on Windows, the executable's icon and version information.
+qt_add_resources(resinforge "app_icon"
+    PREFIX "/icons"
+    BASE "${PROJECT_SOURCE_DIR}/packaging/icons"
+    FILES "${PROJECT_SOURCE_DIR}/packaging/icons/${RESINFORGE_APP_ID}-256.png")
+qt_add_resources(resinforge "about"
+    PREFIX "/about"
+    BASE "${PROJECT_SOURCE_DIR}/packaging"
+    FILES "${PROJECT_SOURCE_DIR}/packaging/THIRD-PARTY-NOTICES.txt")
+if(WIN32)
+    set(RESINFORGE_ICO "${PROJECT_SOURCE_DIR}/packaging/icons/resinforge.ico")
+    configure_file("${PROJECT_SOURCE_DIR}/packaging/windows/resinforge.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/resinforge.rc"
+                   @ONLY)
+    target_sources(resinforge PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/resinforge.rc")
+endif()
+
+install(TARGETS resinforge
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    BUNDLE DESTINATION .)
 
 if(MSVC)
-    # C4702 (unreachable code) is reported inside Qt 6.8 headers (qmetatype.h, qvariant.h) when compiling the
+    # C4702 (unreachable code) is reported inside Qt headers (qmetatype.h, qvariant.h) when compiling the
     # C++ that qmlcachegen generates; /external:W0 does not cover this back-end warning.
     target_compile_options(resinforge PRIVATE /wd4702)
 endif()

@@ -20,7 +20,7 @@ Product principles, scope and stack live in `openspec/config.yaml` — read it b
 
 ## Build
 
-Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.7 (Core, Gui, Widgets, Quick, QuickControls2,
+Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.10 (Core, Gui, Widgets, Quick, QuickControls2,
 Concurrent, ShaderTools; `qt6-wayland` on Linux), GoogleTest (fetched automatically if not installed),
 optional libspnav for the SpaceMouse.
 
@@ -102,10 +102,12 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 | Job | What | When |
 |---|---|---|
 | `linux-arch` | Arch container, `dev` preset (ASan/UBSan), unit + GUI smoke tests under Xvfb (llvmpipe) | push to `main`, PRs, manual |
-| `linux-qt-lts` | Ubuntu 24.04 + Qt 6.8 LTS (minimum supported), `release`, unit tests | push to `main`, PRs, manual |
-| `windows` | MSVC + Qt 6.8, `release`, unit tests | PRs, manual |
-| `macos` | Apple Clang + Qt 6.8, `release`, unit tests | manual, or PRs labeled `ci:macos` |
+| `linux-qt-min` | Ubuntu 24.04 + Qt 6.10 (minimum supported), `release`, unit tests | push to `main`, PRs, manual |
+| `windows` | MSVC + Qt 6.10, `release`, unit tests | PRs, manual |
+| `macos` | Apple Clang + current Qt, `release`, unit tests | manual, or PRs labeled `ci:macos` |
 
+- Releases: `.github/workflows/release.yml` (AppImage, Arch PKGBUILD check, Windows installer + portable ZIP; draft
+  release on a `v*` tag, dry run by hand or on PRs touching `packaging/`); see `docs/releasing.md`.
 - CI builds with `-DRESINFORGE_WARNINGS_AS_ERRORS=ON`.
 - Check for CI with `resinforge::test::onCi()` (`tests/core/test_env.hpp`) or `onCi()` in self-tests, never
   `std::getenv` (MSVC C4996 is an error with warnings as errors).
@@ -197,3 +199,7 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   construct its own instance instead of calling `create()`). Common panel (right): `qml/ScenePanel.qml`; side panels collapse via `qml/SidePanel.qml`; mode panels (left):
   `qml/*Panel.qml`.
 - `tests/app` — GUI smoke tests (CTest, opt-in via `RESINFORGE_GUI_TESTS`).
+- `packaging/` — desktop entry, AppStream metainfo, MIME type, icons (`icons/render.sh`), third-party notices,
+  `linux/build-appimage.sh`, `arch/PKGBUILD`, `windows/resinforge.iss` + `.rc.in`; install rules in
+  `cmake/Install.cmake`; version suffix `RESINFORGE_VERSION_SUFFIX` (`-dev` by default). Help → About:
+  `qml/AboutDialog.qml`.
