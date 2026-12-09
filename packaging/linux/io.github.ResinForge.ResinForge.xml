@@ -4,6 +4,6 @@
     <comment>ResinForge project</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.rfproj"/>
-    <icon name="io.github.Ctacfs.ResinForge"/>
+    <icon name="io.github.ResinForge.ResinForge"/>
   </mime-type>
 </mime-info>

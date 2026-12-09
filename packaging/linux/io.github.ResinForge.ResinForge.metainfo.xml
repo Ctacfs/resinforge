@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.Ctacfs.ResinForge</id>
+  <id>io.github.ResinForge.ResinForge</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>AGPL-3.0-or-later</project_license>
   <name>ResinForge</name>
@@ -12,10 +12,10 @@
       for the printer. It works fully offline, without accounts or ads, and supports 3D mice (SpaceMouse).
     </p>
   </description>
-  <launchable type="desktop-id">io.github.Ctacfs.ResinForge.desktop</launchable>
-  <url type="homepage">https://github.com/Ctacfs/resinforge</url>
-  <url type="bugtracker">https://github.com/Ctacfs/resinforge/issues</url>
-  <developer id="io.github.ctacfs">
+  <launchable type="desktop-id">io.github.ResinForge.ResinForge.desktop</launchable>
+  <url type="homepage">https://github.com/ResinForge/ResinForge</url>
+  <url type="bugtracker">https://github.com/ResinForge/ResinForge/issues</url>
+  <developer id="io.github.resinforge">
     <name>ResinForge contributors</name>
   </developer>
   <content_rating type="oars-1.1"/>

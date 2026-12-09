@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 src=../../assets/icons
-name=io.github.Ctacfs.ResinForge
+name=io.github.ResinForge.ResinForge
 cp "$src/resinforge-icon.svg" "$name.svg"
 cp "$src/resinforge-icon-mono.svg" "$name-symbolic.svg"
 for s in 16 24 32 48 64 128 256 512; do

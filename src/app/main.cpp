@@ -76,8 +76,8 @@ int main(int argc, char* argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("ResinForge"));
     QGuiApplication::setApplicationVersion(QStringLiteral(RESINFORGE_VERSION));
     // Wayland/X11 match windows to the desktop entry by this id (icon in the task bar and the dock).
-    QGuiApplication::setDesktopFileName(QStringLiteral("io.github.Ctacfs.ResinForge"));
-    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/io.github.Ctacfs.ResinForge-256.png")));
+    QGuiApplication::setDesktopFileName(QStringLiteral("io.github.ResinForge.ResinForge"));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/io.github.ResinForge.ResinForge-256.png")));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Slicer for MSLA resin 3D printers"));
@@ -284,7 +284,7 @@ int main(int argc, char* argv[])
         notices.open(QIODevice::ReadOnly) ? QString::fromUtf8(notices.readAll()) : QString();
     const QVariantMap appInfo{{QStringLiteral("version"), QStringLiteral(RESINFORGE_VERSION)},
                               {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
-                              {QStringLiteral("source"), QStringLiteral("https://github.com/Ctacfs/resinforge")},
+                              {QStringLiteral("source"), QStringLiteral("https://github.com/ResinForge/ResinForge")},
                               {QStringLiteral("notices"), noticesText}};
     engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile},
                                  {QStringLiteral("openPreferencesOnStart"), parser.isSet(prefsTestOption)},

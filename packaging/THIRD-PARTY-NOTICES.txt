@@ -1,5 +1,5 @@
 ResinForge is free software under the GNU Affero General Public License v3.0 or later (see LICENSE).
-Source code: https://github.com/Ctacfs/resinforge
+Source code: https://github.com/ResinForge/ResinForge
 
 It uses the following third-party components:
 

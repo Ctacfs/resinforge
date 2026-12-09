@@ -23,7 +23,7 @@ Dialog {
         RowLayout {
             spacing: 14
             Image {
-                source: "qrc:/icons/io.github.Ctacfs.ResinForge-256.png"
+                source: "qrc:/icons/io.github.ResinForge.ResinForge-256.png"
                 sourceSize: Qt.size(72, 72)
                 Layout.preferredWidth: 72
                 Layout.preferredHeight: 72

@@ -1,6 +1,6 @@
 # ResinForge
 
-[![CI](https://github.com/Ctacfs/resinforge/actions/workflows/ci.yml/badge.svg)](https://github.com/Ctacfs/resinforge/actions/workflows/ci.yml)
+[![CI](https://github.com/ResinForge/ResinForge/actions/workflows/ci.yml/badge.svg)](https://github.com/ResinForge/ResinForge/actions/workflows/ci.yml)
 
 A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 
@@ -21,7 +21,7 @@ from PrusaSlicer); more output formats will follow.
 
 ## Download
 
-Pre-release builds are on the [Releases](https://github.com/Ctacfs/resinforge/releases) page:
+Pre-release builds are on the [Releases](https://github.com/ResinForge/ResinForge/releases) page:
 
 - **Linux (x86_64):** `ResinForge-<version>-x86_64.AppImage` — make it executable (`chmod +x`) and run it. Needs
   glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or newer, current Arch); runs natively on Wayland and on

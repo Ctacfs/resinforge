@@ -10,7 +10,7 @@ version=$2
 out=$(mkdir -p "${3:-.}" && cd "${3:-.}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-app_id=io.github.Ctacfs.ResinForge
+app_id=io.github.ResinForge.ResinForge
 
 LINUXDEPLOY_URL=https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
 LINUXDEPLOY_SHA256=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d

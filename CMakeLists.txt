@@ -19,7 +19,7 @@ option(RESINFORGE_GUI_TESTS "Add GUI smoke tests to CTest (they open windows; ne
 # release builds, empty for a final release. The numeric version above stays the source of truth.
 set(RESINFORGE_VERSION_SUFFIX "-dev" CACHE STRING "Version suffix (e.g. -alpha.1; empty for a release)")
 set(RESINFORGE_FULL_VERSION "${PROJECT_VERSION}${RESINFORGE_VERSION_SUFFIX}")
-set(RESINFORGE_APP_ID "io.github.Ctacfs.ResinForge")
+set(RESINFORGE_APP_ID "io.github.ResinForge.ResinForge")
 message(STATUS "ResinForge version: ${RESINFORGE_FULL_VERSION}")
 
 include(GNUInstallDirs)

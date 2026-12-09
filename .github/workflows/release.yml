@@ -166,7 +166,7 @@ jobs:
           work=/home/builder/pkg
           mkdir -p "$work"
           sed "s/^_tag=.*/_tag=$VERSION/" packaging/arch/PKGBUILD > "$work/PKGBUILD"
-          git archive --format=tar.gz --prefix="resinforge-$VERSION/" -o "$work/resinforge-$VERSION.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="ResinForge-$VERSION/" -o "$work/resinforge-$VERSION.tar.gz" HEAD
           chown -R builder: "$work"
           # CI=true keeps the speed budgets of the unit tests off on the shared runner (su resets the environment).
           su builder -c "cd $work && CI=true makepkg --noconfirm"
@@ -177,8 +177,8 @@ jobs:
           pacman -U --noconfirm dist/resinforge-[0-9]*.pkg.tar.zst
           resinforge --version | tee version.txt
           grep -q "ResinForge $VERSION" version.txt
-          desktop-file-validate /usr/share/applications/io.github.Ctacfs.ResinForge.desktop
-          appstreamcli validate --no-net /usr/share/metainfo/io.github.Ctacfs.ResinForge.metainfo.xml
+          desktop-file-validate /usr/share/applications/io.github.ResinForge.ResinForge.desktop
+          appstreamcli validate --no-net /usr/share/metainfo/io.github.ResinForge.ResinForge.metainfo.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: arch-package

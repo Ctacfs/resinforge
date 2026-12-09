@@ -14,7 +14,7 @@ package (built and checked, not attached), a Windows installer (Inno Setup) and 
 
 1. On `main`, make sure CI is green and both test suites pass locally.
 2. Bump `project(VERSION …)` if needed, add a `<release>` entry to
-   `packaging/linux/io.github.Ctacfs.ResinForge.metainfo.xml` and update `_tag` in `packaging/arch/PKGBUILD`;
+   `packaging/linux/io.github.ResinForge.ResinForge.metainfo.xml` and update `_tag` in `packaging/arch/PKGBUILD`;
    merge that.
 3. Tag and push: `git tag -a v0.1.0-alpha.1 -m "ResinForge 0.1.0-alpha.1" && git push origin v0.1.0-alpha.1`.
 4. The workflow builds and smoke-tests the packages and creates a **draft** release (a pre-release when the tag has
