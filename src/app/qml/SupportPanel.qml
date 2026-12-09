@@ -286,6 +286,8 @@ Pane {
             RowLayout {
                 Layout.fillWidth: true
                 visible: Islands.enabled
+                // Text only, no BusyIndicator: a running animation throttles the viewport's SpaceMouse frames
+                // on Wayland (see CLAUDE.md).
                 Label {
                     objectName: "islandSummary"
                     Layout.fillWidth: true
@@ -296,12 +298,6 @@ Pane {
                           : !Islands.checked ? qsTr("Islands: checking…")
                           : Islands.count === 0 ? qsTr("No islands")
                           : qsTr("%n island(s)", "", Islands.count)
-                }
-                BusyIndicator {
-                    running: Islands.checking
-                    visible: running
-                    implicitWidth: 20
-                    implicitHeight: 20
                 }
             }
             ListView {
