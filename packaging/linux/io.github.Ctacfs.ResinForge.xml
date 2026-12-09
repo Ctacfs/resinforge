@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-resinforge-project">
+    <comment>ResinForge project</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.rfproj"/>
+    <icon name="io.github.Ctacfs.ResinForge"/>
+  </mime-type>
+</mime-info>

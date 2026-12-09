@@ -1,0 +1,310 @@
+name: Release
+
+# Builds the release packages: Linux AppImage, Arch package (checked, not published), Windows installer and portable
+# ZIP. On a `v*` tag it creates a DRAFT GitHub release with the packages (a pre-release when the tag has a suffix
+# such as -alpha.1); publishing the draft is a manual step. Started by hand, or by a pull request that changes the
+# packaging, it is a dry run: packages are kept as workflow artifacts only. How to release: docs/releasing.md.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "packaging/**"
+      - "cmake/Install.cmake"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  QT_VERSION: "6.8.3"
+  CTEST_OUTPUT_ON_FAILURE: "1"
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      suffix: ${{ steps.v.outputs.suffix }}
+      numeric: ${{ steps.v.outputs.numeric }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version from the tag and CMakeLists.txt
+        id: v
+        shell: bash
+        run: |
+          numeric=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\)$/\1/p' CMakeLists.txt | head -1)
+          [ -n "$numeric" ] || { echo "::error::No project VERSION in CMakeLists.txt"; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+            v="${tag#v}"
+            base="${v%%-*}"
+            if [ "$base" != "$numeric" ]; then
+              echo "::error::Tag $tag does not match the CMake version $numeric"
+              exit 1
+            fi
+            case "$v" in *-*) suffix="-${v#*-}" ;; *) suffix="" ;; esac
+          else
+            tag=""
+            suffix="-dev"
+          fi
+          prerelease=false
+          [ -n "$suffix" ] && prerelease=true
+          {
+            echo "numeric=$numeric"
+            echo "suffix=$suffix"
+            echo "version=$numeric$suffix"
+            echo "prerelease=$prerelease"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version: $numeric$suffix (tag: ${tag:-none})"
+
+  # AppImage on Ubuntu 22.04: the glibc baseline of the package (2.35).
+  linux-appimage:
+    needs: version
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libgtest-dev libspnav-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libvulkan-dev \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+            xvfb xauth mesa-utils
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtshadertools
+          cache: true
+      - name: Configure
+        run: >
+          cmake --preset release -DCMAKE_BUILD_TYPE=Release -DRESINFORGE_WARNINGS_AS_ERRORS=ON
+          -DRESINFORGE_VERSION_SUFFIX="${{ needs.version.outputs.suffix }}"
+      - name: Build
+        run: cmake --build --preset release
+      - name: Unit tests
+        run: ctest --preset release
+      - name: Build the AppImage
+        run: QMAKE="$QT_ROOT_DIR/bin/qmake" packaging/linux/build-appimage.sh build/release "$VERSION" dist
+      - name: Smoke test (version, start with a model, screenshot)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          app="dist/ResinForge-$VERSION-x86_64.AppImage"
+          chmod +x "$app"
+          "$app" --version | tee version.txt
+          grep -q "ResinForge $VERSION" version.txt
+          build/release/tools/genmesh/resinforge_genmesh 20000 smoke.stl
+          mkdir -p smoke
+          xvfb-run -a -s "-screen 0 1600x1000x24" "$app" --config smoke/settings.conf \
+            --profiles-dir smoke/profiles --recovery-dir smoke/recovery --grab smoke/grab.png smoke.stl
+          test -s smoke/grab.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+      - name: Upload the smoke screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-appimage-smoke
+          path: smoke/grab.png
+          if-no-files-found: ignore
+
+  # The Arch PKGBUILD (for the AUR) built from this commit's source with the system Qt; desktop entry and
+  # metainfo validated with current tools. The package is kept as an artifact, not attached to the release.
+  arch-pkgbuild:
+    needs: version
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Install dependencies
+        run: >
+          pacman -Syu --noconfirm --needed
+          base-devel git cmake ninja
+          qt6-base qt6-declarative qt6-shadertools qt6-wayland
+          gtest libspnav desktop-file-utils appstream
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: makepkg from this commit
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          useradd -m builder
+          work=/home/builder/pkg
+          mkdir -p "$work"
+          sed "s/^_tag=.*/_tag=$VERSION/" packaging/arch/PKGBUILD > "$work/PKGBUILD"
+          git archive --format=tar.gz --prefix="resinforge-$VERSION/" -o "$work/resinforge-$VERSION.tar.gz" HEAD
+          chown -R builder: "$work"
+          # CI=true keeps the speed budgets of the unit tests off on the shared runner (su resets the environment).
+          su builder -c "cd $work && CI=true makepkg --noconfirm"
+          mkdir -p dist
+          cp "$work"/resinforge-[0-9]*.pkg.tar.zst dist/
+      - name: Check the package
+        run: |
+          pacman -U --noconfirm dist/resinforge-[0-9]*.pkg.tar.zst
+          resinforge --version | tee version.txt
+          grep -q "ResinForge $VERSION" version.txt
+          desktop-file-validate /usr/share/applications/io.github.Ctacfs.ResinForge.desktop
+          appstreamcli validate --no-net /usr/share/metainfo/io.github.Ctacfs.ResinForge.metainfo.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arch-package
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      NUMERIC: ${{ needs.version.outputs.numeric }}
+      SUFFIX: ${{ needs.version.outputs.suffix }}
+      # --version prints to the redirected output instead of showing a message box (GUI-subsystem executable).
+      QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtshadertools
+          cache: true
+      - name: Build, test and deploy (MSVC)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+          cmake --preset release -DCMAKE_BUILD_TYPE=Release -DRESINFORGE_WARNINGS_AS_ERRORS=ON "-DRESINFORGE_VERSION_SUFFIX=$env:SUFFIX"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build --preset release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --preset release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --install build/release --prefix deploy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir src/app/qml --no-translations `
+              --no-compiler-runtime deploy\bin\resinforge.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The MSVC runtime next to the executable: no VC++ redistributable needed.
+          $crt = Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT" | Select-Object -First 1
+          Copy-Item "$($crt.FullName)\*.dll" deploy\bin\
+      - name: Smoke test (deployed folder)
+        shell: pwsh
+        run: |
+          $p = Start-Process deploy\bin\resinforge.exe -ArgumentList "--version" -Wait -PassThru -NoNewWindow `
+              -RedirectStandardOutput version.txt
+          Get-Content version.txt
+          if ($p.ExitCode -ne 0) { throw "resinforge --version failed: $($p.ExitCode)" }
+          if (-not (Select-String -Path version.txt -SimpleMatch "ResinForge $env:VERSION")) { throw "wrong version" }
+      - name: Portable ZIP and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force dist, staging | Out-Null
+          Copy-Item -Recurse deploy\bin "staging\ResinForge-$env:VERSION"
+          Compress-Archive -Path "staging\ResinForge-$env:VERSION" -DestinationPath "dist\ResinForge-$env:VERSION-windows-x64-portable.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:VERSION" "/DNumericVersion=$env:NUMERIC" "/DSourceDir=$PWD\deploy\bin" `
+              "/DOutputDir=$PWD\dist" packaging\windows\resinforge.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Smoke test (silent install, start, uninstall)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = "dist\ResinForge-$env:VERSION-windows-x64-setup.exe"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
+          $dir = "$env:LOCALAPPDATA\Programs\ResinForge"
+          $p = Start-Process "$dir\resinforge.exe" -ArgumentList "--version" -Wait -PassThru -NoNewWindow `
+              -RedirectStandardOutput installed.txt
+          Get-Content installed.txt
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Path installed.txt -SimpleMatch "ResinForge $env:VERSION")) {
+            throw "installed resinforge.exe --version failed"
+          }
+          if ((Get-ItemProperty "HKCU:\Software\Classes\.rfproj")."(default)" -ne "ResinForge.Project") {
+            throw ".rfproj is not associated"
+          }
+          $p = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstaller failed: $($p.ExitCode)" }
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir\resinforge.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\resinforge.exe") { throw "uninstall left resinforge.exe" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [version, linux-appimage, arch-pkgbuild, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the draft release
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-appimage
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: dist
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Keep the packages (dry run)
+        if: env.TAG == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-packages-${{ env.VERSION }}
+          path: dist/*
+      - name: Draft release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<EOF
+          ResinForge $VERSION.
+
+          **Downloads**
+          - Linux: \`ResinForge-$VERSION-x86_64.AppImage\` — make it executable and run it (glibc 2.35+: Ubuntu 22.04,
+            Debian 12, Fedora 36 or newer). The SpaceMouse needs \`spacenavd\` running.
+          - Windows 10/11 x64: \`…-setup.exe\` (installs for the current user without administrator rights) or the
+            portable ZIP. The files are not signed yet: Windows SmartScreen asks once (More info → Run anyway).
+          - \`SHA256SUMS\` to check the downloads.
+          EOF
+          flags="--draft"
+          [ "$PRERELEASE" = "true" ] && flags="$flags --prerelease"
+          gh release create "$TAG" $flags --title "ResinForge $VERSION" --notes-file notes.md dist/*

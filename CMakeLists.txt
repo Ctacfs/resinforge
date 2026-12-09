@@ -15,6 +15,14 @@ option(RESINFORGE_WITH_SPNAV "Enable SpaceMouse support via libspnav (Linux)" ON
 option(RESINFORGE_SANITIZERS "Build with AddressSanitizer and UBSan" OFF)
 option(RESINFORGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(RESINFORGE_GUI_TESTS "Add GUI smoke tests to CTest (they open windows; needs a display or Xvfb)" OFF)
+# Pre-release suffix shown with the version: "-dev" for local and CI builds, the tag's suffix ("-alpha.1") for
+# release builds, empty for a final release. The numeric version above stays the source of truth.
+set(RESINFORGE_VERSION_SUFFIX "-dev" CACHE STRING "Version suffix (e.g. -alpha.1; empty for a release)")
+set(RESINFORGE_FULL_VERSION "${PROJECT_VERSION}${RESINFORGE_VERSION_SUFFIX}")
+set(RESINFORGE_APP_ID "io.github.Ctacfs.ResinForge")
+message(STATUS "ResinForge version: ${RESINFORGE_FULL_VERSION}")
+
+include(GNUInstallDirs)
 
 include(cmake/CompilerSettings.cmake)
 
@@ -23,6 +31,7 @@ add_subdirectory(src/input)
 add_subdirectory(src/settings)
 add_subdirectory(src/project)
 add_subdirectory(src/app)
+include(cmake/Install.cmake)
 
 if(RESINFORGE_BUILD_TESTS)
     enable_testing()

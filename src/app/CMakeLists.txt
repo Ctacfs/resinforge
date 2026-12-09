@@ -28,6 +28,7 @@ qt_add_qml_module(resinforge
         qml/HollowPanel.qml
         qml/PerfOverlay.qml
         qml/ErrorBanner.qml
+        qml/AboutDialog.qml
         qml/PreferencesWindow.qml
         qml/SpaceMousePage.qml
         qml/MousePage.qml
@@ -90,7 +91,27 @@ set_target_properties(resinforge PROPERTIES
     MACOSX_BUNDLE ON
     OUTPUT_NAME resinforge)
 
-target_compile_definitions(resinforge PRIVATE RESINFORGE_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(resinforge PRIVATE RESINFORGE_VERSION="${RESINFORGE_FULL_VERSION}")
+
+# Window icon (all platforms) and, on Windows, the executable's icon and version information.
+qt_add_resources(resinforge "app_icon"
+    PREFIX "/icons"
+    BASE "${PROJECT_SOURCE_DIR}/packaging/icons"
+    FILES "${PROJECT_SOURCE_DIR}/packaging/icons/${RESINFORGE_APP_ID}-256.png")
+qt_add_resources(resinforge "about"
+    PREFIX "/about"
+    BASE "${PROJECT_SOURCE_DIR}/packaging"
+    FILES "${PROJECT_SOURCE_DIR}/packaging/THIRD-PARTY-NOTICES.txt")
+if(WIN32)
+    set(RESINFORGE_ICO "${PROJECT_SOURCE_DIR}/packaging/icons/resinforge.ico")
+    configure_file("${PROJECT_SOURCE_DIR}/packaging/windows/resinforge.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/resinforge.rc"
+                   @ONLY)
+    target_sources(resinforge PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/resinforge.rc")
+endif()
+
+install(TARGETS resinforge
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    BUNDLE DESTINATION .)
 
 if(MSVC)
     # C4702 (unreachable code) is reported inside Qt 6.8 headers (qmetatype.h, qvariant.h) when compiling the

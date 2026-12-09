@@ -16,16 +16,20 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QIcon>
 #include <QLoggingCategory>
 #include <QPalette>
 #include <QQmlApplicationEngine>
-#include <QQuickStyle>
 #include <QQuickGraphicsConfiguration>
+#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 #include <QWheelEvent>
+#include <cstdio>
+#include <cstring>
 #include <memory>
 
 namespace {
@@ -56,6 +60,14 @@ QPalette darkPalette()
 
 int main(int argc, char* argv[])
 {
+    // --version before the application object: it needs no display (packaging checks, ssh, containers).
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--version") == 0 || std::strcmp(argv[i], "-v") == 0) {
+            std::fputs("ResinForge " RESINFORGE_VERSION "\n", stdout);
+            std::fflush(stdout);
+            return EXIT_SUCCESS;
+        }
+    }
     // QApplication (not QGuiApplication): desktop platform themes only provide their native file dialogs
     // (path entry, hidden files, bookmarks) to widget applications — KDE's dialog is widget-based.
     QApplication app(argc, argv);
@@ -63,6 +75,9 @@ int main(int argc, char* argv[])
     QGuiApplication::setApplicationDisplayName(QStringLiteral("ResinForge"));
     QGuiApplication::setOrganizationName(QStringLiteral("ResinForge"));
     QGuiApplication::setApplicationVersion(QStringLiteral(RESINFORGE_VERSION));
+    // Wayland/X11 match windows to the desktop entry by this id (icon in the task bar and the dock).
+    QGuiApplication::setDesktopFileName(QStringLiteral("io.github.Ctacfs.ResinForge"));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/io.github.Ctacfs.ResinForge-256.png")));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Slicer for MSLA resin 3D printers"));
@@ -263,8 +278,17 @@ int main(int argc, char* argv[])
         initialFile = QUrl::fromUserInput(parser.positionalArguments().constFirst(), QDir::currentPath(),
                                           QUrl::AssumeLocalFile);
     }
+    // Help → About: version, Qt and the third-party notices (embedded from packaging/).
+    QFile notices(QStringLiteral(":/about/THIRD-PARTY-NOTICES.txt"));
+    const QString noticesText =
+        notices.open(QIODevice::ReadOnly) ? QString::fromUtf8(notices.readAll()) : QString();
+    const QVariantMap appInfo{{QStringLiteral("version"), QStringLiteral(RESINFORGE_VERSION)},
+                              {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
+                              {QStringLiteral("source"), QStringLiteral("https://github.com/Ctacfs/resinforge")},
+                              {QStringLiteral("notices"), noticesText}};
     engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile},
-                                 {QStringLiteral("openPreferencesOnStart"), parser.isSet(prefsTestOption)}});
+                                 {QStringLiteral("openPreferencesOnStart"), parser.isSet(prefsTestOption)},
+                                 {QStringLiteral("appInfo"), appInfo}});
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);

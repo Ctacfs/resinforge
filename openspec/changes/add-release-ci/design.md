@@ -5,7 +5,7 @@
 Qt 6.8 LTS is the minimum and what CI uses on Ubuntu and Windows. The app uses Qt private GUI API (`GuiPrivate`), so a
 binary is tied to the exact Qt it was built with: distro packages must be rebuilt on Qt updates (fine for Arch/AUR),
 and self-contained packages must bundle Qt. Linux users run Wayland or X11; the SpaceMouse goes through libspnav and
-the spacenavd daemon. The repository is private for now (release assets visible to collaborators only).
+the spacenavd daemon. The repository is public.
 
 ## Goals / Non-Goals
 
@@ -39,9 +39,11 @@ the AppImage does that); code signing; auto-update; a portable mode that keeps s
    a suffix) and uploads `ResinForge-<ver>-x86_64.AppImage`, `ResinForge-<ver>-windows-x64-setup.exe`,
    `ResinForge-<ver>-windows-x64-portable.zip`, `SHA256SUMS`. A manual dry run (`workflow_dispatch`) uploads the same
    files as workflow artifacts only. GitHub adds the source archives (AGPL source offer).
-6. **Icon:** an original placeholder (a resin vat with a layer stack, flat SVG). The PNGs (16–512) and the `.ico` are
-   rendered once with `packaging/icons/render.sh` (rsvg-convert + ImageMagick) and committed next to the SVG, so
-   builds need no extra tools; re-run the script when the SVG changes.
+6. **Icon:** the user's icons in `assets/icons`: the plain variant without a background is the application icon
+   (matches the user's desktop), the monochrome one is installed as the symbolic icon (tinted by the desktop), the
+   tile variant stays spare. The PNGs (16–512) and the
+   `.ico` are rendered with `packaging/icons/render.sh` (rsvg-convert + ImageMagick) and committed, so builds need no
+   extra tools; re-run the script when the icons change.
 7. **About** is a small QML dialog (Help menu); notices are installed as `THIRD-PARTY-NOTICES.txt` and shown from it.
 
 ## Risks / Trade-offs

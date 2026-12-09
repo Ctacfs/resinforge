@@ -13,7 +13,7 @@ version is a bare `0.1.0` with no way to mark a pre-release. The first release w
   and the new About dialog. Untagged builds show `-dev`.
 - **Install rules** (`cmake --install`): the binary, a `.desktop` file, the icon (SVG + PNG sizes), AppStream
   metainfo, MIME type for `.rfproj`, license and third-party notices.
-- **App identity:** an application icon (a simple original placeholder, replaceable), Windows executable icon and
+- **App identity:** the application icon (from `assets/icons`), a symbolic icon for the system theme, Windows executable icon and
   version resource.
 - **Help → About ResinForge:** version, Qt version, license (AGPL-3.0-or-later), link to the source, third-party
   notices (Qt LGPL-3.0, miniz MIT, libspnav BSD).

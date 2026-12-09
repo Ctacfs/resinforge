@@ -102,6 +102,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 | `windows` | MSVC + Qt 6.8, `release`, unit tests | PRs, manual |
 | `macos` | Apple Clang + Qt 6.8, `release`, unit tests | manual, or PRs labeled `ci:macos` |
 
+- Releases: `.github/workflows/release.yml` (AppImage, Arch PKGBUILD check, Windows installer + portable ZIP; draft
+  release on a `v*` tag, dry run by hand or on PRs touching `packaging/`); see `docs/releasing.md`.
 - CI builds with `-DRESINFORGE_WARNINGS_AS_ERRORS=ON`.
 - Check for CI with `resinforge::test::onCi()` (`tests/core/test_env.hpp`) or `onCi()` in self-tests, never
   `std::getenv` (MSVC C4996 is an error with warnings as errors).
@@ -190,3 +192,7 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   construct its own instance instead of calling `create()`). Common panel (right): `qml/ScenePanel.qml`; side panels collapse via `qml/SidePanel.qml`; mode panels (left):
   `qml/*Panel.qml`.
 - `tests/app` — GUI smoke tests (CTest, opt-in via `RESINFORGE_GUI_TESTS`).
+- `packaging/` — desktop entry, AppStream metainfo, MIME type, icons (`icons/render.sh`), third-party notices,
+  `linux/build-appimage.sh`, `arch/PKGBUILD`, `windows/resinforge.iss` + `.rc.in`; install rules in
+  `cmake/Install.cmake`; version suffix `RESINFORGE_VERSION_SUFFIX` (`-dev` by default). Help → About:
+  `qml/AboutDialog.qml`.

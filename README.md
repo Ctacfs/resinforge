@@ -19,6 +19,18 @@ A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 Built-in printer: Anycubic Photon Mono 4K. Other printers can be described as your own profiles (or imported
 from PrusaSlicer); more output formats will follow.
 
+## Download
+
+Pre-release builds are on the [Releases](https://github.com/Ctacfs/resinforge/releases) page:
+
+- **Linux (x86_64):** `ResinForge-<version>-x86_64.AppImage` — make it executable (`chmod +x`) and run it. Needs
+  glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or newer, current Arch); runs natively on Wayland and on
+  X11. For the SpaceMouse, `spacenavd` must be running. Arch users can build `packaging/arch/PKGBUILD`.
+- **Windows 10/11 (x64):** the `-setup.exe` installer (per user, no administrator rights needed; `.rfproj` files open
+  in ResinForge) or the portable ZIP. The files are not signed yet, so SmartScreen asks once (*More info → Run
+  anyway*).
+- `SHA256SUMS` lists the checksums of the files.
+
 ## Building
 
 Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.7 (with Qt Quick, Qt Shader Tools and,

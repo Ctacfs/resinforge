@@ -10,6 +10,8 @@ ApplicationWindow {
     property url initialFile
     property bool openPreferencesOnStart: false
     // Active workspace mode: "transform", "hollow", "supports" or "slice".
+    // Set by main(): version, qtVersion, source, notices (Help → About).
+    property var appInfo: ({})
     property string mode: "transform"
     Binding { target: Supports; property: "active"; value: window.mode === "supports" }
     Binding { target: Hollow; property: "active"; value: window.mode === "hollow" }
@@ -17,7 +19,7 @@ ApplicationWindow {
     width: 1400
     height: 900
     visible: true
-    title: Project.displayName + (Project.modified ? " •" : "") + " — ResinForge"
+    title: Project.displayName + (Project.modified ? " •" : "") + " — ResinForge " + (appInfo.version || "")
 
     // Set once the user chose to close despite unsaved changes (or saved them).
     property bool forceClose: false
@@ -292,6 +294,19 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem { action: overlayAction }
         }
+        Menu {
+            title: qsTr("&Help")
+            MenuItem {
+                objectName: "aboutMenuItem"
+                text: qsTr("&About ResinForge")
+                onTriggered: aboutDialog.open()
+            }
+        }
+    }
+
+    AboutDialog {
+        id: aboutDialog
+        info: window.appInfo
     }
 
     header: ToolBar {
