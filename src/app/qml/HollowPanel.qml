@@ -268,6 +268,8 @@ Pane {
             RowLayout {
                 Layout.fillWidth: true
                 visible: Hollow.checkEnabled
+                // Text only, no BusyIndicator: a running animation throttles the viewport's SpaceMouse frames
+                // on Wayland (see CLAUDE.md).
                 Label {
                     objectName: "trappedSummary"
                     Layout.fillWidth: true
@@ -278,12 +280,6 @@ Pane {
                           : !Hollow.checked ? qsTr("Trapped resin: checking…")
                           : Hollow.trapped.length === 0 ? qsTr("No closed cavities")
                           : qsTr("%n closed cavity(ies)", "", Hollow.trapped.length)
-                }
-                BusyIndicator {
-                    running: Hollow.checking
-                    visible: running
-                    implicitWidth: 20
-                    implicitHeight: 20
                 }
             }
             ListView {

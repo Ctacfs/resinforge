@@ -17,6 +17,8 @@ Product principles, scope and stack live in `openspec/config.yaml` — read it b
 - The UI thread never does heavy work: slicing, hollowing, file I/O run in workers with progress and cancellation.
 - Network features are opt-in, off by default; the app must work fully offline.
 - Performance targets are requirements: add a benchmark when touching hot paths.
+- No continuously running QML animations (BusyIndicator, infinite animations) while the user may navigate: on
+  Wayland they break the viewport's per-frame SpaceMouse updates (frames only every 100 ms). Show progress as text.
 
 ## Build
 
