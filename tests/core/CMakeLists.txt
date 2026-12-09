@@ -1,6 +1,7 @@
 add_executable(resinforge_core_tests
     mesh_generators.hpp
     mesh_test.cpp
+    units_test.cpp
     stl_binary_test.cpp
     stl_ascii_test.cpp
     stl_perf_test.cpp

@@ -491,7 +491,15 @@ ApplicationWindow {
                 TransformPanel {}
                 HollowPanel {}
                 SupportPanel {}
-                SlicePanel {}
+                SlicePanel {
+                    // A click on a check's warning: the mode where it is fixed, then point at the problem.
+                    onGoToCheck: id => {
+                        const m = Slicing.checkMode(id)
+                        if (m !== "")
+                            window.mode = m
+                        Slicing.goToCheck(id)
+                    }
+                }
             }
         }
 
@@ -675,12 +683,13 @@ ApplicationWindow {
                     anchors.margins: 10
                     anchors.leftMargin: 44 // right of the left ruler
                     objectName: "previewInfo"
-                    readonly property var info: { Slicing.currentLayer; Slicing.layerCount; Slicing.stats; return Slicing.layerInfo(Slicing.currentLayer) }
+                    readonly property var info: { Slicing.currentLayer; Slicing.layerCount; Slicing.stats; Preferences.lengthUnit; return Slicing.layerInfo(Slicing.currentLayer) }
                     width: parent.width - 44 - 120 // left ruler, layer slider
                     elide: Text.ElideRight
-                    text: info.number ? qsTr("Layer %1 / %2   z = %3 mm   %4 mm²   %5   (wheel: zoom, drag: pan, double-click: fit, ↑↓ PgUp PgDn: layers)")
-                                            .arg(info.number).arg(Slicing.layerCount).arg(Number(info.heightMm).toFixed(3))
-                                            .arg(Number(info.areaMm2).toFixed(1)).arg(info.elapsedText) : ""
+                    text: info.number ? qsTr("Layer %1 / %2   z = %3   %4   %5   (wheel: zoom, drag: pan, double-click: fit, ↑↓ PgUp PgDn: layers)")
+                                            .arg(info.number).arg(Slicing.layerCount)
+                                            .arg(Preferences.formatLength(Number(info.heightMm), 3))
+                                            .arg(Preferences.formatArea(Number(info.areaMm2), 1)).arg(info.elapsedText) : ""
                     opacity: 0.75
                 }
             }
@@ -718,9 +727,11 @@ ApplicationWindow {
                 singleValue: Slicing.currentLayer
                 singleLabel: {
                     Slicing.stats
+                    Preferences.lengthUnit // the label is in the display unit
                     const info = Slicing.layerInfo(Slicing.currentLayer)
-                    return info.number ? qsTr("%1\n%2 mm\n%3").arg(info.number).arg(Number(info.heightMm).toFixed(2))
-                                                              .arg(info.elapsedText) : ""
+                    return info.number ? qsTr("%1\n%2\n%3").arg(info.number)
+                                                     .arg(Preferences.formatLength(Number(info.heightMm), 2))
+                                                     .arg(info.elapsedText) : ""
                 }
                 onSingleMoved: layer => Slicing.currentLayer = layer
                 anchors.right: parent.right

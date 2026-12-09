@@ -1,5 +1,6 @@
 #pragma once
 
+#include "resinforge/core/islands.hpp"
 #include "resinforge/core/printstats.hpp"
 #include "resinforge/core/slicer.hpp"
 
@@ -7,6 +8,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVariant>
+#include <QVector3D>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
 #include <thread>
@@ -47,6 +49,10 @@ class SliceController : public QObject
     Q_PROPERTY(bool autoSlice READ autoSlice WRITE setAutoSlice NOTIFY autoChanged)
     // Automatic slicing paused after a user cancel or a failure, until the next relevant change or slice().
     Q_PROPERTY(bool held READ held NOTIFY autoChanged)
+    // Checks before export: [{id, ok, count, text, confirm}] (ids: volume, islands, cavities, invalidSupports,
+    // steepSupports); `confirm`: a warning that asks before exporting.
+    Q_PROPERTY(QVariantList checks READ checks NOTIFY checksChanged)
+    Q_PROPERTY(QStringList exportWarnings READ exportWarnings NOTIFY checksChanged)
 
 public:
     SliceController(SceneController* scene, PrinterController* printers, ResinController* resins,
@@ -101,9 +107,20 @@ public:
     int jobsStarted() const { return m_jobsStarted; }
     // Takes a result made elsewhere (the island check) when it matches the current settings and this controller
     // has no current one. The result is immutable and shared.
-    void adopt(std::shared_ptr<const resinforge::core::SliceResult> result, const Fingerprint& fingerprint);
+    void adopt(std::shared_ptr<const resinforge::core::SliceResult> result, const Fingerprint& fingerprint,
+               std::vector<resinforge::core::Island> islands = {}, int islandMinPixels = -1);
     // Layer number (1-based in the text), height of the layer top in mm and lit area in mm².
     Q_INVOKABLE QVariantMap layerInfo(int layer) const;
+    // The mode where a check's problem is fixed ("transform", "supports", "hollow"), or "" for an unknown id.
+    Q_INVOKABLE QString checkMode(const QString& id) const;
+    // Points at the first problem of a check: selects the model or supports, frames an island or a cavity.
+    Q_INVOKABLE void goToCheck(const QString& id);
+
+    QVariantList checks() const;
+    QStringList exportWarnings() const;
+    // Islands of the current result (detected with `islandMinPixels()`; -1 while not detected yet).
+    const std::vector<resinforge::core::Island>& islands() const { return m_islands; }
+    int islandMinPixels() const { return m_islandMinPixels; }
 
 signals:
     void stateChanged();
@@ -119,15 +136,23 @@ signals:
     // Emitted (for tests) when an export ends.
     void exportFinished(bool ok, const QString& path);
     void autoChanged();
+    void checksChanged();
+    void focusRequested(QVector3D point);
+    void islandsDetected(); // tests
 
 private:
     struct Job;
     struct ExportJob;
+    struct DetectJob;
+    void detectIslands(); // re-runs detection on the current result (minimum size changed)
+    int wantedMinPixels() const;
     void finishExport(ExportJob* job, const QString& error, qint64 bytes, const QString& path);
     void checkOutdated();
     void updateStats();
-    void finish(Job* job, std::shared_ptr<resinforge::core::SliceResult> result);
-    void setResult(std::shared_ptr<const resinforge::core::SliceResult> result, const Fingerprint& fp);
+    void finish(Job* job, std::shared_ptr<resinforge::core::SliceResult> result,
+                std::vector<resinforge::core::Island> islands, int minPixels);
+    void setResult(std::shared_ptr<const resinforge::core::SliceResult> result, const Fingerprint& fp,
+                   std::vector<resinforge::core::Island> islands, int minPixels);
     // Starts the debounce when automatic slicing is on and the result is not current.
     void scheduleAuto();
     bool needsSlice() const;
@@ -161,4 +186,8 @@ private:
     Fingerprint m_heldFingerprint;
     QTimer m_autoTimer;
     int m_jobsStarted = 0;
+    std::vector<resinforge::core::Island> m_islands;
+    int m_islandMinPixels = -1;
+    std::shared_ptr<DetectJob> m_detect;
+    std::vector<std::shared_ptr<DetectJob>> m_retiredDetects;
 };

@@ -3,6 +3,7 @@
 #include "hollowcontroller.h"
 #include "islandcontroller.h"
 #include "preferences.h"
+#include "slicecontroller.h"
 #include "printercontroller.h"
 #include "resinforge/core/navigation.hpp"
 #include "resinforge/core/stl.hpp"
@@ -159,6 +160,15 @@ ViewportItem::ViewportItem(QQuickItem* parent) : QQuickRhiItem(parent)
                 // Close-range view of the island, keeping the view direction; the orbit center goes there.
                 m_camera.setTarget({p.x(), p.y(), p.z()});
                 m_camera.setDistance(30.0f);
+                touchPivotMarker();
+                update();
+            });
+        }
+        if (SliceController* slicing = SliceController::instance()) {
+            connect(slicing, &SliceController::focusRequested, this, [this](QVector3D p) {
+                // A check's problem (island, cavity, support): close-range view, orbit center there.
+                m_camera.setTarget({p.x(), p.y(), p.z()});
+                m_camera.setDistance(40.0f);
                 touchPivotMarker();
                 update();
             });
@@ -482,10 +492,10 @@ void ViewportItem::startSectionJob(int layer)
                     v->m_sectionShownLayer = layer;
                     v->m_sectionShownGen = gen;
                     v->m_sectionArea = area;
-                    v->m_sectionText = tr("%1 mm² · layer %2 · %3 mm")
-                                           .arg(area, 0, 'f', 1)
+                    v->m_sectionText = tr("%1 · layer %2 · %3")
+                                           .arg(Preferences::areaText(area, 1))
                                            .arg(layer + 1)
-                                           .arg((layer + 1) * v->m_layerHeight, 0, 'f', 2);
+                                           .arg(Preferences::lengthText((layer + 1) * v->m_layerHeight, 2));
                     v->m_sectionVisible = true;
                     emit v->sectionChanged();
                     v->update();

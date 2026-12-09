@@ -183,6 +183,28 @@ core::ModelSettings SettingsStore::loadModels() const
     return r;
 }
 
+core::UnitSettings SettingsStore::loadUnits() const
+{
+    core::UnitSettings r; // unknown values -> defaults (mm, mm/s)
+    if (readString(*m_settings, QStringLiteral("units/length")) == QLatin1String("inch")) {
+        r.length = core::LengthUnit::Inch;
+    }
+    if (readString(*m_settings, QStringLiteral("units/speed")) == QLatin1String("mm/min")) {
+        r.speed = core::SpeedUnit::MmPerMinute;
+    }
+    return r;
+}
+
+void SettingsStore::save(const core::UnitSettings& v)
+{
+    m_settings->setValue(QStringLiteral("units/length"),
+                         v.length == core::LengthUnit::Inch ? QStringLiteral("inch") : QStringLiteral("mm"));
+    m_settings->setValue(QStringLiteral("units/speed"), v.speed == core::SpeedUnit::MmPerMinute
+                                                            ? QStringLiteral("mm/min")
+                                                            : QStringLiteral("mm/s"));
+    writeSchemaVersion();
+}
+
 core::ProjectSettings SettingsStore::loadProject() const
 {
     core::ProjectSettings r;

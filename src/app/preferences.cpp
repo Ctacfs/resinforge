@@ -12,7 +12,8 @@ Preferences* s_instance = nullptr;
 Preferences::Preferences(std::unique_ptr<settings::SettingsStore> store, QObject* parent)
     : QObject(parent), m_store(std::move(store)), m_sm(m_store->loadSpaceMouse()),
       m_mouse(m_store->loadMouse()), m_appliedSm(m_sm), m_appliedMouse(m_mouse),
-      m_models(m_store->loadModels()), m_appliedModels(m_models), m_nav(m_store->loadNavigation()),
+      m_models(m_store->loadModels()), m_appliedModels(m_models), m_units(m_store->loadUnits()),
+      m_appliedUnits(m_units), m_nav(m_store->loadNavigation()),
       m_appliedNav(m_nav)
 {
     m_project = m_store->loadProject();
@@ -108,6 +109,122 @@ void Preferences::setNavCloseRange(double v)
     auto n = m_nav;
     n.closeRangeMm = static_cast<float>(v);
     updateNavigation(n);
+}
+
+void Preferences::updateUnits(core::UnitSettings next)
+{
+    if (next == m_units) {
+        return;
+    }
+    const bool wasDirty = dirty();
+    m_units = next;
+    emit unitsChanged();
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
+}
+
+void Preferences::setLengthUnit(int v)
+{
+    auto s = m_units;
+    s.length = v == 1 ? core::LengthUnit::Inch : core::LengthUnit::Millimeter;
+    updateUnits(s);
+}
+
+void Preferences::setSpeedUnit(int v)
+{
+    auto s = m_units;
+    s.speed = v == 1 ? core::SpeedUnit::MmPerMinute : core::SpeedUnit::MmPerSecond;
+    updateUnits(s);
+}
+
+QString Preferences::lengthLabel() const
+{
+    return m_units.length == core::LengthUnit::Inch ? tr("in") : tr("mm");
+}
+
+QString Preferences::areaLabel() const
+{
+    return m_units.length == core::LengthUnit::Inch ? tr("in²") : tr("mm²");
+}
+
+QString Preferences::speedLabel() const
+{
+    return m_units.speed == core::SpeedUnit::MmPerMinute ? tr("mm/min") : tr("mm/s");
+}
+
+double Preferences::showLength(double mm) const
+{
+    return core::lengthToDisplay(mm, m_units.length);
+}
+
+double Preferences::typedLength(double v) const
+{
+    return core::lengthFromDisplay(v, m_units.length);
+}
+
+double Preferences::showArea(double mm2) const
+{
+    return core::lengthToDisplay(core::lengthToDisplay(mm2, m_units.length), m_units.length);
+}
+
+double Preferences::showSpeed(double mmS) const
+{
+    return core::speedToDisplay(mmS, m_units.speed);
+}
+
+double Preferences::typedSpeed(double v) const
+{
+    return core::speedFromDisplay(v, m_units.speed);
+}
+
+int Preferences::lengthDecimals(int mmDecimals) const
+{
+    return core::lengthDecimals(mmDecimals, m_units.length);
+}
+
+double Preferences::lengthStep(double mmStep) const
+{
+    return core::lengthStep(mmStep, m_units.length);
+}
+
+int Preferences::speedDecimals(int mmSDecimals) const
+{
+    return core::speedDecimals(mmSDecimals, m_units.speed);
+}
+
+double Preferences::speedStep(double mmSStep) const
+{
+    return core::speedStep(mmSStep, m_units.speed);
+}
+
+double Preferences::rulerStep(double pixelsPerUnit, double minPixels) const
+{
+    return core::rulerStep(pixelsPerUnit, minPixels, m_units.length);
+}
+
+QString Preferences::formatLength(double mm, int mmDecimals) const
+{
+    return QStringLiteral("%1 %2").arg(QString::number(showLength(mm), 'f', lengthDecimals(mmDecimals)),
+                                       lengthLabel());
+}
+
+QString Preferences::formatArea(double mm2, int mmDecimals) const
+{
+    const int d = m_units.length == core::LengthUnit::Inch ? mmDecimals + 2 : mmDecimals;
+    return QStringLiteral("%1 %2").arg(QString::number(showArea(mm2), 'f', d), areaLabel());
+}
+
+QString Preferences::lengthText(double mm, int mmDecimals)
+{
+    const Preferences* p = instance();
+    return p ? p->formatLength(mm, mmDecimals) : QStringLiteral("%1 mm").arg(mm, 0, 'f', mmDecimals);
+}
+
+QString Preferences::areaText(double mm2, int mmDecimals)
+{
+    const Preferences* p = instance();
+    return p ? p->formatArea(mm2, mmDecimals) : QStringLiteral("%1 mm²").arg(mm2, 0, 'f', mmDecimals);
 }
 
 void Preferences::updateModels(core::ModelSettings next)
@@ -256,6 +373,8 @@ void Preferences::restoreDefaults(const QString& section)
         updateModels({});
     } else if (section == QLatin1String("project")) {
         updateProject({});
+    } else if (section == QLatin1String("units")) {
+        updateUnits({});
     }
 }
 
@@ -269,7 +388,9 @@ void Preferences::apply()
     m_store->save(m_models);
     m_store->save(m_nav);
     m_store->save(m_project);
+    m_store->save(m_units);
     m_store->sync();
+    m_appliedUnits = m_units;
     m_appliedProject = m_project;
     m_appliedNav = m_nav;
     m_appliedSm = m_sm;
@@ -285,6 +406,7 @@ void Preferences::revert()
     updateModels(m_appliedModels);
     updateNavigation(m_appliedNav);
     updateProject(m_appliedProject);
+    updateUnits(m_appliedUnits);
 }
 
 void Preferences::saveModelSpacing(double mm)

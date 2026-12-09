@@ -107,6 +107,21 @@ ApplicationWindow {
             showMessage(r.error, true)
         }
     }
+    // Draft lengths are mm (as text while typed); shown in the display unit. Untyped on purpose (qmlcachegen).
+    function shownLength(v) {
+        if (v === undefined)
+            return ""
+        if (Preferences.lengthUnit === 0)
+            return String(v)
+        const n = Number(String(v).replace(",", "."))
+        return isFinite(n) && String(v).trim() !== "" ? String(Number(Preferences.showLength(n).toFixed(4))) : String(v)
+    }
+    function storedLength(text) {
+        if (Preferences.lengthUnit === 0)
+            return text
+        const n = Number(String(text).trim().replace(",", "."))
+        return String(text).trim() !== "" && isFinite(n) ? String(Preferences.typedLength(n)) : text
+    }
     function pixelSize(sizeKey, resKey) {
         const size = Number(String(draft[sizeKey]).replace(",", "."))
         const res = Number(draft[resKey])
@@ -354,11 +369,23 @@ ApplicationWindow {
                 }
                 component TextInput: TextField {
                     property string key
+                    // A length kept in mm in the draft, shown and typed in the Preferences length unit.
+                    property bool lengthField: false
+                    property string typed: ""
                     Layout.fillWidth: true
                     objectName: "field_" + key
                     enabled: !root.builtin
-                    text: root.draft[key] === undefined ? "" : String(root.draft[key])
-                    onTextEdited: root.setField(key, text)
+                    text: lengthField ? (activeFocus && typed !== "" ? typed : root.shownLength(root.draft[key]))
+                                      : (root.draft[key] === undefined ? "" : String(root.draft[key]))
+                    onTextEdited: {
+                        if (lengthField) {
+                            typed = text
+                            root.setField(key, root.storedLength(text))
+                        } else {
+                            root.setField(key, text)
+                        }
+                    }
+                    onActiveFocusChanged: if (!activeFocus) typed = ""
                     color: root.fieldErrors[key] !== undefined ? "#ff8a80" : palette.text
                 }
 
@@ -390,11 +417,11 @@ ApplicationWindow {
                         FieldLabel { text: qsTr("Resolution Y (px)") }
                         TextInput { key: "resolutionY"; inputMethodHints: Qt.ImhDigitsOnly }
                         ErrorText { key: "resolutionY" }
-                        FieldLabel { text: qsTr("Screen width X (mm)") }
-                        TextInput { key: "screenWidthMm" }
+                        FieldLabel { text: qsTr("Screen width X (%1)").arg(Preferences.lengthLabel) }
+                        TextInput { key: "screenWidthMm"; lengthField: true }
                         ErrorText { key: "screenWidthMm" }
-                        FieldLabel { text: qsTr("Screen depth Y (mm)") }
-                        TextInput { key: "screenDepthMm" }
+                        FieldLabel { text: qsTr("Screen depth Y (%1)").arg(Preferences.lengthLabel) }
+                        TextInput { key: "screenDepthMm"; lengthField: true }
                         ErrorText { key: "screenDepthMm" }
                         FieldLabel { text: qsTr("Pixel size") }
                         Label {
@@ -402,8 +429,8 @@ ApplicationWindow {
                             text: qsTr("%1 × %2 µm").arg(root.pixelSize("screenWidthMm", "resolutionX"))
                                                      .arg(root.pixelSize("screenDepthMm", "resolutionY"))
                         }
-                        FieldLabel { text: qsTr("Build height (mm)") }
-                        TextInput { key: "buildHeightMm" }
+                        FieldLabel { text: qsTr("Build height (%1)").arg(Preferences.lengthLabel) }
+                        TextInput { key: "buildHeightMm"; lengthField: true }
                         ErrorText { key: "buildHeightMm" }
                     }
                 }

@@ -28,10 +28,11 @@ Pane {
             Layout.preferredWidth: 90
             decimals: vrow.decimals
             step: vrow.step
+            unitKind: "length"
             value: vrow.value
             onCommitted: v => vrow.committed(v)
         }
-        Label { text: qsTr("mm"); opacity: 0.7; Layout.preferredWidth: 26 }
+        Label { text: Preferences.lengthLabel; opacity: 0.7; Layout.preferredWidth: 26 }
     }
 
     Shortcut {
@@ -228,7 +229,8 @@ Pane {
                 visible: Hollow.activeDepth !== ""
                 Layout.fillWidth: true
                 opacity: 0.8
-                text: qsTr("Active hole — %1").arg(Hollow.activeDepth)
+                // Reading the length unit re-evaluates the text (in the display unit) when it changes.
+                text: qsTr("Active hole — %1").arg(Preferences.lengthUnit >= 0 ? Hollow.activeDepth : "")
             }
             RowLayout {
                 Layout.fillWidth: true
