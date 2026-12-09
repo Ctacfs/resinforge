@@ -24,9 +24,11 @@ the AppImage does that); code signing; auto-update; a portable mode that keeps s
    gets the numeric part.
 2. **AppImage via linuxdeploy + linuxdeploy-plugin-qt** (pinned by checksum): it follows QML imports (`QML_SOURCES_PATHS`)
    and bundles platform plugins. `EXTRA_PLATFORM_PLUGINS=libqwayland-egl.so;libqwayland-generic.so` plus the Wayland
-   shell integration plugins, so it runs natively on Wayland and falls back to XCB. Packages bundle current Qt
-   (6.12.1), not the 6.8 minimum: since Qt 6.9 the Wayland client sends the window icon through xdg-toplevel-icon,
-   so an AppImage (no installed desktop file) shows its icon in KWin and other compositors that support it. Built on
+   shell integration plugins, so it runs natively on Wayland and falls back to XCB. The AppImage bundles current Qt
+   (6.12.1), not the 6.8 minimum (Windows stays on 6.8.3 until the installer offers 6.12): since Qt 6.9 the Wayland
+   client sends the window icon through xdg-toplevel-icon, so an AppImage (no installed desktop file) shows its icon
+   in KWin and other compositors that support it, and Qt 6.8's OpenGL backend drew the plate grid with a stale
+   matrix. Built on
    `ubuntu-22.04` with Qt from install-qt-action (its Linux binaries need glibc 2.28+, so the 22.04 runner sets the baseline at 2.35 —
    Ubuntu 22.04, Debian 12, Fedora 36+, current Arch). Smoke test: `--appimage-extract-and-run --grab` under Xvfb
    with software GL, the same path as the GUI tests.
