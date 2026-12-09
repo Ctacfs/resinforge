@@ -1,13 +1,13 @@
 # QRhi headers (<rhi/qrhi.h>) are semi-public: they live in GuiPrivate and have limited
 # compatibility guarantees across Qt minor versions. That is an accepted trade-off (see design.md).
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 Concurrent ShaderTools)
-# Up to Qt 6.8 the Gui package defines Qt6::GuiPrivate itself; newer Qt ships it as a separate package.
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 Concurrent ShaderTools)
+# Older Qt defined Qt6::GuiPrivate in the Gui package; newer Qt ships it as a separate package.
 if(NOT TARGET Qt6::GuiPrivate)
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 endif()
 
-qt_standard_project_setup(REQUIRES 6.7)
+qt_standard_project_setup(REQUIRES 6.10)
 if(QT_KNOWN_POLICY_QTP0004)
     qt_policy(SET QTP0004 NEW)
 endif()
@@ -114,7 +114,7 @@ install(TARGETS resinforge
     BUNDLE DESTINATION .)
 
 if(MSVC)
-    # C4702 (unreachable code) is reported inside Qt 6.8 headers (qmetatype.h, qvariant.h) when compiling the
+    # C4702 (unreachable code) is reported inside Qt headers (qmetatype.h, qvariant.h) when compiling the
     # C++ that qmlcachegen generates; /external:W0 does not cover this back-end warning.
     target_compile_options(resinforge PRIVATE /wd4702)
 endif()

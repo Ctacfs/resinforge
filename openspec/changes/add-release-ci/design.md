@@ -2,7 +2,7 @@
 
 ## Context
 
-Qt 6.8 LTS is the minimum and what CI uses on Ubuntu and Windows. The app uses Qt private GUI API (`GuiPrivate`), so a
+The minimum Qt is raised from 6.8 to 6.10 (decision 8); packages bundle current Qt (6.12). The app uses Qt private GUI API (`GuiPrivate`), so a
 binary is tied to the exact Qt it was built with: distro packages must be rebuilt on Qt updates (fine for Arch/AUR),
 and self-contained packages must bundle Qt. Linux users run Wayland or X11; the SpaceMouse goes through libspnav and
 the spacenavd daemon. The repository is public.
@@ -13,8 +13,8 @@ the spacenavd daemon. The repository is public.
 reproducible from a tag; nothing published without the user.
 
 **Non-Goals:** macOS; Flatpak/Flathub (needs a public repo and a Flathub review — later, the AppImage covers the
-alpha); `.deb`/`.rpm` (distro Qt is older than 6.7 on Debian/Ubuntu LTS, so they would have to bundle Qt anyway —
-the AppImage does that); code signing; auto-update; a portable mode that keeps settings next to the exe.
+alpha); `.deb`/`.rpm` (distro Qt is older than the minimum on Debian and Ubuntu 24.04 LTS, so they would have to bundle Qt
+anyway — the AppImage does that); code signing; auto-update; a portable mode that keeps settings next to the exe.
 
 ## Decisions
 
@@ -25,10 +25,8 @@ the AppImage does that); code signing; auto-update; a portable mode that keeps s
 2. **AppImage via linuxdeploy + linuxdeploy-plugin-qt** (pinned by checksum): it follows QML imports (`QML_SOURCES_PATHS`)
    and bundles platform plugins. `EXTRA_PLATFORM_PLUGINS=libqwayland-egl.so;libqwayland-generic.so` plus the Wayland
    shell integration plugins, so it runs natively on Wayland and falls back to XCB. The AppImage bundles current Qt
-   (6.12.1), not the 6.8 minimum (Windows stays on 6.8.3 until the installer offers 6.12): since Qt 6.9 the Wayland
-   client sends the window icon through xdg-toplevel-icon, so an AppImage (no installed desktop file) shows its icon
-   in KWin and other compositors that support it, and Qt 6.8's OpenGL backend drew the plate grid with a stale
-   matrix. Built on
+   (6.12.1): its Wayland client sends the window icon through xdg-toplevel-icon, so an AppImage (no installed
+   desktop file) shows its icon in KWin and other compositors that support it. Built on
    `ubuntu-22.04` with Qt from install-qt-action (its Linux binaries need glibc 2.28+, so the 22.04 runner sets the baseline at 2.35 —
    Ubuntu 22.04, Debian 12, Fedora 36+, current Arch). Smoke test: `--appimage-extract-and-run --grab` under Xvfb
    with software GL, the same path as the GUI tests.
@@ -49,6 +47,12 @@ the AppImage does that); code signing; auto-update; a portable mode that keeps s
    `.ico` are rendered with `packaging/icons/render.sh` (rsvg-convert + ImageMagick) and committed, so builds need no
    extra tools; re-run the script when the icons change.
 7. **About** is a small QML dialog (Help menu); notices are installed as `THIRD-PARTY-NOTICES.txt` and shown from it.
+
+8. **Minimum Qt 6.10** (was 6.8). Qt 6.8's OpenGL backend drew the plate grid with a stale matrix (the grid stayed
+   fixed on the screen while the camera moved; seen in the first AppImage) and does not send the window icon on
+   Wayland; both are fine on 6.10.2 (checked with a local build) and 6.12. 6.10 is the oldest Qt of a supported Ubuntu
+   release that is newer than the old minimum (26.04 LTS: 6.10.2, 26.10: 6.11.2; 24.04 LTS ships 6.4, below any
+   minimum we had); the Qt installer offers it on Windows. CI's minimum job becomes `linux-qt-min` (Qt 6.10.2).
 
 ## Risks / Trade-offs
 

@@ -1,4 +1,4 @@
-find_package(Qt6 6.7 REQUIRED COMPONENTS Core)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core)
 
 add_library(resinforge_input STATIC
     include/resinforge/input/spacemouse.hpp

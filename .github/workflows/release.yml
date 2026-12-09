@@ -23,12 +23,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The AppImage bundles current Qt (6.8 LTS stays the minimum to build, guarded by CI's linux-qt-lts): newer Qt's
-  # Wayland client sends the window icon (xdg-toplevel-icon), so an AppImage shows its icon without a desktop file,
-  # and Qt 6.8's OpenGL backend drew the plate grid with a stale matrix. Windows (Direct3D) stays on 6.8 LTS until
-  # the Qt installer offers 6.12 for it.
-  QT_VERSION_LINUX: "6.12.1"
-  QT_VERSION_WINDOWS: "6.8.3"
+  # Packages bundle current Qt (the minimum to build is guarded by CI's linux-qt-min).
+  QT_VERSION: "6.12.1"
   CTEST_OUTPUT_ON_FAILURE: "1"
 
 jobs:
@@ -97,7 +93,7 @@ jobs:
           sudo ldconfig
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
-          version: ${{ env.QT_VERSION_LINUX }}
+          version: ${{ env.QT_VERSION }}
           host: linux
           target: desktop
           arch: linux_gcc_64
@@ -203,7 +199,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
-          version: ${{ env.QT_VERSION_WINDOWS }}
+          version: ${{ env.QT_VERSION }}
           host: windows
           target: desktop
           arch: win64_msvc2022_64

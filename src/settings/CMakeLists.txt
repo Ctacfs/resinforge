@@ -1,4 +1,4 @@
-find_package(Qt6 6.7 REQUIRED COMPONENTS Core)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core)
 
 add_library(resinforge_settingsstore STATIC
     include/resinforge/settings/settingsstore.hpp

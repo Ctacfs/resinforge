@@ -33,7 +33,7 @@ Pre-release builds are on the [Releases](https://github.com/ResinForge/ResinForg
 
 ## Building
 
-Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.7 (with Qt Quick, Qt Shader Tools and,
+Requirements: CMake ≥ 3.24, Ninja, a C++20 compiler, Qt ≥ 6.10 (with Qt Quick, Qt Shader Tools and,
 on Linux, Qt Wayland). Optional: libspnav + spacenavd for SpaceMouse support on Linux.
 
 ```sh
