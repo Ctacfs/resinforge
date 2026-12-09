@@ -74,6 +74,10 @@ Development options of the app (also usable for automated checks):
 - `--self-test-viewport-tools <png>`: layer range clip (cap pixel from the top, picking through the cut, no upload),
   section under the cursor (area vs. the layer contour, 50 ms budget, switch, hidden by the wheel), view cube (Top,
   Front, edge click, orbit center kept), clip reset for a new file; exit 0/1.
+- `--self-test-export-checks <png>`: Checks section in the Slice mode on a sphere: clean slice all ✓ (Export opens the
+  save dialog at once), lifted model's island ⚠ with the export confirmation (Cancel, Export anyway), minimum island
+  size change without slicing, click to Supports (island framed, islands shown at once), model beyond the edge ⚠ and
+  click to Transform with it selected; exit 0/1.
 - `--self-test-support-editing <png>`: automatic island check (quiet period, sphere bottom island, supported, jump,
   min size, off), Apply to selected + undo, tip drag (one undo step, cancel), G move with Enter/Esc, overhang tint
   by pixels from below; exit 0/1.
@@ -127,6 +131,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   (QML `Project`: save/open/bundle workers, modified state, recent, profile warnings, recovery). Scene objects
   carry a `ModelSource` (path, SHA-256, embedded bytes); missing project models live in `SceneController`.
 - `src/settings` — `SettingsStore`: typed load/save/validation over QSettings. Qt Core only. Tests in `tests/settings`.
+  Display units: `src/core/units.hpp` (mm/inch, mm/s/mm/min, steps); `Preferences` converts for QML and
+  `NumberField.unitKind` ("length"/"speed") shows and takes the display unit — values stay mm and mm/s everywhere.
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
 - `src/core/scene.hpp` — models on the plate (ids, shared meshes, selection, snapshot undo/redo, bounds cache);
   `layout.hpp` — free-spot search and row arrangement.
@@ -143,7 +149,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   AA, thread pool, stop token); `layerimage.hpp` — RLE layers; `printstats.hpp` — time/volume (`elapsedSeconds`: time to each layer). App:
   `SliceController` (QML `Slicing`: job, outdated fingerprint, stats, `layerInfo` with the time to a layer; `autoSlice`
   bound to the Slice mode: debounced slicing when not current, `held` after a cancel/failure; `adopt()` takes the
-  island check's slice with the same fingerprint, and the check reuses a current Slice result),
+  island check's slice (and islands) with the same fingerprint, and the check reuses a current Slice result and its
+  islands; every slice job also finds islands for `checks` — the Checks section before export, `goToCheck`),
   `LayerPreviewItem` (QML `LayerPreview`; its layer slider is `LayerRangeSlider.qml` in single mode on the viewport's
   right edge; rulers `qml/LayerRulers.qml`).
 - `src/core/formats/anycubic.hpp` — Anycubic `.pwma` writer/reader (port of UVtools' `AnycubicFile`, PW0 RLE,

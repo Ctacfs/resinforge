@@ -35,6 +35,23 @@
 #include <vector>
 
 namespace {
+
+// Scrolls the nearest Flickable ancestor so that `item` is in the middle of its view (panels scroll).
+void scrollIntoView(QQuickItem* item)
+{
+    for (QQuickItem* p = item ? item->parentItem() : nullptr; p; p = p->parentItem()) {
+        if (p->inherits("QQuickFlickable")) {
+            auto* content = p->property("contentItem").value<QQuickItem*>();
+            if (!content) {
+                return;
+            }
+            const QPointF pos = item->mapToItem(content, QPointF(0, item->height() / 2));
+            const double maxY = std::max(0.0, p->property("contentHeight").toDouble() - p->height());
+            p->setProperty("contentY", std::clamp(pos.y() - p->height() / 2, 0.0, maxY));
+            return;
+        }
+    }
+}
 // Shortcuts need the active window; activation is asynchronous under X11/Xvfb: wait for it (max 2 s).
 void activateAndWait(QQuickWindow* window)
 {
@@ -1026,6 +1043,51 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
         c->expect(printers->unsupportedHint(QStringLiteral("normalRetract2HeightMm"))
                       .contains(QStringLiteral("Normal layers › Lift height")),
                   QStringLiteral("retract mirror hint: %1").arg(printers->unsupportedHint(QStringLiteral("normalRetract2HeightMm"))));
+        later(100);
+    });
+    // Display units: mm/min and inches in fields; typed values are stored in mm/s and mm; the profile is unchanged.
+    steps->push_back([=] {
+        auto* prefs = Preferences::instance();
+        resins->setField(QStringLiteral("normalLiftSpeedMmS"), 2.0);
+        prefs->setSpeedUnit(1);
+        prefs->setLengthUnit(1);
+        later(100);
+    });
+    steps->push_back([=] {
+        auto* prefs = Preferences::instance();
+        auto type = [](QQuickItem* f, const QString& text) {
+            f->setProperty("editingText", true);
+            f->setProperty("text", text);
+            QMetaObject::invokeMethod(f, "commit");
+        };
+        auto* speed = window->findChild<QQuickItem*>(QStringLiteral("param_normalLiftSpeedMmS"));
+        c->expect(speed && speed->property("text").toString() == QStringLiteral("120"),
+                  QStringLiteral("2 mm/s shown as 120 mm/min (%1)").arg(speed ? speed->property("text").toString() : QString()));
+        if (speed) {
+            type(speed, QStringLiteral("90"));
+        }
+        c->expect(std::abs(resins->values().value(QStringLiteral("normalLiftSpeedMmS")).toDouble() - 1.5) < 1e-9,
+                  QStringLiteral("typed 90 mm/min stored as 1.5 mm/s (%1)")
+                      .arg(resins->values().value(QStringLiteral("normalLiftSpeedMmS")).toDouble()));
+        auto* height = window->findChild<QQuickItem*>(QStringLiteral("param_normalLiftHeightMm"));
+        const double liftMm = resins->values().value(QStringLiteral("normalLiftHeightMm")).toDouble();
+        c->expect(height && std::abs(height->property("text").toString().toDouble() - liftMm) < 1e-6,
+                  QStringLiteral("lift height stays in mm with inches chosen"));
+        auto* spacing = window->findChild<QQuickItem*>(QStringLiteral("arrangeSpacing"));
+        const double before = prefs->modelSpacing();
+        c->expect(spacing && std::abs(spacing->property("text").toString().toDouble() - before / 25.4) < 0.001,
+                  QStringLiteral("spacing %1 mm shown in inches (%2)")
+                      .arg(before)
+                      .arg(spacing ? spacing->property("text").toString() : QString()));
+        if (spacing) {
+            type(spacing, QStringLiteral("0.5"));
+        }
+        c->expect(std::abs(prefs->modelSpacing() - 12.7) < 1e-9,
+                  QStringLiteral("typed 0.5 in stored as 12.7 mm (%1)").arg(prefs->modelSpacing()));
+        prefs->saveModelSpacing(before);
+        resins->resetField(QStringLiteral("normalLiftSpeedMmS"));
+        prefs->revert(); // back to mm and mm/s
+        c->expect(prefs->lengthUnit() == 0 && prefs->speedUnit() == 0, QStringLiteral("units reverted"));
         later(100);
     });
     QTimer::singleShot(500, window, [next] { (*next)(); });
@@ -3740,6 +3802,23 @@ void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContro
                   QStringLiteral("zoom towards the cursor keeps the readout (X %1 Y %2)").arg(x).arg(y));
         later(200);
     });
+    // Rulers in inches: steps from the inch list, the readout still right.
+    steps->push_back([=] {
+        Preferences::instance()->setLengthUnit(1);
+        later(150);
+    });
+    steps->push_back([=] {
+        auto* rulers = item(QStringLiteral("layerRulers"));
+        const double step = rulers->property("step").toDouble();
+        const std::vector<double> inch{0.01, 0.05, 0.1, 0.5, 1, 2, 5};
+        c->expect(std::any_of(inch.begin(), inch.end(), [step](double s) { return std::abs(s - step) < 1e-9; }),
+                  QStringLiteral("ruler step %1 in is an inch step").arg(step));
+        const double x = rulers->property("cursorXmm").toDouble(), y = rulers->property("cursorYmm").toDouble();
+        c->expect(std::abs(x - 30) < 0.2 && std::abs(y - 20) < 0.2,
+                  QStringLiteral("readout unchanged in inches (X %1 Y %2 mm)").arg(x).arg(y));
+        Preferences::instance()->revert();
+        later(100);
+    });
     // Help → About: version, Qt version and the third-party notices.
     steps->push_back([=] {
         QObject* about = window->findChild<QObject*>(QStringLiteral("aboutDialog"));
@@ -3984,6 +4063,7 @@ void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinCon
         }
         c->expect(up && up->isVisible(), QStringLiteral("step arrow on the exposure field"));
         if (up) {
+            scrollIntoView(field);
             const double before = resins->effective().normalExposureS;
             const double step = field->property("step").toDouble();
             const QPointF p = up->mapToScene(QPointF(up->width() / 2, up->height() / 2));
@@ -4015,6 +4095,243 @@ void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinCon
         c->expect(std::abs((*minX - now) - expectPx) <= 1.0,
                   QStringLiteral("XY compensation widens the layer by %1 px (%2 → %3)").arg(expectPx).arg(*minX).arg(now));
         resins->setField(QStringLiteral("xyCompensationMm"), 0.0);
+        later(100);
+    });
+    (*next)();
+}
+
+void runExportChecksSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                             SliceController* slicing, const QString& screenshot)
+{
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-export-checks: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-export-checks:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > waitMs(timeoutMs)) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(20, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto click = [=](QQuickItem* item) {
+        scrollIntoView(item);
+        const QPointF p = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, p, window->mapToGlobal(p), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress);
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, p, window->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease);
+    };
+    // Repeater delegates and popup contents have no QObject parent in the window: search the item tree.
+    auto item = [=](const QString& name) -> QQuickItem* {
+        std::function<QQuickItem*(QQuickItem*)> find = [&](QQuickItem* it) -> QQuickItem* {
+            if (it->objectName() == name) {
+                return it;
+            }
+            for (QQuickItem* child : it->childItems()) {
+                if (QQuickItem* hit = find(child)) {
+                    return hit;
+                }
+            }
+            return nullptr;
+        };
+        return find(window->contentItem()->parentItem() ? window->contentItem()->parentItem() : window->contentItem());
+    };
+    // Checked: a current result with its islands.
+    auto ready = [=] {
+        return slicing->resultMatches(slicing->fingerprint()) && !slicing->busy() && slicing->islandMinPixels() >= 0;
+    };
+    auto check = [=](const QString& id) {
+        for (const QVariant& v : slicing->checks()) {
+            const QVariantMap m = v.toMap();
+            if (m.value(QStringLiteral("id")).toString() == id) {
+                return m;
+            }
+        }
+        return QVariantMap{};
+    };
+    auto jobs = std::make_shared<int>(0);
+    auto islandAt = std::make_shared<QVector3D>();
+    TransformController* transform = TransformController::instance();
+    IslandController* islands = IslandController::instance();
+    Preferences* prefs = Preferences::instance();
+
+    steps->push_back([=] {
+        waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
+    });
+    // A model on the plate: every check is clean, Export opens the save dialog at once.
+    steps->push_back([=] {
+        scene->selectObject(scene->scene().objects().front().id, Qt::NoModifier);
+        window->setProperty("mode", QStringLiteral("slice"));
+        waitFor(ready, 60000, QStringLiteral("sliced on entering the Slice mode"));
+    });
+    steps->push_back([=] {
+        const QVariantList all = slicing->checks();
+        c->expect(all.size() == 5, QStringLiteral("five checks (%1)").arg(all.size()));
+        for (const QVariant& v : all) {
+            const QVariantMap m = v.toMap();
+            c->expect(m.value(QStringLiteral("ok")).toBool(),
+                      QStringLiteral("clean: %1 (%2)")
+                          .arg(m.value(QStringLiteral("id")).toString(), m.value(QStringLiteral("text")).toString()));
+        }
+        c->expect(slicing->exportWarnings().isEmpty(), QStringLiteral("no export warnings"));
+        c->expect(item(QStringLiteral("check_islands")) != nullptr, QStringLiteral("checks shown in the panel"));
+        auto* button = item(QStringLiteral("exportButton"));
+        if (button) {
+            click(button);
+        }
+        later(200);
+    });
+    steps->push_back([=] {
+        QObject* confirm = window->findChild<QObject*>(QStringLiteral("exportConfirm"));
+        QObject* files = window->findChild<QObject*>(QStringLiteral("exportFileDialog"));
+        c->expect(confirm && !confirm->property("opened").toBool(), QStringLiteral("no confirmation without warnings"));
+        c->expect(files && files->property("visible").toBool(), QStringLiteral("save dialog opened at once"));
+        if (files) {
+            QMetaObject::invokeMethod(files, "reject");
+        }
+        // Lift the model: its first layer starts in the air.
+        transform->setKeepOnPlate(false);
+        transform->setPosition(2, 5.0);
+        waitFor([=] { return ready() && check(QStringLiteral("islands")).value(QStringLiteral("count")).toInt() > 0; },
+                60000, QStringLiteral("lifted model re-sliced with an island"));
+    });
+    steps->push_back([=] {
+        const QVariantMap m = check(QStringLiteral("islands"));
+        c->expect(!m.value(QStringLiteral("ok")).toBool() && m.value(QStringLiteral("confirm")).toBool(),
+                  QStringLiteral("islands warn: %1").arg(m.value(QStringLiteral("text")).toString()));
+        const QStringList warnings = slicing->exportWarnings();
+        c->expect(warnings.size() == 1 && warnings.front().contains(QStringLiteral("island")),
+                  QStringLiteral("export warnings: %1").arg(warnings.join(QStringLiteral("; "))));
+        const auto& found = slicing->islands();
+        if (!found.empty()) {
+            *islandAt = QVector3D(float(found.front().center.x), float(found.front().center.y),
+                                  float(found.front().center.z));
+        }
+        // Export: the confirmation lists the island; Cancel writes nothing.
+        if (auto* button = item(QStringLiteral("exportButton"))) {
+            click(button);
+        }
+        later(200);
+    });
+    steps->push_back([=] {
+        QObject* confirm = window->findChild<QObject*>(QStringLiteral("exportConfirm"));
+        QObject* files = window->findChild<QObject*>(QStringLiteral("exportFileDialog"));
+        c->expect(confirm && confirm->property("opened").toBool(), QStringLiteral("confirmation before export"));
+        c->expect(files && !files->property("visible").toBool(), QStringLiteral("no save dialog before confirming"));
+        if (auto* cancel = item(QStringLiteral("exportConfirmCancel"))) {
+            click(cancel);
+        }
+        later(300);
+    });
+    steps->push_back([=] {
+        QObject* confirm = window->findChild<QObject*>(QStringLiteral("exportConfirm"));
+        QObject* files = window->findChild<QObject*>(QStringLiteral("exportFileDialog"));
+        c->expect(confirm && !confirm->property("opened").toBool(), QStringLiteral("Cancel closes the confirmation"));
+        c->expect(files && !files->property("visible").toBool(), QStringLiteral("Cancel opens no save dialog"));
+        c->expect(slicing->exportMessage().isEmpty(), QStringLiteral("nothing written after Cancel"));
+        if (auto* button = item(QStringLiteral("exportButton"))) {
+            click(button);
+        }
+        later(300);
+    });
+    steps->push_back([=] {
+        if (auto* anyway = item(QStringLiteral("exportAnyway"))) {
+            click(anyway);
+        }
+        later(300);
+    });
+    steps->push_back([=] {
+        QObject* files = window->findChild<QObject*>(QStringLiteral("exportFileDialog"));
+        c->expect(files && files->property("visible").toBool(), QStringLiteral("Export anyway opens the save dialog"));
+        if (files) {
+            QMetaObject::invokeMethod(files, "reject");
+        }
+        // The minimum island size: detection again on the kept slice, no new slice.
+        *jobs = slicing->jobsStarted();
+        prefs->setViewIslandMinPixels(100);
+        waitFor([=] { return slicing->islandMinPixels() == 100; }, 20000,
+                QStringLiteral("islands re-detected with the new minimum size"));
+    });
+    steps->push_back([=] {
+        c->expect(slicing->jobsStarted() == *jobs, QStringLiteral("minimum size change does not slice again"));
+        prefs->setViewIslandMinPixels(2);
+        waitFor([=] { return slicing->islandMinPixels() == 2; }, 20000, QStringLiteral("minimum size restored"));
+    });
+    // A click on the islands warning: Supports mode, the lowest island framed, islands shown at once.
+    steps->push_back([=] {
+        *jobs = slicing->jobsStarted();
+        auto* warn = item(QStringLiteral("check_islands"));
+        c->expect(warn && warn->isEnabled(), QStringLiteral("islands warning clickable"));
+        if (warn) {
+            click(warn);
+        }
+        later(300);
+    });
+    steps->push_back([=] {
+        c->expect(window->property("mode").toString() == QStringLiteral("supports"),
+                  QStringLiteral("switched to Supports (%1)").arg(window->property("mode").toString()));
+        const auto t = viewport->camera().target();
+        const QVector3D target(float(t.x), float(t.y), float(t.z));
+        c->expect((target - *islandAt).length() < 0.5f,
+                  QStringLiteral("island framed (target %1 %2 %3)").arg(t.x).arg(t.y).arg(t.z));
+        c->expect(islands->checked() && islands->count() == int(slicing->islands().size()),
+                  QStringLiteral("islands shown at once in Supports (%1)").arg(islands->count()));
+        c->expect(slicing->jobsStarted() == *jobs, QStringLiteral("no slice for the Supports mode"));
+        // Back on the plate, then beyond the right edge: the volume check.
+        transform->setKeepOnPlate(true);
+        const auto plate = PrinterController::instance()->current().buildVolume();
+        transform->setPosition(0, plate.width / 2);
+        window->setProperty("mode", QStringLiteral("slice"));
+        waitFor([=] { return ready() && check(QStringLiteral("volume")).value(QStringLiteral("count")).toInt() == 1; },
+                60000, QStringLiteral("model beyond the edge re-sliced with a volume warning"));
+    });
+    steps->push_back([=] {
+        c->expect(check(QStringLiteral("islands")).value(QStringLiteral("ok")).toBool(),
+                  QStringLiteral("no islands with the model on the plate"));
+        scene->clearSelection();
+        auto* warn = item(QStringLiteral("check_volume"));
+        c->expect(warn && warn->isEnabled(), QStringLiteral("volume warning clickable"));
+        if (warn) {
+            click(warn);
+        }
+        later(300);
+    });
+    steps->push_back([=] {
+        c->expect(window->property("mode").toString() == QStringLiteral("transform"),
+                  QStringLiteral("switched to Transform (%1)").arg(window->property("mode").toString()));
+        const auto& sel = scene->scene().selection();
+        c->expect(sel.size() == 1 && sel.front() == scene->scene().objects().front().id,
+                  QStringLiteral("the model outside is selected"));
         later(100);
     });
     (*next)();

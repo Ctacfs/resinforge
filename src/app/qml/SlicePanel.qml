@@ -13,6 +13,13 @@ Pane {
     padding: 8
 
     readonly property string separatorId: "__separator__"
+    signal goToCheck(string id)
+
+    function openExportDialog() {
+        exportFileDialog.selectedFile = "file:///" + Slicing.suggestedFileName
+        exportFileDialog.open()
+    }
+
     property string pendingSelection: ""
     property string message: ""
     property bool messageIsError: false
@@ -42,6 +49,8 @@ Pane {
         property string key
         property string label
         property string unit
+        // "speed": shown in the Preferences speed unit (stored in mm/s).
+        property string unitKind
         property int decimals: 2
         property real step: 0.1
         // Shown with its value but disabled when the current printer cannot use it.
@@ -89,11 +98,12 @@ Pane {
                 Layout.preferredWidth: 90
                 decimals: row.decimals
                 step: row.step
+                unitKind: row.unitKind
                 value: Resins.values[row.key] === undefined ? 0 : Resins.values[row.key]
                 color: Resins.fieldErrors[row.key] !== undefined ? "#ff8a80" : palette.text
                 onCommitted: v => Resins.setField(row.key, v)
             }
-            Label { text: row.unit; opacity: 0.7; Layout.preferredWidth: 36 }
+            Label { text: row.unitKind === "speed" ? Preferences.speedLabel : row.unit; opacity: 0.7; Layout.preferredWidth: 44 }
         }
         Label {
             Layout.fillWidth: true
@@ -261,9 +271,10 @@ Pane {
                 onClicked: {
                     if (Slicing.exporting) {
                         Slicing.cancelExport()
+                    } else if (Slicing.exportWarnings.length > 0) {
+                        exportConfirm.open()
                     } else {
-                        exportFileDialog.selectedFile = "file:///" + Slicing.suggestedFileName
-                        exportFileDialog.open()
+                        root.openExportDialog()
                     }
                 }
                 ToolTip.visible: hovered && Slicing.exportBlocker !== ""
@@ -287,8 +298,45 @@ Pane {
             wrapMode: Text.Wrap
             font.pixelSize: 12
         }
+        Dialog {
+            id: exportConfirm
+            objectName: "exportConfirm"
+            parent: Overlay.overlay
+            anchors.centerIn: parent
+            modal: true
+            title: qsTr("Export with warnings?")
+            width: Math.min(460, parent ? parent.width - 40 : 460)
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 6
+                Repeater {
+                    model: Slicing.exportWarnings
+                    delegate: Label {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        text: "⚠  " + modelData
+                        color: "#ffcc80"
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+            footer: DialogButtonBox {
+                Button {
+                    objectName: "exportAnyway"
+                    text: qsTr("Export anyway")
+                    DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                }
+                Button {
+                    objectName: "exportConfirmCancel"
+                    text: qsTr("Cancel")
+                    DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                }
+            }
+            onAccepted: root.openExportDialog()
+        }
         FileDialog {
             id: exportFileDialog
+            objectName: "exportFileDialog"
             title: qsTr("Export for the printer")
             fileMode: FileDialog.SaveFile
             nameFilters: [qsTr("%1 files (*.%2)").arg(Slicing.outputExtension.toUpperCase()).arg(Slicing.outputExtension)]
@@ -329,22 +377,48 @@ Pane {
             Label { text: qsTr("Print time"); opacity: 0.7 }
             Label { text: Slicing.stats.printTime || ""; font.bold: true }
             Label { text: qsTr("Layers"); opacity: 0.7 }
-            Label { text: qsTr("%1 · %2 mm").arg(Slicing.stats.layers || 0).arg(Number(Slicing.stats.heightMm || 0).toFixed(2)) }
+            Label { text: Preferences.lengthUnit < 0 ? "" : qsTr("%1 · %2").arg(Slicing.stats.layers || 0).arg(Preferences.formatLength(Number(Slicing.stats.heightMm || 0), 2)) }
             Label { text: qsTr("Resin"); opacity: 0.7 }
             Label { text: qsTr("%1 ml").arg(Number(Slicing.stats.volumeMl || 0).toFixed(2)) }
             Label { text: qsTr("Largest layer"); opacity: 0.7 }
-            Label { text: qsTr("%1 mm²").arg(Number(Slicing.stats.largestAreaMm2 || 0).toFixed(1)) }
+            Label { text: Preferences.lengthUnit < 0 ? "" : Preferences.formatArea(Number(Slicing.stats.largestAreaMm2 || 0), 1) }
             Label { text: qsTr("Sliced in"); opacity: 0.7 }
             Label { text: qsTr("%1 s").arg(Number(Slicing.stats.sliceSeconds || 0).toFixed(2)); opacity: 0.7 }
         }
+        // Checks before export: ✓ or ⚠ with a count; a click on a warning goes to where it is fixed.
         Label {
-            objectName: "trappedWarning"
+            text: qsTr("Checks")
+            font.bold: true
+            visible: Slicing.hasResult
+            Layout.topMargin: 4
+        }
+        ColumnLayout {
+            objectName: "checksList"
             Layout.fillWidth: true
-            visible: Slicing.hasResult && (Slicing.stats.trapped || 0) > 0
-            text: qsTr("⚠ %n closed cavity(ies) in hollowed models: resin stays trapped without a drain hole", "",
-                       Slicing.stats.trapped || 0)
-            color: "#ffcc80"
-            wrapMode: Text.Wrap
+            visible: Slicing.hasResult
+            spacing: 0
+            opacity: Slicing.outdated || Slicing.busy ? 0.55 : 1
+            Repeater {
+                model: Slicing.checks
+                delegate: ItemDelegate {
+                    required property var modelData
+                    objectName: "check_" + modelData.id
+                    Layout.fillWidth: true
+                    padding: 2
+                    leftPadding: 4
+                    enabled: !modelData.ok && modelData.known
+                    contentItem: Label {
+                        text: (modelData.ok ? "✓  " : modelData.known ? "⚠  " : "…  ") + modelData.text
+                        color: modelData.ok ? "#a5d6a7" : modelData.known ? "#ffcc80" : palette.windowText
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 12
+                    }
+                    onClicked: root.goToCheck(modelData.id)
+                    ToolTip.visible: hovered && enabled
+                    ToolTip.text: qsTr("Show it")
+                    ToolTip.delay: 500
+                }
+            }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: palette.mid; Layout.topMargin: 4; Layout.bottomMargin: 2 }
 
@@ -499,16 +573,16 @@ Pane {
                     ParamRow { key: "bottomExposureS"; label: qsTr("Exposure"); unit: qsTr("s"); decimals: 1; step: 1 }
                     ParamRow { key: "bottomLightOffS"; label: qsTr("Light-off delay"); unit: qsTr("s"); decimals: 1; step: 0.5 }
                     ParamRow { key: "bottomLiftHeightMm"; label: qsTr("Lift height"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
-                    ParamRow { key: "bottomLiftSpeedMmS"; label: qsTr("Lift speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "bottomLiftSpeedMmS"; label: qsTr("Lift speed"); unitKind: "speed"; decimals: 1; step: 0.1 }
                     ParamRow { key: "bottomLift2HeightMm"; label: qsTr("Lift height 2"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
                     ParamRow {
-                        key: "bottomLift2SpeedMmS"; label: qsTr("Lift speed 2"); unit: qsTr("mm/s"); decimals: 1; step: 0.1
+                        key: "bottomLift2SpeedMmS"; label: qsTr("Lift speed 2"); unitKind: "speed"; decimals: 1; step: 0.1
                         dimmed: !root.isSet("bottomLift2HeightMm")
                         dimmedHint: qsTr("Used when Lift height 2 is set")
                     }
-                    ParamRow { key: "bottomRetractSpeedMmS"; label: qsTr("Retract speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "bottomRetractSpeedMmS"; label: qsTr("Retract speed"); unitKind: "speed"; decimals: 1; step: 0.1 }
                     ParamRow { key: "bottomRetract2HeightMm"; label: qsTr("Retract height 2"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
-                    ParamRow { key: "bottomRetract2SpeedMmS"; label: qsTr("Retract speed 2"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "bottomRetract2SpeedMmS"; label: qsTr("Retract speed 2"); unitKind: "speed"; decimals: 1; step: 0.1 }
                 }
                 PanelSection {
                     title: qsTr("Normal layers")
@@ -516,16 +590,16 @@ Pane {
                     ParamRow { key: "normalExposureS"; label: qsTr("Exposure"); unit: qsTr("s"); decimals: 2; step: 0.1 }
                     ParamRow { key: "normalLightOffS"; label: qsTr("Light-off delay"); unit: qsTr("s"); decimals: 1; step: 0.5 }
                     ParamRow { key: "normalLiftHeightMm"; label: qsTr("Lift height"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
-                    ParamRow { key: "normalLiftSpeedMmS"; label: qsTr("Lift speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "normalLiftSpeedMmS"; label: qsTr("Lift speed"); unitKind: "speed"; decimals: 1; step: 0.1 }
                     ParamRow { key: "normalLift2HeightMm"; label: qsTr("Lift height 2"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
                     ParamRow {
-                        key: "normalLift2SpeedMmS"; label: qsTr("Lift speed 2"); unit: qsTr("mm/s"); decimals: 1; step: 0.1
+                        key: "normalLift2SpeedMmS"; label: qsTr("Lift speed 2"); unitKind: "speed"; decimals: 1; step: 0.1
                         dimmed: !root.isSet("normalLift2HeightMm")
                         dimmedHint: qsTr("Used when Lift height 2 is set")
                     }
-                    ParamRow { key: "retractSpeedMmS"; label: qsTr("Retract speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "retractSpeedMmS"; label: qsTr("Retract speed"); unitKind: "speed"; decimals: 1; step: 0.1 }
                     ParamRow { key: "normalRetract2HeightMm"; label: qsTr("Retract height 2"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
-                    ParamRow { key: "retract2SpeedMmS"; label: qsTr("Retract speed 2"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "retract2SpeedMmS"; label: qsTr("Retract speed 2"); unitKind: "speed"; decimals: 1; step: 0.1 }
                 }
                 PanelSection {
                     title: qsTr("Size compensation")

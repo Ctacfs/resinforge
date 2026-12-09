@@ -117,6 +117,11 @@ preview of one layer: the layer slider on the right edge of the view (or ↑/↓
 slider), wheel zoom towards the cursor, drag to pan, double-click to fit. The slider's label and the info line show
 when the layer is finished ("after 1 h 12 min of 2 h 43 min", from the print time model, updated on resin edits).
 
+*Checks* above the export list what can spoil the print, each with ✓ or ⚠ and a count: models outside the build
+volume (parts outside are cut), unsupported islands (found on every slice, with the minimum size from the View block),
+closed cavities, invalid supports (not sliced) and steep supports. A click on a warning switches to the mode where it
+is fixed and points at the first problem. Exporting with warnings (steep supports aside) asks for confirmation first.
+
 *Export .pwma…* writes the sliced result for the printer (Anycubic Photon Mono 4K: `.pwma`, file version
 516) in the background; the file layout follows UVtools' implementation and opens in UVtools. Layers keep
 16 grey levels (the format's limit); the printer profile's mirroring is applied (the built-in Mono 4K mirrors
@@ -267,6 +272,10 @@ Changes are previewed immediately; OK or Apply saves them (Cancel reverts) to th
 (Linux: `~/.config/ResinForge/ResinForge.conf`, macOS: `~/Library/Preferences/`, Windows: the
 registry under `HKEY_CURRENT_USER\Software\ResinForge`). Use `--config <file>` to work with a separate
 settings file instead. Invalid values fall back to defaults; settings never leave your machine.
+The *Units* section chooses how lengths (millimeters or inches) and speeds (mm/s or mm/min) are shown and typed:
+model, plate, support and hollowing lengths and the rulers follow it, while layer height, lift/retract heights,
+compensations and the pixel size stay in millimeters, as in other resin slicers. Profiles, projects and exported
+files always keep millimeters and mm/s.
 The *Models* section sets the default unit for STL files (which carry none) and the spacing used by
 Arrange and when placing new models.
 

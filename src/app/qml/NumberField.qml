@@ -8,16 +8,55 @@ import QtQuick.Controls
 TextField {
     id: root
 
+    // `value`, `decimals`, `step` and the committed value are in stored units (mm, mm/s). With a unitKind of
+    // "length" or "speed" the field shows and takes the Preferences display unit (inch, mm/min) and converts back.
     property real value: 0
     property int decimals: 2
     property real step: 1
+    property string unitKind: ""
     property bool editingText: false
 
     signal committed(real value)
 
+    // Untyped on purpose (no qmlcachegen C++ for these; see SlicePanel.isSupported).
+    function toShown(v) {
+        if (unitKind === "length")
+            return Preferences.showLength(v)
+        if (unitKind === "speed")
+            return Preferences.showSpeed(v)
+        return v
+    }
+    function toStored(v) {
+        if (unitKind === "length")
+            return Preferences.typedLength(v)
+        if (unitKind === "speed")
+            return Preferences.typedSpeed(v)
+        return v
+    }
+    function shownDecimals() {
+        // Read the unit so a unit change re-formats the text.
+        const u = Preferences.lengthUnit + Preferences.speedUnit
+        if (unitKind === "length")
+            return Preferences.lengthDecimals(decimals)
+        if (unitKind === "speed")
+            return Preferences.speedDecimals(decimals)
+        return decimals + 0 * u
+    }
+    function shownStep() {
+        if (unitKind === "length")
+            return Preferences.lengthStep(step)
+        if (unitKind === "speed")
+            return Preferences.speedStep(step)
+        return step
+    }
     function format(v) {
-        const s = Number(v).toFixed(decimals)
-        return s === "-" + Number(0).toFixed(decimals) ? Number(0).toFixed(decimals) : s
+        const d = shownDecimals()
+        const s = Number(toShown(v)).toFixed(d)
+        return s === "-" + Number(0).toFixed(d) ? Number(0).toFixed(d) : s
+    }
+    function reformat() {
+        if (!editingText)
+            text = format(value)
     }
     function parsed() {
         const t = text.trim().replace(",", ".")
@@ -40,12 +79,18 @@ TextField {
             return
         }
         text = format(value) // shown until the owner reports the applied value
-        committed(v)
+        committed(toStored(v))
     }
     function stepBy(direction, modifiers) {
-        const base = editingText && !isNaN(parsed()) ? parsed() : value
+        const base = editingText && !isNaN(parsed()) ? parsed() : toShown(value)
         editingText = false
-        committed(base + direction * step * ((modifiers & Qt.ShiftModifier) ? 10 : 1))
+        committed(toStored(base + direction * shownStep() * ((modifiers & Qt.ShiftModifier) ? 10 : 1)))
+    }
+
+    Connections {
+        target: Preferences
+        enabled: root.unitKind !== ""
+        function onUnitsChanged() { root.reformat() }
     }
 
     text: format(value)
@@ -54,7 +99,8 @@ TextField {
     implicitWidth: 90
     rightPadding: arrows.width + 6
 
-    onValueChanged: if (!editingText) text = format(value)
+    onValueChanged: reformat()
+    onDecimalsChanged: reformat()
     onTextEdited: editingText = true
     onAccepted: commit()
     onEditingFinished: commit()

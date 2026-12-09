@@ -44,15 +44,15 @@ ScrollView {
                 anchors.fill: parent
                 columns: 3
                 Label { text: qsTr("Spacing between models") }
-                SpinBox {
+                NumberField {
                     objectName: "modelSpacingSpin"
-                    from: 0
-                    to: Preferences.maxModelSpacing
-                    value: Math.round(Preferences.modelSpacing)
-                    editable: true
-                    onValueModified: Preferences.modelSpacing = value
+                    decimals: 0
+                    step: 1
+                    unitKind: "length"
+                    value: Preferences.modelSpacing
+                    onCommitted: v => Preferences.modelSpacing = Math.max(0, Math.min(Preferences.maxModelSpacing, v))
                 }
-                Label { text: qsTr("mm"); opacity: 0.7 }
+                Label { text: Preferences.lengthLabel; opacity: 0.7 }
                 Label {
                     Layout.columnSpan: 3
                     Layout.fillWidth: true

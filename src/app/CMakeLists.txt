@@ -34,6 +34,7 @@ qt_add_qml_module(resinforge
         qml/MousePage.qml
         qml/ModelsPage.qml
         qml/ProjectPage.qml
+        qml/UnitsPage.qml
         qml/FactorSlider.qml
         qml/AxisIndicator.qml
         qml/NumberField.qml

@@ -113,6 +113,12 @@ void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContro
 void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinController* resins,
                           SliceController* slicing, const QString& screenshot);
 
+// --self-test-export-checks: needs one model (sphere) and isolated --config/--profiles-dir/--recovery-dir. Checks
+// section: clean slice all ✓, lifted model's island ⚠ and click to Supports (framed, islands shown at once), minimum
+// island size change without slicing, model beyond the edge ⚠ and click to Transform, export confirmation; exit 0/1.
+void runExportChecksSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
+                             SliceController* slicing, const QString& screenshot);
+
 // --self-test-view: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
 // View block: hide / fade each category (pixel checks), buttons in the panel, persistence, clicks through
 // hidden supports, hidden models not clickable, slicing unaffected, no vertex upload on toggles; exit 0/1.

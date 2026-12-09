@@ -206,6 +206,12 @@ int main(int argc, char* argv[])
                        "check; screenshot, exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(autoSliceTestOption);
+    QCommandLineOption exportChecksTestOption(
+        QStringLiteral("self-test-export-checks"),
+        QStringLiteral("Development: checks before export in the Slice mode (islands, volume, navigation, "
+                       "confirmation); screenshot, exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(exportChecksTestOption);
     QCommandLineOption supportEditingTestOption(
         QStringLiteral("self-test-support-editing"),
         QStringLiteral("Development: island check, tip drag, G move, apply to selected, "
@@ -481,6 +487,12 @@ int main(int argc, char* argv[])
     if (parser.isSet(autoSliceTestOption) && !engine.rootObjects().isEmpty()) {
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runAutoSliceSelfTest(window, &scene, &resins, &slicing, parser.value(autoSliceTestOption));
+        }
+    }
+    if (parser.isSet(exportChecksTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runExportChecksSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
+                                    &slicing, parser.value(exportChecksTestOption));
         }
     }
     if (parser.isSet(panelsTestOption) && !engine.rootObjects().isEmpty()) {
