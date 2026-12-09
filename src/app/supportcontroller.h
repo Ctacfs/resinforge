@@ -120,6 +120,9 @@ public:
     // Removes all supports of the selected models (all models without a selection).
     Q_INVOKABLE void clearSupports();
     Q_INVOKABLE void selectProfile(const QString& id);
+    // Selects every invalid (or, with `steep`, every steep) support of all models; returns the contact point of
+    // the first one, or nothing when there is none.
+    std::optional<resinforge::core::Vec3d> selectProblems(bool steep);
     Q_INVOKABLE bool setField(const QString& key, double value);
     Q_INVOKABLE void resetEdits();
     Q_INVOKABLE QVariantMap saveProfile();

@@ -491,7 +491,15 @@ ApplicationWindow {
                 TransformPanel {}
                 HollowPanel {}
                 SupportPanel {}
-                SlicePanel {}
+                SlicePanel {
+                    // A click on a check's warning: the mode where it is fixed, then point at the problem.
+                    onGoToCheck: id => {
+                        const m = Slicing.checkMode(id)
+                        if (m !== "")
+                            window.mode = m
+                        Slicing.goToCheck(id)
+                    }
+                }
             }
         }
 

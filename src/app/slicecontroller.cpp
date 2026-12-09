@@ -1,5 +1,6 @@
 #include "slicecontroller.h"
 
+#include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
 #include "resinforge/core/formats/anycubic.hpp"
@@ -12,6 +13,7 @@
 #include <QQmlEngine>
 #include <QSaveFile>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 using namespace resinforge;
@@ -36,6 +38,13 @@ struct SliceController::Job
     std::stop_source stop;
     std::atomic<bool> done{false};
     Fingerprint fingerprint;
+    std::jthread thread; // last member: joined first on destruction
+};
+
+struct SliceController::DetectJob
+{
+    std::stop_source stop;
+    std::atomic<bool> done{false};
     std::jthread thread; // last member: joined first on destruction
 };
 
@@ -80,6 +89,22 @@ SliceController::SliceController(SceneController* scene, PrinterController* prin
         }
     });
     connect(this, &SliceController::resultChanged, this, &SliceController::exportChanged);
+    // Checks follow the result, the scene (volume), the supports and the minimum island size.
+    connect(this, &SliceController::resultChanged, this, &SliceController::checksChanged);
+    connect(this, &SliceController::outdatedChanged, this, &SliceController::checksChanged);
+    if (scene) {
+        connect(scene, &SceneController::objectsChanged, this, &SliceController::checksChanged);
+    }
+    if (SupportController* supports = SupportController::instance()) {
+        connect(supports, &SupportController::countsChanged, this, &SliceController::checksChanged);
+    }
+    if (Preferences* prefs = Preferences::instance()) {
+        connect(prefs, &Preferences::viewChanged, this, [this] {
+            if (m_result && m_islandMinPixels >= 0 && wantedMinPixels() != m_islandMinPixels) {
+                detectIslands();
+            }
+        });
+    }
     connect(this, &SliceController::outdatedChanged, this, &SliceController::exportChanged);
     connect(this, &SliceController::stateChanged, this, &SliceController::exportChanged);
     if (printers) {
@@ -175,7 +200,8 @@ void SliceController::scheduleAuto()
     }
 }
 
-void SliceController::adopt(std::shared_ptr<const core::SliceResult> result, const Fingerprint& fp)
+void SliceController::adopt(std::shared_ptr<const core::SliceResult> result, const Fingerprint& fp,
+                            std::vector<core::Island> islands, int islandMinPixels)
 {
     if (!result || !(fp == fingerprint()) || (m_result && m_resultFingerprint == fp)) {
         return;
@@ -187,12 +213,161 @@ void SliceController::adopt(std::shared_ptr<const core::SliceResult> result, con
         stopJob(); // the same slice is already made
     }
     m_autoTimer.stop();
-    setResult(std::move(result), fp);
+    setResult(std::move(result), fp, std::move(islands), islandMinPixels);
     emit stateChanged();
+    if (m_islandMinPixels != wantedMinPixels()) {
+        detectIslands(); // adopted without islands, or for another minimum size
+    }
+}
+
+int SliceController::wantedMinPixels() const
+{
+    const Preferences* prefs = Preferences::instance();
+    return prefs ? prefs->view().islandMinPixels : core::IslandOptions{}.minPixels;
+}
+
+void SliceController::detectIslands()
+{
+    std::erase_if(m_retiredDetects, [](const std::shared_ptr<DetectJob>& j) { return j->done.load(); });
+    if (m_detect) {
+        m_detect->stop.request_stop();
+        m_retiredDetects.push_back(std::move(m_detect));
+        m_detect.reset();
+    }
+    if (!m_result) {
+        return;
+    }
+    auto job = std::make_shared<DetectJob>();
+    m_detect = job;
+    const int minPixels = wantedMinPixels();
+    QPointer<SliceController> self(this);
+    DetectJob* raw = job.get();
+    job->thread = std::jthread([raw, slice = m_result, minPixels, self] {
+        const std::stop_token stop = raw->stop.get_token();
+        core::IslandOptions options;
+        options.minPixels = minPixels;
+        std::vector<core::Island> found = core::findIslands(*slice, options, stop);
+        raw->done = true;
+        if (stop.stop_requested() || !self) {
+            return;
+        }
+        QMetaObject::invokeMethod(
+            self.data(),
+            [self, raw, slice, found = std::move(found), minPixels]() mutable {
+                if (!self || !self->m_detect || self->m_detect.get() != raw || self->m_result != slice) {
+                    return; // superseded
+                }
+                self->m_retiredDetects.push_back(std::move(self->m_detect));
+                self->m_detect.reset();
+                self->m_islands = std::move(found);
+                self->m_islandMinPixels = minPixels;
+                emit self->checksChanged();
+                emit self->islandsDetected();
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+QVariantList SliceController::checks() const
+{
+    QVariantList out;
+    if (!m_result) {
+        return out;
+    }
+    auto add = [&out](const QString& id, int count, const QString& okText, const QString& warnText, bool confirm,
+                      bool known = true) {
+        out.push_back(QVariantMap{{QStringLiteral("id"), id},
+                                  {QStringLiteral("ok"), known && count == 0},
+                                  {QStringLiteral("known"), known},
+                                  {QStringLiteral("count"), count},
+                                  {QStringLiteral("text"), count == 0 ? okText : warnText},
+                                  {QStringLiteral("confirm"), confirm && known && count > 0}});
+    };
+    int outside = 0;
+    if (m_scene) {
+        for (const core::SceneObject& o : m_scene->scene().objects()) {
+            if (m_scene->violations(o) != core::kInsideVolume) {
+                ++outside;
+            }
+        }
+    }
+    add(QStringLiteral("volume"), outside, tr("All models inside the build volume"),
+        tr("%n model(s) outside the build volume: parts outside are cut", "", outside), true);
+    const bool islandsKnown = m_islandMinPixels >= 0;
+    const int islands = static_cast<int>(m_islands.size());
+    add(QStringLiteral("islands"), islands, islandsKnown ? tr("No unsupported islands") : tr("Checking islands…"),
+        tr("%n unsupported island(s)", "", islands), true, islandsKnown);
+    const int cavities = static_cast<int>(m_result->trapped.size());
+    add(QStringLiteral("cavities"), cavities, tr("No closed cavities"),
+        tr("%n closed cavity(ies): resin stays trapped without a drain hole", "", cavities), true);
+    const SupportController* supports = SupportController::instance();
+    const int invalid = supports ? supports->invalidCount() : 0;
+    add(QStringLiteral("invalidSupports"), invalid, tr("No invalid supports"),
+        tr("%n invalid support(s): not sliced", "", invalid), true);
+    const int steep = supports ? supports->steepCount() : 0;
+    add(QStringLiteral("steepSupports"), steep, tr("No steep supports"),
+        tr("%n steep support(s): may print less reliably", "", steep), false);
+    return out;
+}
+
+QStringList SliceController::exportWarnings() const
+{
+    QStringList out;
+    for (const QVariant& v : checks()) {
+        const QVariantMap m = v.toMap();
+        if (m.value(QStringLiteral("confirm")).toBool()) {
+            out.push_back(m.value(QStringLiteral("text")).toString());
+        }
+    }
+    return out;
+}
+
+QString SliceController::checkMode(const QString& id) const
+{
+    if (id == QLatin1String("volume")) {
+        return QStringLiteral("transform");
+    }
+    if (id == QLatin1String("islands") || id == QLatin1String("invalidSupports") ||
+        id == QLatin1String("steepSupports")) {
+        return QStringLiteral("supports");
+    }
+    if (id == QLatin1String("cavities")) {
+        return QStringLiteral("hollow");
+    }
+    return {};
+}
+
+void SliceController::goToCheck(const QString& id)
+{
+    if (id == QLatin1String("volume") && m_scene) {
+        for (const core::SceneObject& o : m_scene->scene().objects()) {
+            if (m_scene->violations(o) != core::kInsideVolume) {
+                m_scene->selectObject(o.id, Qt::NoModifier);
+                return;
+            }
+        }
+    } else if (id == QLatin1String("islands") && !m_islands.empty()) {
+        const core::Vec3d c = m_islands.front().center; // the lowest island
+        emit focusRequested(QVector3D(float(c.x), float(c.y), float(c.z)));
+    } else if (id == QLatin1String("cavities") && m_result && !m_result->trapped.empty()) {
+        const core::Vec3d c = m_result->trapped.front().center;
+        emit focusRequested(QVector3D(float(c.x), float(c.y), float(c.z)));
+    } else if (id == QLatin1String("invalidSupports") || id == QLatin1String("steepSupports")) {
+        if (SupportController* supports = SupportController::instance()) {
+            if (const auto first = supports->selectProblems(id == QLatin1String("steepSupports"))) {
+                emit focusRequested(QVector3D(float(first->x), float(first->y), float(first->z)));
+            }
+        }
+    }
 }
 
 SliceController::~SliceController()
 {
+    if (m_detect) {
+        m_detect->stop.request_stop();
+    }
+    m_detect.reset();
+    m_retiredDetects.clear();
     stopJob();
     m_retired.clear(); // joins
     if (m_export) {
@@ -348,23 +523,35 @@ void SliceController::startSlice()
     auto job = std::make_shared<Job>();
     job->fingerprint = fingerprint();
     core::SliceInput input = makeInput();
+    const int minPixels = wantedMinPixels();
     m_job = job;
     ++m_jobsStarted;
     m_message.clear();
     m_progressValue = 0;
     QPointer<SliceController> self(this);
     Job* raw = job.get();
-    job->thread = std::jthread([raw, input = std::move(input), self] {
-        auto result = core::slice(input, &raw->progress, raw->stop.get_token());
+    job->thread = std::jthread([raw, input = std::move(input), self, minPixels] {
+        const std::stop_token stop = raw->stop.get_token();
+        auto result = core::slice(input, &raw->progress, stop);
         std::shared_ptr<core::SliceResult> shared =
             result ? std::make_shared<core::SliceResult>(std::move(*result)) : nullptr;
+        // Islands for the checks, before the result is shown.
+        std::vector<core::Island> islands;
+        if (shared && !stop.stop_requested()) {
+            const auto t0 = std::chrono::steady_clock::now();
+            core::IslandOptions options;
+            options.minPixels = minPixels;
+            islands = core::findIslands(*shared, options, stop);
+            qInfo("slice: %zu islands (detection %.0f ms)", islands.size(),
+                  std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        }
         raw->done = true;
         if (self) {
             QMetaObject::invokeMethod(
                 self.data(),
-                [self, raw, shared] {
+                [self, raw, shared, islands = std::move(islands), minPixels]() mutable {
                     if (self) {
-                        self->finish(raw, shared);
+                        self->finish(raw, shared, std::move(islands), minPixels);
                     }
                 },
                 Qt::QueuedConnection);
@@ -375,7 +562,8 @@ void SliceController::startSlice()
     emit progressChanged();
 }
 
-void SliceController::finish(Job* job, std::shared_ptr<core::SliceResult> result)
+void SliceController::finish(Job* job, std::shared_ptr<core::SliceResult> result, std::vector<core::Island> islands,
+                             int minPixels)
 {
     if (!m_job || m_job.get() != job) {
         std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
@@ -393,15 +581,23 @@ void SliceController::finish(Job* job, std::shared_ptr<core::SliceResult> result
         emit sliceFinished(false);
         return;
     }
-    setResult(result, fp);
+    setResult(result, fp, std::move(islands), minPixels);
     emit stateChanged();
     emit sliceFinished(true);
     std::erase_if(m_retired, [](const std::shared_ptr<Job>& j) { return j->done.load(); });
     scheduleAuto(); // the scene may have changed while slicing
 }
 
-void SliceController::setResult(std::shared_ptr<const core::SliceResult> result, const Fingerprint& fp)
+void SliceController::setResult(std::shared_ptr<const core::SliceResult> result, const Fingerprint& fp,
+                                std::vector<core::Island> islands, int minPixels)
 {
+    if (m_detect) {
+        m_detect->stop.request_stop();
+        m_retiredDetects.push_back(std::move(m_detect));
+        m_detect.reset();
+    }
+    m_islands = std::move(islands);
+    m_islandMinPixels = minPixels;
     m_result = result;
     m_resultFingerprint = fp;
     m_message.clear();
