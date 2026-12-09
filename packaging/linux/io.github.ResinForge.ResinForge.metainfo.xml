@@ -24,7 +24,7 @@
     <mediatype>application/x-resinforge-project</mediatype>
   </provides>
   <releases>
-    <release version="0.1.0-alpha.1" date="2026-12-09" type="development">
+    <release version="0.1.0-alpha.1" date="2026-12-10" type="development">
       <description>
         <p>First alpha: Anycubic Photon Mono 4K (.pwma), supports, hollowing, slicing and export.</p>
       </description>
