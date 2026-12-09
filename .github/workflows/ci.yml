@@ -72,6 +72,7 @@ jobs:
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_MIN_VERSION }}
+          aqtversion: "==3.3.0" # older aqtinstall misses Qt 6.12 for Windows
           host: linux
           target: desktop
           arch: linux_gcc_64
@@ -94,6 +95,7 @@ jobs:
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_MIN_VERSION }}
+          aqtversion: "==3.3.0" # older aqtinstall misses Qt 6.12 for Windows
           host: windows
           target: desktop
           arch: win64_msvc2022_64
@@ -126,6 +128,7 @@ jobs:
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_MACOS_VERSION }}
+          aqtversion: "==3.3.0" # older aqtinstall misses Qt 6.12 for Windows
           host: mac
           target: desktop
           arch: clang_64
