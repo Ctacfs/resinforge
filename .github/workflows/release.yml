@@ -23,8 +23,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Packages bundle current Qt (the minimum to build is guarded by CI's linux-qt-min).
+  # Packages bundle current Qt (the minimum to build is guarded by CI's linux-qt-min). Windows: 6.10.2 while
+  # download.qt.io fails to serve the Windows repository metadata (2026-12-09); set it back to QT_VERSION later.
   QT_VERSION: "6.12.1"
+  QT_VERSION_WINDOWS: "6.10.2"
   CTEST_OUTPUT_ON_FAILURE: "1"
 
 jobs:
@@ -94,7 +96,7 @@ jobs:
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
-          aqtversion: "==3.3.0" # older aqtinstall misses Qt 6.12 for Windows
+          aqtversion: "==3.3.0" # pinned, newer than the action default
           host: linux
           target: desktop
           arch: linux_gcc_64
@@ -200,8 +202,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
-          version: ${{ env.QT_VERSION }}
-          aqtversion: "==3.3.0" # older aqtinstall misses Qt 6.12 for Windows
+          version: ${{ env.QT_VERSION_WINDOWS }}
+          aqtversion: "==3.3.0" # pinned, newer than the action default
           host: windows
           target: desktop
           arch: win64_msvc2022_64
