@@ -314,13 +314,14 @@ QString HollowController::activeDepth() const
     if (!h) {
         return {};
     }
+    auto length = [](double mm, int decimals) { return Preferences::lengthText(mm, decimals); };
     if (!h->through) {
-        return tr("Manual: %1 mm").arg(h->depth, 0, 'f', 1);
+        return tr("Manual: %1").arg(length(h->depth, 1));
     }
     bool found = true;
     const core::DrainHole r = resolved(*o, *h, m_scene->worldTransform(*o).linear, &found);
-    return found ? tr("Through: %1 mm").arg(r.depth, 0, 'f', 1)
-                 : tr("Through: no inner surface within %1 mm").arg(core::HollowState::kMaxDepth, 0, 'f', 0);
+    return found ? tr("Through: %1").arg(length(r.depth, 1))
+                 : tr("Through: no inner surface within %1").arg(length(core::HollowState::kMaxDepth, 0));
 }
 
 void HollowController::edit(core::ObjectId id, core::HollowState state, const std::string& key, bool gesture)
@@ -556,8 +557,8 @@ int HollowController::applyToSelected(const std::function<void(core::DrainHole&)
     if (changed > 0 && !gesture) {
         // A Through hole that found nothing: say so.
         setMessage(activeDepth().contains(QStringLiteral("no inner surface"))
-                       ? tr("No inner surface within %1 mm: the hole is %1 mm deep")
-                             .arg(core::HollowState::kMaxDepth, 0, 'f', 0)
+                       ? tr("No inner surface within %1: the hole is %1 deep")
+                             .arg(Preferences::lengthText(core::HollowState::kMaxDepth, 0))
                        : QString());
     }
     return changed;
@@ -720,8 +721,8 @@ void HollowController::click(core::Vec3d origin, core::Vec3d dir, bool ctrl)
         resolved(*placed, h, m_scene->worldTransform(*placed).linear, &found);
     }
     setMessage(found ? QString()
-                     : tr("No inner surface within %1 mm: the hole is %1 mm deep")
-                           .arg(core::HollowState::kMaxDepth, 0, 'f', 0));
+                     : tr("No inner surface within %1: the hole is %1 deep")
+                           .arg(Preferences::lengthText(core::HollowState::kMaxDepth, 0)));
     emit holeAdded(true);
 }
 

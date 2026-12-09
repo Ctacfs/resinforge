@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// Rulers along the top and left edges of the layer preview, in mm from the plate's front-left corner (X to the
+// Rulers along the top and left edges of the layer preview, in the Preferences length unit (mm or inches) from the
+// plate's front-left corner (X to the
 // right, Y up). They follow the preview's zoom and pan; the cursor is marked on both and its position shown in the
 // corner where they meet.
 Item {
@@ -14,24 +15,21 @@ Item {
     readonly property real topSize: 20
     readonly property real leftSize: 34
     readonly property rect img: preview.imageRect
-    // Pixels per mm (0 without a result).
-    readonly property real scale: preview.plateWidthMm > 0 ? img.width / preview.plateWidthMm : 0
+    // Pixels per display unit (0 without a result).
+    readonly property real scale: preview.plateWidthMm > 0 && Preferences.lengthUnit >= 0
+                                  ? img.width / preview.plateWidthMm / Preferences.showLength(1) : 0
     // Smallest step keeping labels at least 50 px apart.
-    readonly property real step: {
-        const steps = [0.1, 0.5, 1, 5, 10, 50, 100]
-        for (const s of steps)
-            if (s * scale >= 50)
-                return s
-        return 100
-    }
-    readonly property real cursorXmm: cursor ? (cursor.x - img.x) / scale : 0
-    readonly property real cursorYmm: cursor ? (img.y + img.height - cursor.y) / scale : 0
+    readonly property real step: Preferences.lengthUnit >= 0 ? Preferences.rulerStep(scale, 50) : 1
+    readonly property real cursorXmm: cursor ? Preferences.typedLength((cursor.x - img.x) / scale) : 0
+    readonly property real cursorYmm: cursor ? Preferences.typedLength((img.y + img.height - cursor.y) / scale) : 0
 
     function label(v) {
-        return step < 1 ? v.toFixed(1) : v.toFixed(0)
+        const d = step < 0.1 ? 2 : step < 1 ? 1 : 0
+        return v.toFixed(d)
     }
 
     onImgChanged: { top.requestPaint(); left.requestPaint() }
+    onStepChanged: { top.requestPaint(); left.requestPaint() }
     onCursorChanged: { top.requestPaint(); left.requestPaint() }
 
     Canvas {
@@ -134,7 +132,9 @@ Item {
         visible: root.cursor !== null && root.scale > 0
         x: root.leftSize + 6
         y: root.topSize + 4
-        text: qsTr("X %1  Y %2 mm").arg(root.cursorXmm.toFixed(2)).arg(root.cursorYmm.toFixed(2))
+        text: Preferences.lengthUnit < 0 ? "" : qsTr("X %1  Y %2 %3").arg(Preferences.showLength(root.cursorXmm).toFixed(Preferences.lengthDecimals(2)))
+                  .arg(Preferences.showLength(root.cursorYmm).toFixed(Preferences.lengthDecimals(2)))
+                  .arg(Preferences.lengthLabel)
         padding: 3
         color: "#ffe08a"
         background: Rectangle { color: "#d0202020"; radius: 3 }

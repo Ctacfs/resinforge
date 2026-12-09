@@ -30,6 +30,8 @@ Pane {
         id: vrow
         property string label
         property string unit: qsTr("mm")
+        // "length": shown in the Preferences length unit (stored in mm); "" uses `unit` as is.
+        property string unitKind: "length"
         property real value
         property real step: 0.1
         property int decimals: 2
@@ -58,11 +60,12 @@ Pane {
             Layout.preferredWidth: 90
             decimals: vrow.decimals
             step: vrow.step
+            unitKind: vrow.unitKind
             value: vrow.value
             color: vrow.error !== "" ? "#ff8a80" : palette.text
             onCommitted: v => vrow.committed(v)
         }
-        Label { text: vrow.unit; opacity: 0.7; Layout.preferredWidth: 26 }
+        Label { text: vrow.unitKind === "length" ? Preferences.lengthLabel : vrow.unit; opacity: 0.7; Layout.preferredWidth: 26 }
     }
 
     Shortcut {
@@ -315,8 +318,8 @@ Pane {
                     required property int index
                     width: ListView.view.width
                     padding: 2
-                    text: qsTr("Layer %1 · %2 mm · %3 mm²").arg(modelData.layer)
-                              .arg(modelData.z.toFixed(2)).arg(modelData.area.toFixed(2))
+                    text: Preferences.lengthUnit < 0 ? "" : qsTr("Layer %1 · %2 · %3").arg(modelData.layer)
+                              .arg(Preferences.formatLength(modelData.z, 2)).arg(Preferences.formatArea(modelData.area, 2))
                     font.pointSize: 9
                     ToolTip.visible: hovered
                     ToolTip.delay: 500
@@ -368,6 +371,7 @@ Pane {
                     value: Supports.values[modelData.key] === undefined ? 0 : Supports.values[modelData.key]
                     step: modelData.step
                     unit: modelData.key === "maxBranchAngle" ? "°" : qsTr("mm")
+                    unitKind: modelData.key === "maxBranchAngle" ? "" : "length"
                     decimals: modelData.key === "maxBranchAngle" ? 0 : 2
                     marked: root.isModified(modelData.key)
                     error: Supports.fieldErrors[modelData.key] === undefined ? "" : Supports.fieldErrors[modelData.key]

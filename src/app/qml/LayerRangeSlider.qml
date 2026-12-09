@@ -108,7 +108,7 @@ Item {
         required property real handleY
         x: slider.x - width - 4
         y: slider.y + handleY - height / 2
-        text: qsTr("%1\n%2 mm").arg(layerNo).arg((layerNo * root.viewport.layerHeight).toFixed(2))
+        text: Preferences.lengthUnit < 0 ? "" : qsTr("%1\n%2").arg(layerNo).arg(Preferences.formatLength(layerNo * root.viewport.layerHeight, 2))
         font.pixelSize: 11
         padding: 3
         color: "#e8e8e8"

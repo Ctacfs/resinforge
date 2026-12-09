@@ -42,6 +42,8 @@ Pane {
         property string key
         property string label
         property string unit
+        // "speed": shown in the Preferences speed unit (stored in mm/s).
+        property string unitKind
         property int decimals: 2
         property real step: 0.1
         // Shown with its value but disabled when the current printer cannot use it.
@@ -89,11 +91,12 @@ Pane {
                 Layout.preferredWidth: 90
                 decimals: row.decimals
                 step: row.step
+                unitKind: row.unitKind
                 value: Resins.values[row.key] === undefined ? 0 : Resins.values[row.key]
                 color: Resins.fieldErrors[row.key] !== undefined ? "#ff8a80" : palette.text
                 onCommitted: v => Resins.setField(row.key, v)
             }
-            Label { text: row.unit; opacity: 0.7; Layout.preferredWidth: 36 }
+            Label { text: row.unitKind === "speed" ? Preferences.speedLabel : row.unit; opacity: 0.7; Layout.preferredWidth: 44 }
         }
         Label {
             Layout.fillWidth: true
@@ -329,11 +332,11 @@ Pane {
             Label { text: qsTr("Print time"); opacity: 0.7 }
             Label { text: Slicing.stats.printTime || ""; font.bold: true }
             Label { text: qsTr("Layers"); opacity: 0.7 }
-            Label { text: qsTr("%1 · %2 mm").arg(Slicing.stats.layers || 0).arg(Number(Slicing.stats.heightMm || 0).toFixed(2)) }
+            Label { text: Preferences.lengthUnit < 0 ? "" : qsTr("%1 · %2").arg(Slicing.stats.layers || 0).arg(Preferences.formatLength(Number(Slicing.stats.heightMm || 0), 2)) }
             Label { text: qsTr("Resin"); opacity: 0.7 }
             Label { text: qsTr("%1 ml").arg(Number(Slicing.stats.volumeMl || 0).toFixed(2)) }
             Label { text: qsTr("Largest layer"); opacity: 0.7 }
-            Label { text: qsTr("%1 mm²").arg(Number(Slicing.stats.largestAreaMm2 || 0).toFixed(1)) }
+            Label { text: Preferences.lengthUnit < 0 ? "" : Preferences.formatArea(Number(Slicing.stats.largestAreaMm2 || 0), 1) }
             Label { text: qsTr("Sliced in"); opacity: 0.7 }
             Label { text: qsTr("%1 s").arg(Number(Slicing.stats.sliceSeconds || 0).toFixed(2)); opacity: 0.7 }
         }
@@ -499,16 +502,16 @@ Pane {
                     ParamRow { key: "bottomExposureS"; label: qsTr("Exposure"); unit: qsTr("s"); decimals: 1; step: 1 }
                     ParamRow { key: "bottomLightOffS"; label: qsTr("Light-off delay"); unit: qsTr("s"); decimals: 1; step: 0.5 }
                     ParamRow { key: "bottomLiftHeightMm"; label: qsTr("Lift height"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
-                    ParamRow { key: "bottomLiftSpeedMmS"; label: qsTr("Lift speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "bottomLiftSpeedMmS"; label: qsTr("Lift speed"); unitKind: "speed"; decimals: 1; step: 0.1 }
                     ParamRow { key: "bottomLift2HeightMm"; label: qsTr("Lift height 2"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
                     ParamRow {
-                        key: "bottomLift2SpeedMmS"; label: qsTr("Lift speed 2"); unit: qsTr("mm/s"); decimals: 1; step: 0.1
+                        key: "bottomLift2SpeedMmS"; label: qsTr("Lift speed 2"); unitKind: "speed"; decimals: 1; step: 0.1
                         dimmed: !root.isSet("bottomLift2HeightMm")
                         dimmedHint: qsTr("Used when Lift height 2 is set")
                     }
-                    ParamRow { key: "bottomRetractSpeedMmS"; label: qsTr("Retract speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "bottomRetractSpeedMmS"; label: qsTr("Retract speed"); unitKind: "speed"; decimals: 1; step: 0.1 }
                     ParamRow { key: "bottomRetract2HeightMm"; label: qsTr("Retract height 2"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
-                    ParamRow { key: "bottomRetract2SpeedMmS"; label: qsTr("Retract speed 2"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "bottomRetract2SpeedMmS"; label: qsTr("Retract speed 2"); unitKind: "speed"; decimals: 1; step: 0.1 }
                 }
                 PanelSection {
                     title: qsTr("Normal layers")
@@ -516,16 +519,16 @@ Pane {
                     ParamRow { key: "normalExposureS"; label: qsTr("Exposure"); unit: qsTr("s"); decimals: 2; step: 0.1 }
                     ParamRow { key: "normalLightOffS"; label: qsTr("Light-off delay"); unit: qsTr("s"); decimals: 1; step: 0.5 }
                     ParamRow { key: "normalLiftHeightMm"; label: qsTr("Lift height"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
-                    ParamRow { key: "normalLiftSpeedMmS"; label: qsTr("Lift speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "normalLiftSpeedMmS"; label: qsTr("Lift speed"); unitKind: "speed"; decimals: 1; step: 0.1 }
                     ParamRow { key: "normalLift2HeightMm"; label: qsTr("Lift height 2"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
                     ParamRow {
-                        key: "normalLift2SpeedMmS"; label: qsTr("Lift speed 2"); unit: qsTr("mm/s"); decimals: 1; step: 0.1
+                        key: "normalLift2SpeedMmS"; label: qsTr("Lift speed 2"); unitKind: "speed"; decimals: 1; step: 0.1
                         dimmed: !root.isSet("normalLift2HeightMm")
                         dimmedHint: qsTr("Used when Lift height 2 is set")
                     }
-                    ParamRow { key: "retractSpeedMmS"; label: qsTr("Retract speed"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "retractSpeedMmS"; label: qsTr("Retract speed"); unitKind: "speed"; decimals: 1; step: 0.1 }
                     ParamRow { key: "normalRetract2HeightMm"; label: qsTr("Retract height 2"); unit: qsTr("mm"); decimals: 1; step: 0.5 }
-                    ParamRow { key: "retract2SpeedMmS"; label: qsTr("Retract speed 2"); unit: qsTr("mm/s"); decimals: 1; step: 0.1 }
+                    ParamRow { key: "retract2SpeedMmS"; label: qsTr("Retract speed 2"); unitKind: "speed"; decimals: 1; step: 0.1 }
                 }
                 PanelSection {
                     title: qsTr("Size compensation")

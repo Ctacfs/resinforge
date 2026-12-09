@@ -482,10 +482,10 @@ void ViewportItem::startSectionJob(int layer)
                     v->m_sectionShownLayer = layer;
                     v->m_sectionShownGen = gen;
                     v->m_sectionArea = area;
-                    v->m_sectionText = tr("%1 mm² · layer %2 · %3 mm")
-                                           .arg(area, 0, 'f', 1)
+                    v->m_sectionText = tr("%1 · layer %2 · %3")
+                                           .arg(Preferences::areaText(area, 1))
                                            .arg(layer + 1)
-                                           .arg((layer + 1) * v->m_layerHeight, 0, 'f', 2);
+                                           .arg(Preferences::lengthText((layer + 1) * v->m_layerHeight, 2));
                     v->m_sectionVisible = true;
                     emit v->sectionChanged();
                     v->update();

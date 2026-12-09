@@ -50,6 +50,12 @@ class Preferences : public QObject
     // Import: 0 = mm, 1 = cm, 2 = inch (core::ModelUnit order)
     Q_PROPERTY(int importDefaultUnit READ importDefaultUnit WRITE setImportDefaultUnit NOTIFY modelsChanged)
     Q_PROPERTY(double modelSpacing READ modelSpacing WRITE setModelSpacing NOTIFY modelsChanged)
+    // Display units (stored values stay mm and mm/s): 0 = mm, 1 = inch; 0 = mm/s, 1 = mm/min.
+    Q_PROPERTY(int lengthUnit READ lengthUnit WRITE setLengthUnit NOTIFY unitsChanged)
+    Q_PROPERTY(int speedUnit READ speedUnit WRITE setSpeedUnit NOTIFY unitsChanged)
+    Q_PROPERTY(QString lengthLabel READ lengthLabel NOTIFY unitsChanged)
+    Q_PROPERTY(QString areaLabel READ areaLabel NOTIFY unitsChanged)
+    Q_PROPERTY(QString speedLabel READ speedLabel NOTIFY unitsChanged)
     Q_PROPERTY(double maxModelSpacing READ maxModelSpacing CONSTANT)
     Q_PROPERTY(bool projectAutosave READ projectAutosave WRITE setProjectAutosave NOTIFY projectChanged)
     Q_PROPERTY(int projectAutosaveMinutes READ projectAutosaveMinutes WRITE setProjectAutosaveMinutes NOTIFY
@@ -153,6 +159,31 @@ public:
     double mouseOrbitSpeed() const { return m_mouse.orbitSpeed; }
     int importDefaultUnit() const { return static_cast<int>(m_models.defaultUnit); }
     double modelSpacing() const { return m_models.arrangeSpacing; }
+    int lengthUnit() const { return static_cast<int>(m_units.length); }
+    int speedUnit() const { return static_cast<int>(m_units.speed); }
+    QString lengthLabel() const;
+    QString areaLabel() const;
+    QString speedLabel() const;
+    void setLengthUnit(int v);
+    void setSpeedUnit(int v);
+    // Display <-> stored conversions for QML (lengths in mm, areas in mm², speeds in mm/s).
+    Q_INVOKABLE double showLength(double mm) const;
+    Q_INVOKABLE double typedLength(double v) const;
+    Q_INVOKABLE double showArea(double mm2) const;
+    Q_INVOKABLE double showSpeed(double mmS) const;
+    Q_INVOKABLE double typedSpeed(double v) const;
+    Q_INVOKABLE int lengthDecimals(int mmDecimals) const;
+    Q_INVOKABLE double lengthStep(double mmStep) const;
+    Q_INVOKABLE int speedDecimals(int mmSDecimals) const;
+    Q_INVOKABLE double speedStep(double mmSStep) const;
+    Q_INVOKABLE double rulerStep(double pixelsPerUnit, double minPixels) const;
+    // A length with its unit, e.g. "1.250 in" (decimals given for mm).
+    Q_INVOKABLE QString formatLength(double mm, int mmDecimals) const;
+    Q_INVOKABLE QString formatArea(double mm2, int mmDecimals) const;
+    // Static helpers for C++ callers: the current instance's units, or mm when there is none (tests, tools).
+    static QString lengthText(double mm, int mmDecimals);
+    static QString areaText(double mm2, int mmDecimals);
+    const resinforge::core::UnitSettings& units() const { return m_units; }
     static double maxModelSpacing() { return resinforge::core::ModelSettings::kMaxSpacing; }
     static double minFactor() { return resinforge::core::SpaceMouseSettings::kMinFactor; }
     static double maxFactor() { return resinforge::core::SpaceMouseSettings::kMaxFactor; }
@@ -161,7 +192,7 @@ public:
     bool dirty() const
     {
         return m_sm != m_appliedSm || m_mouse != m_appliedMouse || m_models != m_appliedModels ||
-               m_nav != m_appliedNav || m_project != m_appliedProject;
+               m_nav != m_appliedNav || m_project != m_appliedProject || m_units != m_appliedUnits;
     }
 
     void setSmCameraMode(bool v);
@@ -183,7 +214,7 @@ public:
     void setImportDefaultUnit(int v);
     void setModelSpacing(double v);
 
-    // section: "navigation", "spacemouse", "mouse", "models" or "project". Like any edit, it needs apply() to
+    // section: "navigation", "spacemouse", "mouse", "models", "units" or "project". Like any edit, it needs apply() to
     // be saved.
     Q_INVOKABLE void restoreDefaults(const QString& section);
     // Saves the current values.
@@ -200,6 +231,7 @@ signals:
     void mouseChanged();
     void navigationChanged();
     void modelsChanged();
+    void unitsChanged();
     void projectChanged();
     void viewChanged();
     void dirtyChanged();
@@ -210,6 +242,7 @@ private:
     void updateMouse(resinforge::core::MouseSettings next);
     void updateNavigation(resinforge::core::NavigationSettings next);
     void updateModels(resinforge::core::ModelSettings next);
+    void updateUnits(resinforge::core::UnitSettings next);
     void updateProject(resinforge::core::ProjectSettings next);
     void updateView(resinforge::core::ViewSettings next);
 
@@ -220,6 +253,8 @@ private:
     resinforge::core::MouseSettings m_appliedMouse;
     resinforge::core::ModelSettings m_models;
     resinforge::core::ModelSettings m_appliedModels;
+    resinforge::core::UnitSettings m_units;
+    resinforge::core::UnitSettings m_appliedUnits;
     resinforge::core::NavigationSettings m_nav;
     resinforge::core::NavigationSettings m_appliedNav;
     resinforge::core::ProjectSettings m_project;
