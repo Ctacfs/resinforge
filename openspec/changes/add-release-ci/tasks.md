@@ -26,4 +26,4 @@
 
 - [x] 5.1 README (downloads, AppImage note, Windows SmartScreen note), `docs/releasing.md` (how to tag a release),
       CLAUDE.md
-- [ ] 5.2 Manual check by the user: AppImage on the dev machine (Wayland, SpaceMouse), Windows installer/portable
+- [x] 5.2 Manual check by the user: AppImage on the dev machine (Wayland, SpaceMouse), Windows installer/portable
