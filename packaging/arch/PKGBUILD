@@ -3,7 +3,7 @@
 # Update _tag (and pkgver, with "-" replaced by "_") and sha256sums for a new release.
 
 pkgname=resinforge
-_tag=0.1.0-alpha.2
+_tag=0.1.0-alpha.3
 pkgver=${_tag//-/_}
 _srcname=ResinForge-$_tag # top directory of GitHub's source archive
 pkgrel=1
