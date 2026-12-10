@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <tuple>
 #include <unordered_map>
 
@@ -77,7 +78,7 @@ public:
         static const auto ring = [] {
             std::array<std::pair<double, double>, n> out{};
             for (int k = 0; k < n; ++k) {
-                const double a = 2.0 * M_PI * k / n;
+                const double a = 2.0 * std::numbers::pi * k / n;
                 out[k] = {std::cos(a), std::sin(a)};
             }
             return out;
@@ -874,7 +875,7 @@ std::vector<BracePair> planBraces(const std::vector<Support>& supports, const st
         int bays = static_cast<int>(std::ceil(span / maxBay - 1e-9));
         // Diagonals no flatter than the smaller maximum angle: taller bays when needed (the angle wins over the
         // unbraced length); a pair whose whole span is too short for one bay is not braced.
-        const double maxAngle = std::min(pi.braceMaxAngle, pj.braceMaxAngle) * M_PI / 180.0;
+        const double maxAngle = std::min(pi.braceMaxAngle, pj.braceMaxAngle) * std::numbers::pi / 180.0;
         const double minBay = c.distance / std::tan(maxAngle);
         if (span / bays < minBay - 1e-9) {
             bays = static_cast<int>(std::floor(span / minBay + 1e-9));
