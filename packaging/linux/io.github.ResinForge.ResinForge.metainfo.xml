@@ -24,6 +24,11 @@
     <mediatype>application/x-resinforge-project</mediatype>
   </provides>
   <releases>
+    <release version="0.1.0-alpha.2" date="2026-12-10" type="development">
+      <description>
+        <p>Cross braces between long support trunks, raft height and a signed raft chamfer, collapsible support profile sections.</p>
+      </description>
+    </release>
     <release version="0.1.0-alpha.1" date="2026-12-10" type="development">
       <description>
         <p>First alpha: Anycubic Photon Mono 4K (.pwma), supports, hollowing, slicing and export.</p>
