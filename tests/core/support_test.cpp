@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <gtest/gtest.h>
 #include <map>
+#include <numbers>
 #include <numeric>
 #include <random>
 #include <set>
@@ -809,7 +810,7 @@ TEST(Bracing, AngleLimitMakesTallerBays)
     ASSERT_EQ(plan.size(), 1u);
     EXPECT_EQ(plan[0].bays, 2); // 12.5 mm bays: 38.7°
     for (const auto& [p0, p1] : plan[0].diagonals) {
-        const double angle = std::atan2(std::abs(p1.x - p0.x), p1.z - p0.z) * 180.0 / M_PI;
+        const double angle = std::atan2(std::abs(p1.x - p0.x), p1.z - p0.z) * 180.0 / std::numbers::pi;
         EXPECT_LE(angle, 45.0 + 1e-9);
     }
     // A wider angle keeps the 10 mm length.
@@ -840,7 +841,7 @@ TEST(Bracing, LinkLimitTakesTheNearest)
     // Five neighbours at 4..8 mm, spread around the centre.
     const double r[] = {4, 5, 6, 7, 8};
     for (int k = 0; k < 5; ++k) {
-        const double a = k * 2.0 * M_PI / 5.0;
+        const double a = k * 2.0 * std::numbers::pi / 5.0;
         t.add(r[k] * std::cos(a), r[k] * std::sin(a), kSpanTop + 25.0, many);
     }
     const auto pairs = pairsOf(core::planBraces(t.supports, t.built, {}));
