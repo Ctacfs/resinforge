@@ -1,6 +1,8 @@
 #include "preferences.h"
 
 #include <QJSEngine>
+
+#include <algorithm>
 #include <QQmlEngine>
 
 using namespace resinforge;
@@ -470,6 +472,26 @@ void Preferences::setViewOpacity(double value)
 {
     auto v = m_view;
     v.opacity = value;
+    updateView(v);
+}
+
+bool Preferences::supportSectionCollapsed(const QString& id) const
+{
+    const auto& list = m_view.supportCollapsed;
+    return std::find(list.begin(), list.end(), id.toStdString()) != list.end();
+}
+
+void Preferences::setSupportSectionCollapsed(const QString& id, bool collapsed)
+{
+    if (supportSectionCollapsed(id) == collapsed) {
+        return;
+    }
+    auto v = m_view;
+    if (collapsed) {
+        v.supportCollapsed.push_back(id.toStdString());
+    } else {
+        std::erase(v.supportCollapsed, id.toStdString());
+    }
     updateView(v);
 }
 

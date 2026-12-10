@@ -274,6 +274,10 @@ bool supportsFromJson(const QJsonObject& o, core::SupportSet& set)
             return false;
         }
         const QJsonObject params = so.value(QStringLiteral("params")).toObject();
+        // Supports saved before bracing existed open without braces (the same layers as before).
+        if (!params.contains(QStringLiteral("braceMaxLinks"))) {
+            s.params.braceMaxLinks = 0;
+        }
         for (const auto& f : core::supportFields()) {
             const QJsonValue pv = params.value(QLatin1String(f.key));
             if (pv.isDouble()) {

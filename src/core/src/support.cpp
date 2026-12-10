@@ -4,8 +4,11 @@
 #include "resinforge/core/scene.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <tuple>
+#include <unordered_map>
 
 namespace resinforge::core {
 namespace {
@@ -55,6 +58,43 @@ public:
             m_out.push_back(static_cast<float>(v.x));
             m_out.push_back(static_cast<float>(v.y));
             m_out.push_back(static_cast<float>(v.z));
+        }
+    }
+
+    // Closed cylinder with 8 sides (braces: thin, many of them).
+    void cylinder8(Vec3d p0, Vec3d p1, double r)
+    {
+        constexpr int n = 8;
+        const Vec3d axis = p1 - p0;
+        const double len = length(axis);
+        if (len < 1e-9) {
+            return;
+        }
+        const Vec3d w = axis * (1.0 / len);
+        const Vec3d helper = std::abs(w.z) < 0.9 ? Vec3d{0, 0, 1} : Vec3d{1, 0, 0};
+        const Vec3d u = normalize(cross(helper, w));
+        const Vec3d v = cross(w, u);
+        static const auto ring = [] {
+            std::array<std::pair<double, double>, n> out{};
+            for (int k = 0; k < n; ++k) {
+                const double a = 2.0 * M_PI * k / n;
+                out[k] = {std::cos(a), std::sin(a)};
+            }
+            return out;
+        }();
+        Vec3d ring0[n];
+        Vec3d ring1[n];
+        for (int k = 0; k < n; ++k) {
+            const Vec3d dir = u * (ring[k].first * r) + v * (ring[k].second * r);
+            ring0[k] = p0 + dir;
+            ring1[k] = p1 + dir;
+        }
+        for (int k = 0; k < n; ++k) {
+            const int m = (k + 1) % n;
+            tri(ring0[k], ring0[m], ring1[m]);
+            tri(ring0[k], ring1[m], ring1[k]);
+            tri(p0, ring0[m], ring0[k]);
+            tri(p1, ring1[k], ring1[m]);
         }
     }
 
@@ -262,24 +302,48 @@ std::string SupportParams::validate() const
     if (!inRange(maxBranchAngle, 10.0, 80.0)) {
         return "maximum branch angle out of range";
     }
+    if (!inRange(braceDiameter, kMinDiameter, kMaxDiameter)) {
+        return "brace diameter out of range";
+    }
+    if (!inRange(braceMaxDistance, 1.0, kMaxLength)) {
+        return "brace distance out of range";
+    }
+    if (!inRange(braceMaxUnbraced, 1.0, kMaxLength * 4)) {
+        return "unbraced length out of range";
+    }
+    if (!inRange(braceMaxAngle, 10.0, 80.0)) {
+        return "maximum brace angle out of range";
+    }
+    if (!inRange(braceMaxLinks, 0.0, 8.0) || braceMaxLinks != std::round(braceMaxLinks)) {
+        return "braces per trunk must be a whole number from 0 to 8";
+    }
     return {};
 }
 
 const std::vector<SupportField>& supportFields()
 {
     static const std::vector<SupportField> fields{
+        // Order: the panel shows the groups in this order, the fields of a group in this order.
         {"contactDiameter", "Contact diameter", SupportParams::kMinDiameter, 5.0, 0.05,
-         &SupportParams::contactDiameter},
-        {"penetration", "Penetration", 0.0, 5.0, 0.05, &SupportParams::penetration},
-        {"tipLength", "Tip length", 0.1, SupportParams::kMaxLength, 0.1, &SupportParams::tipLength},
+         &SupportParams::contactDiameter, "tip"},
+        {"penetration", "Penetration", 0.0, 5.0, 0.05, &SupportParams::penetration, "tip"},
+        {"tipLength", "Tip length", 0.1, SupportParams::kMaxLength, 0.1, &SupportParams::tipLength, "tip"},
         {"stemDiameter", "Stem diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
-         &SupportParams::stemDiameter},
-        {"baseDiameter", "Base diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
-         &SupportParams::baseDiameter},
-        {"baseHeight", "Base height", 0.0, SupportParams::kMaxLength, 0.1, &SupportParams::baseHeight},
+         &SupportParams::stemDiameter, "stem"},
         {"branchDiameter", "Branch diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
-         &SupportParams::branchDiameter},
-        {"maxBranchAngle", "Max branch angle", 10.0, 80.0, 5.0, &SupportParams::maxBranchAngle},
+         &SupportParams::branchDiameter, "stem"},
+        {"maxBranchAngle", "Max branch angle", 10.0, 80.0, 5.0, &SupportParams::maxBranchAngle, "stem"},
+        {"baseDiameter", "Base diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
+         &SupportParams::baseDiameter, "base"},
+        {"baseHeight", "Base height", 0.0, SupportParams::kMaxLength, 0.1, &SupportParams::baseHeight, "base"},
+        {"braceDiameter", "Brace diameter", SupportParams::kMinDiameter, SupportParams::kMaxDiameter, 0.1,
+         &SupportParams::braceDiameter, "bracing"},
+        {"braceMaxDistance", "Max distance between trunks", 1.0, SupportParams::kMaxLength, 0.5,
+         &SupportParams::braceMaxDistance, "bracing"},
+        {"braceMaxUnbraced", "Max trunk length without a brace", 1.0, SupportParams::kMaxLength * 4, 0.5,
+         &SupportParams::braceMaxUnbraced, "bracing"},
+        {"braceMaxLinks", "Max braces per trunk", 0.0, 8.0, 1.0, &SupportParams::braceMaxLinks, "bracing"},
+        {"braceMaxAngle", "Max brace angle", 10.0, 80.0, 5.0, &SupportParams::braceMaxAngle, "bracing"},
     };
     return fields;
 }
@@ -304,7 +368,8 @@ std::vector<FieldError> SupportProfile::validate() const
 }
 
 namespace {
-SupportProfile makeProfile(const char* name, double contact, double stem, double base, double branch)
+SupportProfile makeProfile(const char* name, double contact, double stem, double base, double branch, double brace,
+                           double braceSpan, double links)
 {
     SupportProfile p;
     p.name = name;
@@ -312,21 +377,25 @@ SupportProfile makeProfile(const char* name, double contact, double stem, double
     p.params.stemDiameter = stem;
     p.params.baseDiameter = base;
     p.params.branchDiameter = branch;
+    p.params.braceDiameter = brace;
+    p.params.braceMaxDistance = braceSpan;
+    p.params.braceMaxUnbraced = braceSpan;
+    p.params.braceMaxLinks = links;
     return p;
 }
 } // namespace
 
 SupportProfile lightSupports()
 {
-    return makeProfile("Light", 0.25, 0.8, 2.4, 0.6);
+    return makeProfile("Light", 0.25, 0.8, 2.4, 0.6, 0.5, 10.0, 2);
 }
 SupportProfile mediumSupports()
 {
-    return makeProfile("Medium", 0.35, 1.0, 3.0, 0.7);
+    return makeProfile("Medium", 0.35, 1.0, 3.0, 0.7, 0.6, 10.0, 2);
 }
 SupportProfile heavySupports()
 {
-    return makeProfile("Heavy", 0.5, 1.4, 4.0, 1.0);
+    return makeProfile("Heavy", 0.5, 1.4, 4.0, 1.0, 0.8, 12.0, 3);
 }
 
 const Support* SupportSet::find(SupportId id) const
@@ -344,7 +413,7 @@ void SupportPlate::clamp()
     auto c = [](double& v, double lo, double hi) { v = std::isfinite(v) ? std::clamp(v, lo, hi) : lo; };
     c(raftThickness, 0.2, 5.0);
     c(raftMargin, 0.0, 20.0);
-    c(raftChamfer, 0.0, 10.0);
+    c(raftChamfer, -10.0, 10.0);
     c(lift, 0.0, 50.0);
 }
 
@@ -661,21 +730,202 @@ Mesh buildRaft(const std::vector<Support>& supports, const std::vector<BuiltSupp
         radii.push_back(supports[k].params.baseDiameter * 0.5);
         baseRadius = std::max(baseRadius, radii.back());
     }
+    // A negative chamfer (undercut) keeps the bottom at least kMinRaftFoot beyond the support bases.
+    const double chamfer = plate.raftChamfer >= 0.0
+                               ? plate.raftChamfer
+                               : std::max(plate.raftChamfer,
+                                          std::min(0.0, SupportPlate::kMinRaftFoot - plate.raftMargin));
     if (!plate.raftMerged) {
         // A pad under each base; overlapping pads are joined by the slicer's nonzero winding.
         for (std::size_t i = 0; i < centers.size(); ++i) {
             const std::vector<Vec2d> point{centers[i]};
             const double rTop = radii[i] + plate.raftMargin;
-            br.prism(offsetHull(point, rTop + plate.raftChamfer), 0.0, offsetHull(point, rTop),
+            br.prism(offsetHull(point, rTop + chamfer), 0.0, offsetHull(point, rTop),
                      plate.raftThickness);
         }
     } else if (!centers.empty()) {
         const auto hull = convexHull(centers);
         const double rTop = baseRadius + plate.raftMargin;
-        br.prism(offsetHull(hull, rTop + plate.raftChamfer), 0.0, offsetHull(hull, rTop),
+        br.prism(offsetHull(hull, rTop + chamfer), 0.0, offsetHull(hull, rTop),
                  plate.raftThickness);
     }
     return Mesh(std::move(raft));
+}
+
+std::vector<BracePair> planBraces(const std::vector<Support>& supports, const std::vector<BuiltSupport>& built,
+                                  const std::vector<PlacedObject>& objects)
+{
+    struct Trunk
+    {
+        std::size_t index;
+        Vec2d xy;
+        double bottom, top; // braceable part of the trunk
+        int links = 0, maxLinks = 0;
+    };
+    std::vector<Trunk> trunks;
+    double cell = 1.0;
+    for (std::size_t k = 0; k < built.size() && k < supports.size(); ++k) {
+        const BuiltSupport& b = built[k];
+        const SupportParams& p = supports[k].params;
+        if (b.problem != SupportProblem::None || b.kind != SupportKind::Column || b.onModel ||
+            p.braceMaxLinks < 1.0) {
+            continue;
+        }
+        trunks.push_back({k, {b.foot.x, b.foot.y}, b.foot.z + p.baseHeight, b.trunkTop.z, 0,
+                          static_cast<int>(std::lround(p.braceMaxLinks))});
+        cell = std::max(cell, p.braceMaxDistance);
+    }
+    std::vector<BracePair> out;
+    if (trunks.size() < 2) {
+        return out;
+    }
+    // Uniform grid over the trunk positions; a cell is at least the largest brace distance, so neighbours are
+    // in the 3 x 3 cells around a trunk.
+    auto key = [cell](Vec2d p) {
+        return std::pair<long long, long long>{static_cast<long long>(std::floor(p.x / cell)),
+                                               static_cast<long long>(std::floor(p.y / cell))};
+    };
+    struct PairHash
+    {
+        std::size_t operator()(const std::pair<long long, long long>& k) const
+        {
+            return std::hash<long long>()(k.first * 73856093LL ^ k.second * 19349663LL);
+        }
+    };
+    std::unordered_map<std::pair<long long, long long>, std::vector<std::size_t>, PairHash> grid;
+    for (std::size_t i = 0; i < trunks.size(); ++i) {
+        grid[key(trunks[i].xy)].push_back(i);
+    }
+    struct Candidate
+    {
+        double distance;
+        SupportId a, b;
+        std::size_t i, j;
+    };
+    std::vector<Candidate> candidates;
+    for (std::size_t i = 0; i < trunks.size(); ++i) {
+        const auto [cx, cy] = key(trunks[i].xy);
+        const SupportParams& pi = supports[trunks[i].index].params;
+        for (long long dx = -1; dx <= 1; ++dx) {
+            for (long long dy = -1; dy <= 1; ++dy) {
+                const auto it = grid.find({cx + dx, cy + dy});
+                if (it == grid.end()) {
+                    continue;
+                }
+                for (std::size_t j : it->second) {
+                    if (j <= i) {
+                        continue;
+                    }
+                    const SupportParams& pj = supports[trunks[j].index].params;
+                    const double d = std::hypot(trunks[i].xy.x - trunks[j].xy.x, trunks[i].xy.y - trunks[j].xy.y);
+                    if (d > 1e-6 && d <= std::min(pi.braceMaxDistance, pj.braceMaxDistance)) {
+                        SupportId a = supports[trunks[i].index].id, b = supports[trunks[j].index].id;
+                        candidates.push_back({d, std::min(a, b), std::max(a, b), i, j});
+                    }
+                }
+            }
+        }
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const Candidate& x, const Candidate& y) {
+        return std::tie(x.distance, x.a, x.b) < std::tie(y.distance, y.a, y.b);
+    });
+    // World bounds of the models: diagonals outside them need no ray cast.
+    std::vector<std::pair<Vec3d, Vec3d>> boxes;
+    for (const PlacedObject& o : objects) {
+        if (!o.bvh || !o.object || !o.object->mesh) {
+            continue;
+        }
+        const auto b = o.object->mesh->bounds();
+        Vec3d lo{1e300, 1e300, 1e300}, hi{-1e300, -1e300, -1e300};
+        for (int k = 0; k < 8; ++k) {
+            const Vec3d corner{(k & 1) ? b.max.x : b.min.x, (k & 2) ? b.max.y : b.min.y,
+                               (k & 4) ? b.max.z : b.min.z};
+            const Vec3d w = o.linear * corner + o.translation;
+            lo = {std::min(lo.x, w.x), std::min(lo.y, w.y), std::min(lo.z, w.z)};
+            hi = {std::max(hi.x, w.x), std::max(hi.y, w.y), std::max(hi.z, w.z)};
+        }
+        boxes.push_back({lo, hi});
+    }
+    const auto nearModel = [&](Vec3d a, Vec3d b) {
+        for (const auto& [lo, hi] : boxes) {
+            if (std::max(a.x, b.x) >= lo.x && std::min(a.x, b.x) <= hi.x && std::max(a.y, b.y) >= lo.y &&
+                std::min(a.y, b.y) <= hi.y && std::max(a.z, b.z) >= lo.z && std::min(a.z, b.z) <= hi.z) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (const Candidate& c : candidates) {
+        Trunk& ti = trunks[c.i];
+        Trunk& tj = trunks[c.j];
+        if (ti.links >= ti.maxLinks || tj.links >= tj.maxLinks) {
+            continue;
+        }
+        const SupportParams& pi = supports[ti.index].params;
+        const SupportParams& pj = supports[tj.index].params;
+        const double diameter = std::min(pi.braceDiameter, pj.braceDiameter);
+        const double maxBay = std::min(pi.braceMaxUnbraced, pj.braceMaxUnbraced);
+        const double lo = std::max(ti.bottom, tj.bottom);
+        const double hi = std::min(ti.top, tj.top) - diameter;
+        const double span = hi - lo;
+        if (span <= maxBay) {
+            continue; // short trunks: no braces, no link used
+        }
+        int bays = static_cast<int>(std::ceil(span / maxBay - 1e-9));
+        // Diagonals no flatter than the smaller maximum angle: taller bays when needed (the angle wins over the
+        // unbraced length); a pair whose whole span is too short for one bay is not braced.
+        const double maxAngle = std::min(pi.braceMaxAngle, pj.braceMaxAngle) * M_PI / 180.0;
+        const double minBay = c.distance / std::tan(maxAngle);
+        if (span / bays < minBay - 1e-9) {
+            bays = static_cast<int>(std::floor(span / minBay + 1e-9));
+            if (bays < 1) {
+                continue;
+            }
+        }
+        const double h = span / bays;
+        BracePair pair{c.a, c.b, bays, diameter * 0.5, {}};
+        for (int k = 0; k < bays; ++k) {
+            const double z0 = lo + h * k, z1 = z0 + h;
+            for (const auto& [p0, p1] : {std::pair<Vec3d, Vec3d>{{ti.xy.x, ti.xy.y, z0}, {tj.xy.x, tj.xy.y, z1}},
+                                         std::pair<Vec3d, Vec3d>{{tj.xy.x, tj.xy.y, z0}, {ti.xy.x, ti.xy.y, z1}}}) {
+                const Vec3d span3 = p1 - p0;
+                const double len = length(span3);
+                if (!nearModel(p0, p1)) {
+                    pair.diagonals.push_back({p0, p1});
+                    continue;
+                }
+                if (const auto hit = castRay(objects, p0, span3 * (1.0 / len)); hit && hit->t < len) {
+                    continue; // would pass through a model
+                }
+                pair.diagonals.push_back({p0, p1});
+            }
+        }
+        if (!pair.diagonals.empty()) {
+            ++ti.links;
+            ++tj.links;
+            out.push_back(std::move(pair));
+        }
+    }
+    return out;
+}
+
+Mesh buildBraces(const std::vector<Support>& supports, const std::vector<BuiltSupport>& built,
+                 const std::vector<PlacedObject>& objects)
+{
+    const auto plan = planBraces(supports, built, objects);
+    std::size_t diagonals = 0;
+    for (const BracePair& pair : plan) {
+        diagonals += pair.diagonals.size();
+    }
+    std::vector<float> out;
+    out.reserve(diagonals * 8 * 4 * 9); // 8 sides, 4 triangles each
+    Builder builder(out);
+    for (const BracePair& pair : plan) {
+        for (const auto& [p0, p1] : pair.diagonals) {
+            builder.cylinder8(p0, p1, pair.radius);
+        }
+    }
+    return Mesh(std::move(out));
 }
 
 SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector<PlacedObject>& objects,
@@ -688,6 +938,7 @@ SupportGeometry buildSupportGeometry(const PlacedObject& self, const std::vector
     const auto& supports = self.object->supports->supports;
     SupportGeometry g = buildSupportChunk(self, objects, plate, 0, supports.size(), selectedIds, activeId);
     g.raft = buildRaft(supports, g.built, plate);
+    g.braces = buildBraces(supports, g.built, objects);
     return g;
 }
 
@@ -695,7 +946,7 @@ Mesh SupportGeometry::validMesh() const
 {
     std::vector<float> all;
     for (const Mesh* m :
-         {&tips, &stems, &raft, &selectedTips, &selectedStems, &activeTips, &activeStems, &steep}) {
+         {&tips, &stems, &raft, &braces, &selectedTips, &selectedStems, &activeTips, &activeStems, &steep}) {
         all.insert(all.end(), m->positions().begin(), m->positions().end());
     }
     return Mesh(std::move(all));

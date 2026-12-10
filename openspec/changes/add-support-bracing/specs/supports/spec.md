@@ -5,9 +5,11 @@ Columns of a model that stand on the raft or the plate SHALL be tied to neighbou
 X braces when their trunks are long. A pair of trunks SHALL be braced when their axes are at most the brace maximum
 distance apart and their common span (above the bases, below the lower trunk top) is longer than the maximum length
 without a brace; the span SHALL then be divided into equal bays no longer than that length, each with two crossing
-diagonal braces of the brace diameter. Each trunk SHALL have at most its maximum number of braced neighbours, nearest
-first. Diagonals that would pass through the model SHALL be left out. A pair uses the smaller distance, length and
-diameter of its two supports. Braces SHALL be shown in the Support stems view category, SHALL NOT be pickable, and
+diagonal braces of the brace diameter. Diagonals SHALL be no flatter than the maximum brace angle from vertical
+(default 45°): when the trunks are far apart the bays SHALL be made taller, even beyond the maximum length without a
+brace, and a pair whose common span is too short for one such bay SHALL NOT be braced. Each trunk SHALL have at most
+its maximum number of braced neighbours, nearest first. Diagonals that would pass through the model SHALL be left
+out. A pair uses the smaller distance, length, angle and diameter of its two supports. Braces SHALL be shown in the Support stems view category, SHALL NOT be pickable, and
 SHALL be sliced and exported with the supports. A maximum of 0 braces per trunk SHALL turn bracing off for that
 support.
 
@@ -15,6 +17,10 @@ support.
 - **WHEN** two columns 6 mm apart have 25 mm of common trunk and the brace settings are 10 mm distance, 10 mm length,
   2 braces
 - **THEN** they are joined by three bays of X braces, each about 8.3 mm high
+
+#### Scenario: Distant trunks
+- **WHEN** two columns 10 mm apart have 25 mm of common trunk with a 10 mm maximum length and a 45° maximum angle
+- **THEN** they are joined by two bays of 12.5 mm, so no diagonal is flatter than 45°
 
 #### Scenario: Short trunks
 - **WHEN** two columns 6 mm apart have 8 mm of common trunk with a 10 mm maximum length
@@ -61,10 +67,12 @@ A model with supports SHALL be lifted above the raft by the lift height (default
 Support geometry SHALL come from support profiles, shown in collapsible sections: **Tip** (contact diameter,
 penetration, tip length), **Stem** (stem diameter, branch diameter, maximum branch angle from vertical), **Base**
 (base diameter, base height) and **Bracing** (brace diameter, maximum distance between braced trunks, maximum trunk
-length without a brace, maximum braces per trunk). Whether each section is expanded SHALL be remembered. Built-in
+length without a brace, maximum braces per trunk, maximum brace angle). Whether each section is expanded SHALL be
+remembered. Built-in
 profiles Light (contact 0.25 mm, stem 0.8 mm, branch 0.6 mm, brace 0.5 mm), Medium (0.35 mm, 1.0 mm, 0.7 mm, 0.6 mm)
 and Heavy (0.5 mm, 1.4 mm, 1.0 mm, 0.8 mm) SHALL be provided (penetration 0.2 mm, tip length 2 mm, maximum branch
-angle 45°; bracing 10 mm distance, 10 mm length, 2 braces for Light and Medium, 12 mm, 12 mm, 3 for Heavy). The user
+angle 45°; bracing 10 mm distance, 10 mm length, 2 braces for Light and Medium, 12 mm, 12 mm, 3 for Heavy, maximum
+brace angle 45°). The user
 SHALL be able to edit values on the fly (used for new supports and branches), save to a user profile, save as a new
 profile, delete user profiles, and **export a profile to a JSON file and import profiles from such files**. Placed
 supports SHALL keep the values they were created with; a new branch SHALL use the values of its support.

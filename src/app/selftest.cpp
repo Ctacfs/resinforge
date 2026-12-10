@@ -1914,6 +1914,68 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         });
         project->open(QUrl::fromLocalFile(projectPath));
     });
+    // Cross bracing, signed raft chamfer, collapsible profile sections.
+    steps->push_back([=] {
+        const auto meshes = [=] {
+            std::size_t tris = 0;
+            resinforge::core::Aabb box;
+            for (const auto& m : supports->sliceMeshes()) {
+                tris += m->triangleCount();
+                if (m->bounds().valid) {
+                    box.extend(m->bounds().min);
+                    box.extend(m->bounds().max);
+                }
+            }
+            return std::pair{tris, box};
+        };
+        supports->setRaftMerged(true);
+        supports->setPlateValue(QStringLiteral("lift"), 3);
+        const std::size_t shortTris = meshes().first;
+        supports->setPlateValue(QStringLiteral("lift"), 30);
+        const std::size_t longTris = meshes().first;
+        // Lift moves the model only: trunks get longer, the support triangles stay the same apart from braces
+        // (8-sided cylinders, 32 triangles each).
+        c->expect(longTris > shortTris && (longTris - shortTris) % 32 == 0,
+                  QStringLiteral("braces on long trunks (%1 -> %2 triangles)").arg(shortTris).arg(longTris));
+        qInfo("self-test-supports: %zu brace diagonals at lift 30", (longTris - shortTris) / 32);
+        // Deleting the supports takes their braces with them; undo brings them back.
+        const auto& o = scene->scene().objects()[0];
+        std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>> rest;
+        for (std::size_t k = 1; k < o.supports->supports.size(); ++k) {
+            rest.push_back({o.id, o.supports->supports[k].id});
+        }
+        scene->scene().removeSupports(rest);
+        scene->supportsEdited();
+        c->expect(meshes().first < shortTris, QStringLiteral("one support: no braces"));
+        scene->undo();
+        c->expect(meshes().first == longTris, QStringLiteral("undo brings the braces back"));
+
+        const double wide = meshes().second.max.x - meshes().second.min.x;
+        supports->setPlateValue(QStringLiteral("raftChamfer"), -0.5);
+        c->expect(std::abs(scene->scene().plate().raftChamfer + 0.5) < 1e-9, QStringLiteral("negative chamfer kept"));
+        const double narrow = meshes().second.max.x - meshes().second.min.x;
+        // The widest part was the bottom (top + 1 mm per side); now it is the top.
+        c->expect(std::abs(wide - narrow - 2.0) < 0.1,
+                  QStringLiteral("undercut raft (%1 -> %2 mm wide)").arg(wide).arg(narrow));
+
+        auto* prefs = Preferences::instance();
+        auto* tip = findItem(window->contentItem(), QStringLiteral("supportSection_tip"));
+        c->expect(tip && tip->property("expanded").toBool(), QStringLiteral("Tip section expanded"));
+        if (tip) {
+            tip->setProperty("expanded", false);
+        }
+        c->expect(prefs && prefs->supportSectionCollapsed(QStringLiteral("tip")),
+                  QStringLiteral("collapsed Tip section remembered"));
+        for (const char* id : {"stem", "base", "bracing", "raft"}) {
+            c->expect(findItem(window->contentItem(), QStringLiteral("supportSection_") + QLatin1String(id)) !=
+                          nullptr,
+                      QStringLiteral("section %1").arg(QLatin1String(id)));
+        }
+        if (tip) {
+            tip->setProperty("expanded", true);
+        }
+        later(200);
+    });
     (*next)();
 }
 

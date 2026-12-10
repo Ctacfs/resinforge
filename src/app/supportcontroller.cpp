@@ -462,6 +462,7 @@ const SupportController::Cache* SupportController::geometry(const core::SceneObj
             c.steepCount += ch.steepCount;
         }
         c.raft = std::make_shared<const core::Mesh>(core::buildRaft(supports, c.built, plate));
+        c.braces = std::make_shared<const core::Mesh>(core::buildBraces(supports, c.built, all));
     }
     c.placement = o.placement;
     c.plate = plate;
@@ -542,6 +543,7 @@ std::vector<SupportController::DisplayItem> SupportController::displayItems()
                     add(ch.invalid, DisplayItem::Invalid, DisplayItem::Tips);
                 }
                 add(c->raft, DisplayItem::Normal, DisplayItem::Raft);
+                add(c->braces, DisplayItem::Normal, DisplayItem::Stems); // not picked: not in `built`
             }
         }
     }
@@ -578,8 +580,10 @@ std::vector<std::shared_ptr<const core::Mesh>> SupportController::sliceMeshes()
                     }
                 }
             }
-            if (c->raft && !c->raft->empty()) {
-                out.push_back(c->raft);
+            for (const auto& m : {c->raft, c->braces}) {
+                if (m && !m->empty()) {
+                    out.push_back(m);
+                }
             }
         }
     }
@@ -957,7 +961,8 @@ QVariantList SupportController::fields() const
                                 {QStringLiteral("label"), QString::fromLatin1(f.label)},
                                 {QStringLiteral("min"), f.min},
                                 {QStringLiteral("max"), f.max},
-                                {QStringLiteral("step"), f.step}});
+                                {QStringLiteral("step"), f.step},
+                                {QStringLiteral("group"), QString::fromLatin1(f.group)}});
     }
     return list;
 }

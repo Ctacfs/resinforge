@@ -302,6 +302,9 @@ TEST(Project, SupportsRoundTrip)
     doc.supportPlate.raftMerged = false;
     doc.supportPlate.lift = 7.5;
     doc.supportPlate.raft = false;
+    doc.supportPlate.raftChamfer = -0.75; // undercut
+    set->supports[1].params.braceMaxLinks = 5;
+    set->supports[1].params.braceDiameter = 0.9;
 
     project::ProjectDoc back;
     QString error;
@@ -309,6 +312,20 @@ TEST(Project, SupportsRoundTrip)
     ASSERT_TRUE(back.models[0].supports);
     EXPECT_EQ(*back.models[0].supports, *set);
     EXPECT_EQ(back.supportPlate, doc.supportPlate);
+
+    // Supports saved before bracing existed: no braces, the other values kept.
+    {
+        QByteArray old = project::toJson(doc);
+        for (const char* key : {"braceDiameter", "braceMaxDistance", "braceMaxUnbraced", "braceMaxLinks"}) {
+            old.replace(QByteArray("\"") + key + "\"", QByteArray("\"x") + key + "\"");
+        }
+        project::ProjectDoc oldBack;
+        ASSERT_TRUE(project::fromJson(old, oldBack, &error)) << error.toStdString();
+        const auto& loaded = oldBack.models[0].supports->supports;
+        EXPECT_EQ(loaded[1].params.braceMaxLinks, 0.0);
+        EXPECT_EQ(loaded[2].params.braceMaxLinks, 0.0);
+        EXPECT_EQ(loaded[2].params.tipLength, set->supports[2].params.tipLength);
+    }
 
     // Old projects without supports: defaults.
     project::ProjectDoc plain;
