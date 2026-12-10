@@ -194,6 +194,7 @@ TEST_F(SettingsStoreTest, View)
         v.trapped = false;
         v.cursorSection = false;
         v.rightPanelCollapsed = true;
+        v.supportCollapsed = {"tip", "raft"};
         v.setMode(core::ViewCategory::Holes, core::Visibility::Visible);
         store.save(v);
     }
@@ -213,6 +214,7 @@ TEST_F(SettingsStoreTest, View)
     EXPECT_FALSE(v.cursorSection);
     EXPECT_FALSE(v.leftPanelCollapsed);
     EXPECT_TRUE(v.rightPanelCollapsed);
+    EXPECT_EQ(v.supportCollapsed, (std::vector<std::string>{"tip", "raft"}));
     EXPECT_EQ(v.mode(core::ViewCategory::Holes), core::Visibility::Visible);
     EXPECT_EQ(core::ViewSettings{}.mode(core::ViewCategory::Holes), core::Visibility::Transparent);
     writeRaw(QStringLiteral("[view]\nopacity=7\nstems=sideways\noverhangAngle=95\nislandMinPixels=0\n"));

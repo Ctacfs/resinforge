@@ -222,7 +222,8 @@ private:
         bool valid = false;
         std::vector<Chunk> chunks;
         std::shared_ptr<const resinforge::core::Mesh> raft;
-        std::vector<resinforge::core::BuiltSupport> built; // all chunks (picking)
+        std::shared_ptr<const resinforge::core::Mesh> braces; // cross braces (depend on all chunks, like the raft)
+        std::vector<resinforge::core::BuiltSupport> built;    // all chunks (picking)
         std::size_t invalidCount = 0, steepCount = 0;
     };
     void prepare();

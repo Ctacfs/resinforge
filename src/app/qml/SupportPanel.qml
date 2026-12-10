@@ -359,19 +359,35 @@ Pane {
                 displayText: currentText + (Supports.modifiedFields.length > 0 ? qsTr(" (modified)") : "")
                 onActivated: Supports.selectProfile(currentValue)
             }
+            // Profile fields in collapsible sections, in the order of the field table.
             Repeater {
-                model: Supports.fields
-                ValueRow {
+                model: [{ id: "tip", title: qsTr("Tip") }, { id: "stem", title: qsTr("Stem") },
+                        { id: "base", title: qsTr("Base") }, { id: "bracing", title: qsTr("Bracing") }]
+                PanelSection {
+                    id: section
                     required property var modelData
-                    label: modelData.label
-                    value: Supports.values[modelData.key] === undefined ? 0 : Supports.values[modelData.key]
-                    step: modelData.step
-                    unit: modelData.key === "maxBranchAngle" ? "°" : qsTr("mm")
-                    unitKind: modelData.key === "maxBranchAngle" ? "" : "length"
-                    decimals: modelData.key === "maxBranchAngle" ? 0 : 2
-                    marked: root.isModified(modelData.key)
-                    error: Supports.fieldErrors[modelData.key] === undefined ? "" : Supports.fieldErrors[modelData.key]
-                    onCommitted: v => Supports.setField(modelData.key, v)
+                    objectName: "supportSection_" + modelData.id
+                    Layout.fillWidth: true
+                    title: modelData.title
+                    expanded: !Preferences.supportSectionCollapsed(modelData.id)
+                    onExpandedChanged: Preferences.setSupportSectionCollapsed(modelData.id, !expanded)
+                    Repeater {
+                        model: Supports.fields.filter(f => f.group === section.modelData.id)
+                        ValueRow {
+                            required property var modelData
+                            readonly property bool angle: modelData.key === "maxBranchAngle" || modelData.key === "braceMaxAngle"
+                            readonly property bool count: modelData.key === "braceMaxLinks"
+                            label: modelData.label
+                            value: Supports.values[modelData.key] === undefined ? 0 : Supports.values[modelData.key]
+                            step: modelData.step
+                            unit: angle ? "°" : count ? "" : qsTr("mm")
+                            unitKind: angle || count ? "" : "length"
+                            decimals: angle || count ? 0 : 2
+                            marked: root.isModified(modelData.key)
+                            error: Supports.fieldErrors[modelData.key] === undefined ? "" : Supports.fieldErrors[modelData.key]
+                            onCommitted: v => Supports.setField(modelData.key, v)
+                        }
+                    }
                 }
             }
             Label {
@@ -396,7 +412,12 @@ Pane {
             MenuSeparator { Layout.fillWidth: true }
 
             // Plate.
-            Label { text: qsTr("Raft and lift"); font.bold: true }
+            PanelSection {
+            objectName: "supportSection_raft"
+            Layout.fillWidth: true
+            title: qsTr("Raft and lift")
+            expanded: !Preferences.supportSectionCollapsed("raft")
+            onExpandedChanged: Preferences.setSupportSectionCollapsed("raft", !expanded)
             CheckBox {
                 objectName: "raftEnabled"
                 text: qsTr("Raft")
@@ -413,14 +434,20 @@ Pane {
                 checked: Supports.raftMerged
                 onToggled: Supports.setRaftMerged(checked)
             }
-            ValueRow { label: qsTr("Raft thickness"); value: Supports.raftThickness; enabled: Supports.raft
+            ValueRow { label: qsTr("Raft height"); value: Supports.raftThickness; enabled: Supports.raft
                        onCommitted: v => Supports.setPlateValue("raftThickness", v) }
             ValueRow { label: qsTr("Raft margin"); value: Supports.raftMargin; enabled: Supports.raft
                        onCommitted: v => Supports.setPlateValue("raftMargin", v) }
             ValueRow { label: qsTr("Raft chamfer"); value: Supports.raftChamfer; enabled: Supports.raft
+                       objectName: "raftChamferRow"
+                       ToolTip.visible: chamferHover.hovered
+                       ToolTip.delay: 500
+                       ToolTip.text: qsTr("Positive: the raft bottom is wider than its top. Negative: narrower (an undercut for a scraper).")
+                       HoverHandler { id: chamferHover }
                        onCommitted: v => Supports.setPlateValue("raftChamfer", v) }
             ValueRow { label: qsTr("Model lift"); value: Supports.lift
                        onCommitted: v => Supports.setPlateValue("lift", v) }
+            }
 
             Label {
                 objectName: "supportNotice"

@@ -241,9 +241,15 @@ one undo step. Kinds:
 
 *Model only* lets clicks pass through existing supports to the model behind them (adding supports among many).
 The first support lifts the model (*Model lift*, default 5 mm) and the supports stand on a raft (outline of the
-support bases + margin, or a separate pad under each support; thickness, chamfered edge for a scraper), all in the Supports panel. Support profiles
-(Light / Medium / Heavy, tuned for miniatures) can be edited on the fly, saved as your own, and **exported /
-imported as JSON**; placed supports keep the values they were made with. Moving a model or turning it about Z
+support bases + margin, or a separate pad under each support; height, and a chamfer in mm: positive makes the bottom
+wider than the top, negative narrower — an undercut for a scraper), all in the Supports panel. **Cross braces** tie
+long trunks standing on the raft to their nearest neighbours of the same model: X braces in equal bays no longer
+than the maximum trunk length without a brace (taller when needed to keep the diagonals within the maximum brace
+angle, 45° from vertical), between trunks up to the maximum distance apart, at most the set number per trunk (0
+turns bracing off); braces that would pass through the model are left out. Support profiles
+(Light / Medium / Heavy, tuned for miniatures; fields in collapsible Tip / Stem / Base / Bracing sections) can be
+edited on the fly, saved as your own, and **exported / imported as JSON**; placed supports keep the values they were
+made with (supports in projects saved before bracing existed have none). Moving a model or turning it about Z
 keeps its supports; other rotations and scaling rebuild them from the same surface points and mark the model
 (⟂⚠ in the model list, stored in the project). Invalid supports are red and not sliced. Supports are undoable,
 sliced and exported with the models and saved in projects.

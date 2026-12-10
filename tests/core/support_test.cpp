@@ -1,4 +1,5 @@
 #include "mesh_generators.hpp"
+#include "test_env.hpp"
 #include "resinforge/core/bvh.hpp"
 #include "resinforge/core/islands.hpp"
 #include "resinforge/core/scene.hpp"
@@ -8,7 +9,9 @@
 #include <cstdio>
 #include <gtest/gtest.h>
 #include <map>
+#include <numeric>
 #include <random>
+#include <set>
 #include <tuple>
 
 using namespace resinforge;
@@ -712,4 +715,242 @@ TEST(TreeSupport, PerfThousandTrees)
     EXPECT_GT(branches, 1500u);
     (void)plan;
     (void)resolved;
+}
+
+namespace {
+// Synthetic trunks for brace planning: columns standing on a raft top at z = 1 with their trunk tops at `top`.
+struct Trunks
+{
+    std::vector<core::Support> supports;
+    std::vector<core::BuiltSupport> built;
+    void add(double x, double y, double top, core::SupportParams p = core::mediumSupports().params)
+    {
+        core::Support s;
+        s.id = static_cast<core::SupportId>(supports.size() + 1);
+        s.params = p;
+        core::BuiltSupport b;
+        b.id = s.id;
+        b.kind = core::SupportKind::Column;
+        b.foot = {x, y, 1.0};
+        b.trunkTop = {x, y, top};
+        supports.push_back(s);
+        built.push_back(b);
+    }
+};
+// Base height 0.8 above the foot, brace diameter 0.6 below the top: a top of 27.4 leaves 25 mm of span.
+constexpr double kSpanTop = 1.0 + 0.8 + 0.6;
+
+std::set<std::pair<core::SupportId, core::SupportId>> pairsOf(const std::vector<core::BracePair>& plan)
+{
+    std::set<std::pair<core::SupportId, core::SupportId>> out;
+    for (const auto& p : plan) {
+        out.insert({p.a, p.b});
+    }
+    return out;
+}
+} // namespace
+
+TEST(Bracing, LongTrunksGetEqualBays)
+{
+    Trunks t;
+    t.add(0, 0, kSpanTop + 25.0);
+    t.add(6, 0, kSpanTop + 25.0);
+    const auto plan = core::planBraces(t.supports, t.built, {});
+    ASSERT_EQ(plan.size(), 1u);
+    EXPECT_EQ(plan[0].bays, 3);
+    ASSERT_EQ(plan[0].diagonals.size(), 6u);
+    for (const auto& [p0, p1] : plan[0].diagonals) {
+        EXPECT_NEAR(p1.z - p0.z, 25.0 / 3.0, 1e-9);
+        EXPECT_NEAR(std::abs(p1.x - p0.x), 6.0, 1e-9); // from one trunk axis to the other
+    }
+    EXPECT_NEAR(plan[0].diagonals.front().first.z, 1.8, 1e-9); // above the base
+    EXPECT_NEAR(plan[0].radius, 0.3, 1e-9);
+    const core::Mesh mesh = core::buildBraces(t.supports, t.built, {});
+    EXPECT_TRUE(closedAndOriented(mesh));
+    EXPECT_LT(mesh.bounds().max.z, kSpanTop + 25.0);       // below the trunk top
+    EXPECT_GT(mesh.bounds().max.z, kSpanTop + 25.0 - 0.6); // up to the last bay
+}
+
+TEST(Bracing, ShortOrFarOrOffTrunksAreNotBraced)
+{
+    Trunks shortTrunks;
+    shortTrunks.add(0, 0, kSpanTop + 8.0);
+    shortTrunks.add(6, 0, kSpanTop + 8.0);
+    EXPECT_TRUE(core::planBraces(shortTrunks.supports, shortTrunks.built, {}).empty());
+
+    Trunks far;
+    far.add(0, 0, kSpanTop + 25.0);
+    far.add(11, 0, kSpanTop + 25.0);
+    EXPECT_TRUE(core::planBraces(far.supports, far.built, {}).empty());
+
+    Trunks off;
+    core::SupportParams none = core::mediumSupports().params;
+    none.braceMaxLinks = 0;
+    off.add(0, 0, kSpanTop + 25.0, none);
+    off.add(6, 0, kSpanTop + 25.0);
+    EXPECT_TRUE(core::planBraces(off.supports, off.built, {}).empty());
+
+    // A pair uses the smaller distance of its two supports.
+    Trunks mixed;
+    core::SupportParams nearOnly = core::mediumSupports().params;
+    nearOnly.braceMaxDistance = 5.0;
+    mixed.add(0, 0, kSpanTop + 25.0, nearOnly);
+    mixed.add(6, 0, kSpanTop + 25.0);
+    EXPECT_TRUE(core::planBraces(mixed.supports, mixed.built, {}).empty());
+}
+
+TEST(Bracing, AngleLimitMakesTallerBays)
+{
+    // 10 mm apart, 25 mm span, 10 mm maximum length: 3 bays of 8.3 mm would be 50° from vertical.
+    Trunks t;
+    t.add(0, 0, kSpanTop + 25.0);
+    t.add(10, 0, kSpanTop + 25.0);
+    auto plan = core::planBraces(t.supports, t.built, {});
+    ASSERT_EQ(plan.size(), 1u);
+    EXPECT_EQ(plan[0].bays, 2); // 12.5 mm bays: 38.7°
+    for (const auto& [p0, p1] : plan[0].diagonals) {
+        const double angle = std::atan2(std::abs(p1.x - p0.x), p1.z - p0.z) * 180.0 / M_PI;
+        EXPECT_LE(angle, 45.0 + 1e-9);
+    }
+    // A wider angle keeps the 10 mm length.
+    for (auto& s : t.supports) {
+        s.params.braceMaxAngle = 60;
+    }
+    plan = core::planBraces(t.supports, t.built, {});
+    ASSERT_EQ(plan.size(), 1u);
+    EXPECT_EQ(plan[0].bays, 3);
+    // Too short for one bay at the angle: not braced.
+    Trunks flat;
+    core::SupportParams p = core::mediumSupports().params;
+    p.braceMaxUnbraced = 5;
+    p.braceMaxAngle = 30; // a bay needs 17.3 mm at 10 mm apart
+    flat.add(0, 0, kSpanTop + 12.0, p);
+    flat.add(10, 0, kSpanTop + 12.0, p);
+    EXPECT_TRUE(core::planBraces(flat.supports, flat.built, {}).empty());
+}
+
+TEST(Bracing, LinkLimitTakesTheNearest)
+{
+    Trunks t;
+    core::SupportParams two = core::mediumSupports().params; // 2 braces per trunk
+    core::SupportParams many = two;
+    many.braceMaxLinks = 8;
+    many.braceMaxDistance = 9.0; // the outer trunks are too far from each other (>= 9.2 mm apart)
+    t.add(0, 0, kSpanTop + 25.0, two);
+    // Five neighbours at 4..8 mm, spread around the centre.
+    const double r[] = {4, 5, 6, 7, 8};
+    for (int k = 0; k < 5; ++k) {
+        const double a = k * 2.0 * M_PI / 5.0;
+        t.add(r[k] * std::cos(a), r[k] * std::sin(a), kSpanTop + 25.0, many);
+    }
+    const auto pairs = pairsOf(core::planBraces(t.supports, t.built, {}));
+    int withCentre = 0;
+    for (const auto& [a, b] : pairs) {
+        withCentre += a == 1 ? 1 : 0;
+    }
+    EXPECT_EQ(withCentre, 2);
+    EXPECT_TRUE(pairs.count({1, 2}) && pairs.count({1, 3})); // the 4 mm and 5 mm neighbours
+}
+
+TEST(Bracing, DeterministicForAnyOrder)
+{
+    Trunks t;
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> pos(0.0, 30.0), height(10.0, 40.0);
+    for (int k = 0; k < 60; ++k) {
+        t.add(pos(rng), pos(rng), height(rng));
+    }
+    const auto first = pairsOf(core::planBraces(t.supports, t.built, {}));
+    EXPECT_FALSE(first.empty());
+    Trunks shuffled = t;
+    std::vector<std::size_t> order(t.supports.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::shuffle(order.begin(), order.end(), rng);
+    for (std::size_t k = 0; k < order.size(); ++k) {
+        shuffled.supports[k] = t.supports[order[k]];
+        shuffled.built[k] = t.built[order[k]];
+    }
+    EXPECT_EQ(pairsOf(core::planBraces(shuffled.supports, shuffled.built, {})), first);
+}
+
+TEST(Bracing, DiagonalsThroughTheModelAreLeftOut)
+{
+    Fixture f;
+    f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5); // radius 10 at the plate center, z 0..20
+    const auto objects = f.placed();
+    const auto c = objects[0].translation;
+    Trunks t;
+    core::SupportParams wide = core::mediumSupports().params;
+    wide.braceMaxDistance = 30.0;
+    wide.braceMaxAngle = 70.0; // 24 mm apart: 10 mm bays allowed, so the low and high bays differ
+    t.add(c.x - 12, c.y, 50.0, wide);
+    t.add(c.x + 12, c.y, 50.0, wide);
+    const auto plan = core::planBraces(t.supports, t.built, objects);
+    ASSERT_EQ(plan.size(), 1u);
+    EXPECT_LT(plan[0].diagonals.size(), std::size_t(2 * plan[0].bays)); // the low ones cross the sphere
+    EXPECT_GT(plan[0].diagonals.size(), 0u);                             // the high ones stay
+    for (const auto& [p0, p1] : plan[0].diagonals) {
+        EXPECT_GT(std::min(p0.z, p1.z), 10.0);
+    }
+}
+
+TEST(Bracing, SignedRaftChamfer)
+{
+    Fixture f;
+    const auto id = f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5);
+    f.scene.addSupport(id, f.supportAt({0.3, 0.2, -50}, {0, 0, 1}));
+    const auto objects = f.placed();
+    auto bottomAndTop = [&](double chamfer) {
+        core::SupportPlate plate = f.scene.plate();
+        plate.raftChamfer = chamfer;
+        plate.clamp();
+        const auto g = core::buildSupportGeometry(objects[0], objects, plate);
+        const double y = g.built[0].foot.y;
+        double bottom = 0, top = 0;
+        const auto& p = g.raft.positions();
+        for (std::size_t i = 0; i + 2 < p.size(); i += 3) {
+            const double r = std::abs(p[i + 1] - y);
+            (std::abs(p[i + 2]) < 1e-6 ? bottom : top) = std::max(std::abs(p[i + 2]) < 1e-6 ? bottom : top, r);
+        }
+        EXPECT_TRUE(closedAndOriented(g.raft));
+        return std::pair{bottom, top};
+    };
+    // Base radius 1.5 + margin 2 at the top.
+    const auto [b1, t1] = bottomAndTop(1.0);
+    EXPECT_NEAR(t1, 3.5, 0.05);
+    EXPECT_NEAR(b1, 4.5, 0.05);
+    const auto [b2, t2] = bottomAndTop(-0.5);
+    EXPECT_NEAR(t2, 3.5, 0.05);
+    EXPECT_NEAR(b2, 3.0, 0.05);
+    const auto [b3, t3] = bottomAndTop(-5.0); // limited: the bottom keeps 0.5 mm beyond the base
+    EXPECT_NEAR(t3, 3.5, 0.05);
+    EXPECT_NEAR(b3, 2.0, 0.05);
+}
+
+TEST(Bracing, PerfTwoThousandTrunks)
+{
+    Fixture f;
+    f.scene.add(f.sphere, "s", core::ModelUnit::Millimeter, 5);
+    const auto objects = f.placed();
+    Trunks t;
+    for (int i = 0; i < 50; ++i) {
+        for (int j = 0; j < 40; ++j) {
+            t.add(-150 + 3.0 * i, -80 + 3.0 * j, 40.0); // a field next to the model
+        }
+    }
+    (void)core::buildBraces(t.supports, t.built, objects); // warm-up
+    const auto tp = std::chrono::steady_clock::now();
+    const auto plan = core::planBraces(t.supports, t.built, objects);
+    std::printf("brace planning: %.2f ms, %zu pairs\n",
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tp).count(), plan.size());
+    const auto t0 = std::chrono::steady_clock::now();
+    const core::Mesh mesh = core::buildBraces(t.supports, t.built, objects);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("braces for 2000 trunks: %.2f ms, %zu triangles\n", ms, mesh.triangleCount());
+    EXPECT_GT(mesh.triangleCount(), 0u);
+#if defined(NDEBUG)
+    if (!test::onCi()) {
+        EXPECT_LT(ms, 25.0); // worst case: every trunk long and braced (~500k triangles)
+    }
+#endif
 }

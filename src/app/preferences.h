@@ -122,6 +122,9 @@ public:
     void setViewOpacity(double v);
     void setViewCollapsed(bool v);
     void setPlatesCollapsed(bool v);
+    // Supports panel sections (kept between runs).
+    Q_INVOKABLE bool supportSectionCollapsed(const QString& id) const;
+    Q_INVOKABLE void setSupportSectionCollapsed(const QString& id, bool collapsed);
     bool viewOverhangs() const { return m_view.overhangs; }
     double viewOverhangAngle() const { return m_view.overhangAngle; }
     bool viewIslands() const { return m_view.islands; }

@@ -34,6 +34,12 @@ struct SupportParams
     double branchDiameter = 0.7;   // mm, branches of tree supports
     double maxBranchAngle =
         45.0; // degrees from vertical; steeper tips (moved trunk tops) and branches are flagged
+    // Cross bracing between long trunks (see buildBraces).
+    double braceDiameter = 0.6;     // mm
+    double braceMaxDistance = 10.0; // mm between trunk axes
+    double braceMaxUnbraced = 10.0; // mm of trunk without a brace
+    double braceMaxLinks = 2.0;     // braced neighbours per trunk (whole number; 0: no bracing)
+    double braceMaxAngle = 45.0;    // degrees from vertical; flatter diagonals get taller bays
 
     // Field limits (validation of profiles and imported values).
     static constexpr double kMinDiameter = 0.05;
@@ -63,6 +69,7 @@ struct SupportField
     const char* label;
     double min, max, step;
     double SupportParams::* member;
+    const char* group; // panel section: "tip", "stem", "base", "bracing"
 };
 const std::vector<SupportField>& supportFields();
 
@@ -121,7 +128,10 @@ struct SupportPlate
     bool raftMerged = true;     // one raft around all bases of a model; false: a separate pad under each base
     double raftThickness = 1.0; // mm
     double raftMargin = 2.0;    // mm beyond the support bases (each base when the raft is not merged)
-    double raftChamfer = 1.0;   // mm the raft bottom extends beyond its top (sloped edge for a scraper)
+    // mm the raft bottom extends beyond its top (sloped edge for a scraper); negative: the bottom is narrower (an
+    // undercut), limited so it still extends kMinRaftFoot beyond the support bases.
+    double raftChamfer = 1.0;
+    static constexpr double kMinRaftFoot = 0.5;
     double lift = 5.0;          // mm between the raft top and the lowest point of a supported model
 
     [[nodiscard]] double raftTop() const { return raft ? raftThickness : 0.0; }
@@ -212,6 +222,7 @@ struct SupportGeometry
     Mesh tips;          // valid, not selected
     Mesh stems;         // valid, not selected
     Mesh raft;          // the model's raft (merged hull or pads)
+    Mesh braces;        // cross braces between long trunks
     Mesh selectedTips;  // valid supports listed in `selectedIds`
     Mesh selectedStems; //
     Mesh activeTips;    // the active support (`activeId`)
@@ -236,6 +247,23 @@ SupportGeometry buildSupportChunk(const PlacedObject& self, const std::vector<Pl
                                   const SupportPlate& plate, std::size_t first, std::size_t count,
                                   const std::vector<SupportId>& selectedIds = {}, SupportId activeId = 0);
 // The raft under the valid columns standing on it (from resolved supports, in the order of `supports`).
+// X braces between long trunks of the valid columns standing on the raft or the plate (`supports` and `built`
+// in the same order). Pairs within the smaller brace distance of the two supports, nearest first, while both
+// trunks have links left; the common span (above the bases, below the lower trunk top) longer than the smaller
+// maximum unbraced length is divided into equal bays with two crossing diagonals each; diagonals that would pass
+// through a model of `objects` are left out. Deterministic for the same input.
+struct BracePair
+{
+    SupportId a = 0, b = 0; // a < b
+    int bays = 0;
+    double radius = 0;
+    std::vector<std::pair<Vec3d, Vec3d>> diagonals; // kept diagonals (world), lower end first
+};
+std::vector<BracePair> planBraces(const std::vector<Support>& supports, const std::vector<BuiltSupport>& built,
+                                  const std::vector<PlacedObject>& objects);
+Mesh buildBraces(const std::vector<Support>& supports, const std::vector<BuiltSupport>& built,
+                 const std::vector<PlacedObject>& objects);
+
 Mesh buildRaft(const std::vector<Support>& supports, const std::vector<BuiltSupport>& built,
                const SupportPlate& plate);
 

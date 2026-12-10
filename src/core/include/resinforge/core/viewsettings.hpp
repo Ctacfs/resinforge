@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
+#include <vector>
 
 namespace resinforge::core {
 
@@ -30,6 +32,9 @@ struct ViewSettings
     int islandMinPixels = 2;     // smaller regions are ignored
     bool trapped = true;         // automatic closed-cavity check in the Hollow mode
     bool cursorSection = true;   // section outline and area at the hovered height
+    // Collapsed sections of the Supports panel ("tip", "stem", "base", "bracing", "raft"); stored as
+    // ui/supportCollapsed.
+    std::vector<std::string> supportCollapsed;
 
     static constexpr double kMinOpacity = 0.1;
     static constexpr double kMaxOpacity = 0.9;
