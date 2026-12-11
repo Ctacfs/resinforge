@@ -9,6 +9,7 @@
 #include "resinforge/core/slicer.hpp"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <stop_token>
 #include <string>
@@ -25,7 +26,14 @@ struct FormatInfo
     std::vector<std::uint32_t> versions; // ascending
     std::uint32_t defaultVersion = 0;
     bool experimental = true; // not tested on the printer
+    std::string displayName;  // short name for messages, e.g. "CTB"
+    // Resin options the files of a version cannot store, each with the option used instead (kForcedZero: the value
+    // is 0, e.g. no second lift stage). Null: every option can be stored.
+    std::map<std::string, std::string> (*unsupportedFor)(std::uint32_t version) = nullptr;
 };
+
+// Replacement meaning "the option is 0" in FormatInfo::unsupportedFor (e.g. a second lift stage that does not exist).
+inline constexpr const char* kForcedZero = "=0";
 
 struct ExportRequest
 {
@@ -58,5 +66,11 @@ const FormatWriter& writerFor(const FormatInfo& format);
 std::uint32_t versionFor(const FormatInfo& format, const PrinterProfile& printer);
 // Whether the format can be written in this version.
 bool supportsVersion(const FormatInfo& format, std::uint32_t version);
+// Resin options the printer's output format cannot store in the profile's effective version (empty for unknown
+// formats).
+std::map<std::string, std::string> formatUnsupported(const PrinterProfile& printer);
+// The profile with the format's unsupported options added to its own (the profile's entry wins). Everything that
+// greys out, estimates or exports uses this.
+PrinterProfile effectivePrinter(const PrinterProfile& printer);
 
 } // namespace resinforge::core::formats

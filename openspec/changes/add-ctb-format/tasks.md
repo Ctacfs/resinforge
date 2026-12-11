@@ -1,11 +1,11 @@
 ## 1. Core: CTB family
 
-- [ ] 1.1 `formats/ctb.{hpp,cpp}`: header, print parameters, slicer info, previews (400 × 300, 200 × 125, CTB preview RLE), layer definitions (v3+: extended), v4 print parameters + disclaimer/reserved block; streaming writer with progress/cancel and address patching; encryption key 0
-- [ ] 1.2 CTB 7-bit grey layer RLE encoder and decoder (run length encoding as UVtools); mirroring/orientation via the shared export image path
-- [ ] 1.3 Reader for tests (header, tables, decoded layers); rejects encrypted files with a message
-- [ ] 1.4 Registry entry `ctb` (family "Chitu CTB", versions 2/3/4, default 3, experimental) and the writer hookup
+- [x] 1.1 `formats/ctb.{hpp,cpp}`: header, print parameters, slicer info, previews (400 × 300, 200 × 125, CTB preview RLE), layer definitions (v3+: extended), v4 print parameters + disclaimer/reserved block; streaming writer with progress/cancel and address patching; encryption key 0
+- [x] 1.2 CTB 7-bit grey layer RLE encoder and decoder (run length encoding as UVtools); mirroring/orientation via the shared export image path
+- [x] 1.3 Reader for tests (header, tables, decoded layers); rejects encrypted files with a message
+- [x] 1.4 Registry entry `ctb` (family "Chitu CTB", versions 2/3/4, default 3, experimental) and the writer hookup
 - [ ] 1.5 `FormatInfo::unsupportedResinFields(version)`; `effectiveUnsupported(profile)` merging the profile's map; `printerAdjusted()` and all callers use it; CTB 2/3 list
-- [ ] 1.6 Built-in `builtin:elegoo-mars-2-pro` (vendor Elegoo, experimental)
+- [x] 1.6 Built-in `builtin:elegoo-mars-2-pro` (vendor Elegoo, experimental)
 - [ ] 1.7 Core tests: round trip v2/v3/v4 (values, images at 16 levels), RLE edge cases (long runs, row ends, all-black/all-white), key 0, preview size, format-imposed options per version, profile entry wins, INI import of `FILEFORMAT_CTB` + `FILEVERSION_4`
 
 ## 2. App

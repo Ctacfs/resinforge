@@ -152,6 +152,19 @@ const std::vector<BuiltinPrinter>& builtinPrinters()
             }
             out.push_back({"builtin:anycubic-" + slug, p, true});
         }
+        // Elegoo Mars 2 Pro (UVtools' PrusaSlicer profile): CTB; the file version decides the unsupported options.
+        PrinterProfile mars;
+        mars.name = "Elegoo Mars 2 Pro";
+        mars.vendor = "Elegoo";
+        mars.model = "Mars 2 Pro";
+        mars.resolutionX = 1620;
+        mars.resolutionY = 2560;
+        mars.screenWidthMm = 82.62;
+        mars.screenDepthMm = 130.56;
+        mars.buildHeightMm = 160;
+        mars.mirrorX = true;
+        mars.outputFormat = "ctb";
+        out.push_back({"builtin:elegoo-mars-2-pro", mars, true});
         return out;
     }();
     return list;
