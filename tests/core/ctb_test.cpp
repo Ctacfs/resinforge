@@ -185,8 +185,9 @@ TEST(Ctb, RoundTripAllVersions)
             std::size_t mismatches = 0;
             for (int y = 0; y < h; y += 2) {
                 for (int x = 0; x < w; x += 2) {
-                    const std::uint8_t g = src[std::size_t(h - 1 - y) * std::size_t(w) + std::size_t(w - 1 - x)] >> 1;
-                    const std::uint8_t expected = g ? std::uint8_t((g << 1) | 1) : 0;
+                    const auto g =
+                        std::uint8_t(src[std::size_t(h - 1 - y) * std::size_t(w) + std::size_t(w - 1 - x)] >> 1);
+                    const std::uint8_t expected = g ? std::uint8_t((g << 1) | 1) : std::uint8_t{0};
                     mismatches += (*img)[std::size_t(y) * std::size_t(w) + std::size_t(x)] != expected;
                 }
             }

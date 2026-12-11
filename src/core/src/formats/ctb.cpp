@@ -318,7 +318,7 @@ void cryptLayer(std::uint32_t seed, std::uint32_t layerIndex, std::span<std::uin
         key += init;
     }
     for (int shift = 0; i < data.size(); ++i, shift += 8) {
-        data[i] ^= std::uint8_t(key >> shift);
+        data[i] = std::uint8_t(data[i] ^ std::uint8_t(key >> shift));
     }
 }
 
@@ -340,13 +340,13 @@ std::vector<std::uint8_t> encodeRle(const std::vector<std::uint8_t>& image)
 
 bool decodeRle(const std::uint8_t* data, std::size_t size, std::vector<std::uint8_t>& image)
 {
-    std::fill(image.begin(), image.end(), 0);
+    std::fill(image.begin(), image.end(), std::uint8_t{0});
     std::size_t pixel = 0;
     for (std::size_t n = 0; n < size; ++n) {
         std::uint8_t code = data[n];
         std::size_t stride = 1;
         if (code & 0x80) {
-            code &= 0x7f;
+            code = std::uint8_t(code & 0x7f);
             if (++n >= size) {
                 return false;
             }
