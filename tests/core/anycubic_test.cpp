@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <cstdio>
 #include <gtest/gtest.h>
 
@@ -467,7 +468,7 @@ TEST(AnycubicPerf, ThousandM5sLayers)
     }
 }
 
-// Writes one file per format (default version) to <temp>/resinforge-formats for checks in UVtools; run with
+// Writes one file per format and version to <temp>/resinforge-formats for checks in UVtools; run with
 // --gtest_also_run_disabled_tests --gtest_filter=Anycubic.DISABLED_DumpFiles.
 TEST(Anycubic, DISABLED_DumpFiles)
 {
@@ -481,10 +482,9 @@ TEST(Anycubic, DISABLED_DumpFiles)
             std::vector<std::uint8_t> file;
             ASSERT_FALSE(ac::write(exportOf(s, v), file));
             const auto path = dir / ("handle-v" + std::to_string(v) + "." + std::string(m.extension));
-            std::FILE* f = std::fopen(path.string().c_str(), "wb");
+            std::ofstream f(path, std::ios::binary);
             ASSERT_TRUE(f);
-            std::fwrite(file.data(), 1, file.size(), f);
-            std::fclose(f);
+            f.write(reinterpret_cast<const char*>(file.data()), std::streamsize(file.size()));
         }
     }
     std::printf("written to %s\n", dir.string().c_str());
