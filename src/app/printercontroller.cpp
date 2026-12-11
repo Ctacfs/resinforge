@@ -116,6 +116,8 @@ QVariantList PrinterController::profiles() const
     for (const auto& e : m_store.entries()) {
         out << QVariantMap{{QStringLiteral("id"), e.id},
                            {QStringLiteral("name"), QString::fromStdString(e.profile.name)},
+                           {QStringLiteral("vendor"), QString::fromStdString(e.profile.vendor)},
+                           {QStringLiteral("model"), QString::fromStdString(e.profile.model)},
                            {QStringLiteral("builtin"), e.builtin},
                            {QStringLiteral("experimental"), e.builtin && isExperimental(e.id)}};
     }

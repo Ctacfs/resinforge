@@ -82,6 +82,38 @@ TEST(Slicer, CubeLayersAndArea)
     EXPECT_NEAR(r->layerAreaMm2(0), 100.0, 0.1);
 }
 
+namespace {
+// Square pyramid: base 10 × 10 mm on the plate, apex at `top` (outward triangles).
+core::Mesh pyramid(float top)
+{
+    const core::Vec3 a{-5, -5, 0}, b{5, -5, 0}, c{5, 5, 0}, d{-5, 5, 0}, t{0, 0, top};
+    const core::Vec3 tris[6][3] = {{a, c, b}, {a, d, c}, {a, b, t}, {b, c, t}, {c, d, t}, {d, a, t}};
+    std::vector<float> pos;
+    for (const auto& tri : tris) {
+        for (const auto& v : tri) {
+            pos.insert(pos.end(), {v.x, v.y, v.z});
+        }
+    }
+    return core::Mesh{std::move(pos)};
+}
+} // namespace
+
+TEST(Slicer, SubPixelTopLayerDropped)
+{
+    // Layer 20 is cut at 10.25 mm: with the apex at 10.26 mm the section is ~0.01 mm wide (far below 1/16 of a
+    // 0.1 mm pixel) and the layer is dropped; with the apex at 10.4 mm it is ~0.14 mm wide and kept.
+    SliceInput in = smallScreen(0.5, 4);
+    add(in, share(pyramid(10.26f)));
+    const auto r = core::slice(in);
+    ASSERT_TRUE(r);
+    EXPECT_EQ(r->layers.size(), 20u);
+    SliceInput kept = smallScreen(0.5, 4);
+    add(kept, share(pyramid(10.4f)));
+    const auto k = core::slice(kept);
+    ASSERT_TRUE(k);
+    EXPECT_EQ(k->layers.size(), 21u);
+}
+
 TEST(Slicer, Mono4KCube)
 {
     SliceInput in = SliceInput::forPrinter(core::photonMono4K(), 0.05, 4);

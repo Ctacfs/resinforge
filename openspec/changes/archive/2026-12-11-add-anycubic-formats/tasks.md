@@ -37,5 +37,11 @@
 - [x] 4.1 Both full suites locally (release and dev)
 - [x] 4.2 README (supported printers, experimental), CLAUDE.md layout (registry), `docs/formats/anycubic.md` (versions
       517/518 tables)
-- [ ] 4.3 Manual check by the user: Mono 4K export prints as before; `.pwmb`, `.pm3n`, `.pm5s` exports open in UVtools
+- [x] 4.3 Manual check by the user: Mono 4K export prints as before; `.pwmb`, `.pm3n`, `.pm5s` exports open in UVtools
       with the right printer
+
+## 5. Found in the manual check
+
+- [x] 5.1 Slicing drops top layers without a pixel at 1/16 coverage (a pointed top came out as an empty last layer)
+- [x] 5.2 Printer drop-down grouped by vendor with profile names, as wide as its longest entry and growing to the left;
+  resizable profile list in the printer manager

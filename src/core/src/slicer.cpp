@@ -604,14 +604,18 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
         }
         result.hollowSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - th).count();
     }
-    if (!hollowed.empty()) {
-        // A drain hole can cut away the top of a model: no empty layers at the end of the print.
-        while (!result.layers.empty() && result.layers.back().litPixels() <= 0.0) {
+    // No layers at the end of the print that come out empty in the file: a drain hole can cut away a model's top,
+    // and a pointed top can leave a last layer below 1/16 of a pixel (gone in 16-level formats).
+    auto printable = [](const LayerImage& layer) {
+        return std::any_of(layer.runs().begin(), layer.runs().end(),
+                           [](const LayerRun& r) { return r.value >= kMinPrintableValue; });
+    };
+    if (std::any_of(result.layers.begin(), result.layers.end(), printable)) {
+        while (!printable(result.layers.back())) {
             result.layers.pop_back();
         }
-        if (result.layers.empty()) {
-            return std::nullopt;
-        }
+    } else if (!hollowed.empty()) {
+        return std::nullopt; // holes cut the whole model away
     }
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return result;

@@ -773,6 +773,35 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
             }
         }
         c->expect(pm3n, QStringLiteral("format list names the printers (pm3n — Photon Mono 2, v517)"));
+        // Top-bar list: vendor heading first, models under it, the popup as wide as the longest entry.
+        if (QObject* sel = window->findChild<QObject*>(QStringLiteral("printerSelector"))) {
+            const QVariantList items = sel->property("model").toList();
+            const QVariantMap first = items.value(0).toMap(), second = items.value(1).toMap();
+            const bool mono4k = std::any_of(items.begin(), items.end(), [](const QVariant& v) {
+                return v.toMap().value("label").toString() == QStringLiteral("Photon Mono 4K");
+            });
+            c->expect(first.value("header").toBool() && first.value("label").toString() == QStringLiteral("Anycubic") &&
+                          !second.value("header").toBool() && mono4k,
+                      QStringLiteral("list grouped by vendor (%1, %2)")
+                          .arg(first.value("label").toString(), second.value("label").toString()));
+            auto* popup = sel->property("popup").value<QObject*>();
+            c->expect(popup && popup->property("width").toReal() >= sel->property("listWidth").toReal() - 0.5,
+                      QStringLiteral("list as wide as its longest entry"));
+            if (popup) {
+                QMetaObject::invokeMethod(popup, "open");
+            }
+            c->expect(popup && std::abs(popup->property("x").toReal() + popup->property("width").toReal() -
+                                        sel->property("width").toReal()) < 0.5,
+                      QStringLiteral("list right-aligned with the selector (grows to the left): x %1, width %2, selector %3")
+                          .arg(popup ? popup->property("x").toReal() : -1)
+                          .arg(popup ? popup->property("width").toReal() : -1)
+                          .arg(sel->property("width").toReal()));
+            if (popup) {
+                QMetaObject::invokeMethod(popup, "close");
+            }
+        } else {
+            c->expect(false, QStringLiteral("printer selector found"));
+        }
         c->expect(!outOfVolume(), QStringLiteral("model fits the Mono 4K"));
         const QVariantMap dup = printers->duplicate(printers->currentId());
         c->expect(dup.value("ok").toBool(),
@@ -874,6 +903,8 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         if (QObject* mgr = manager()) {
             c->expect(mgr->findChild<QObject*>(QStringLiteral("versionCombo")) != nullptr,
                       QStringLiteral("manager shows the file version"));
+            c->expect(mgr->findChild<QObject*>(QStringLiteral("printerSplit")) != nullptr,
+                      QStringLiteral("profile list width adjustable (split view)"));
         }
         // Unsupported resin options: saved with the profile, reported for the current printer.
         c->expect(printers->currentId() == *tinyId, QStringLiteral("tiny printer current"));

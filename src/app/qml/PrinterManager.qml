@@ -256,14 +256,18 @@ ApplicationWindow {
         }
     }
 
-    RowLayout {
+    // The profile list and the editor; the list's width is changed by dragging the handle between them.
+    SplitView {
+        objectName: "printerSplit"
         anchors.fill: parent
         anchors.margins: 8
-        spacing: 8
+        orientation: Qt.Horizontal
 
         ColumnLayout {
-            Layout.preferredWidth: 250
-            Layout.fillHeight: true
+            objectName: "printerListPane"
+            SplitView.preferredWidth: 250
+            SplitView.minimumWidth: 160
+            SplitView.maximumWidth: 600
             ListView {
                 id: list
                 objectName: "printerList"
@@ -343,8 +347,9 @@ ApplicationWindow {
         }
 
         ScrollView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 320
+            leftPadding: 8
             contentWidth: availableWidth
 
             ColumnLayout {

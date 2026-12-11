@@ -1,5 +1,44 @@
 ## MODIFIED Requirements
 
+### Requirement: Printer selection
+The top bar SHALL show the current printer's full name on a drop-down list of all profiles, grouped by vendor (a vendor heading, then the profile names without the vendor; built-in experimental profiles marked "experimental", user profiles marked ✎), followed by "Manage printers…". The list SHALL be as wide as its longest entry, growing to the left from the selector at the window's right edge, and an entry that still does not fit SHALL show its full name on hover. Selecting a profile SHALL make it current immediately in every mode, without a restart. The current printer SHALL be remembered across restarts; if the remembered profile no longer exists, the built-in default SHALL be used. Switching printers SHALL not be an undo step and SHALL not modify the models.
+
+#### Scenario: Switch on the fly
+- **WHEN** the user selects another printer while models are on the plate
+- **THEN** the plate is redrawn with the new size at once, the models keep their positions, and models that no longer fit are tinted red
+
+#### Scenario: Remembered choice
+- **WHEN** the user selects a user profile and restarts the application
+- **THEN** that profile is current
+
+#### Scenario: Deleted profile
+- **WHEN** the remembered profile file was deleted between runs
+- **THEN** the application starts with the built-in Anycubic Photon Mono 4K
+
+#### Scenario: Grouped list
+- **WHEN** the user opens the printer drop-down
+- **THEN** "Anycubic" heads the Anycubic profiles, listed by name without "Anycubic", and the list's right edge lines up with the selector
+
+### Requirement: Printer manager
+"Manage printers…" SHALL open a non-modal window listing all profiles, with New, Duplicate and Delete, and the selected profile's fields, including a checklist of unsupported resin options, each ticked option with a choice of what the printer uses instead (another resin option or nothing, pre-filled with the usual counterpart) (a profile is renamed by editing its name). Built-in profiles SHALL be shown read-only, with Duplicate available. Edits to a user profile SHALL be kept in the window until the user chooses Save (validates and writes the file) or Revert; closing the window with unsaved edits SHALL ask whether to save, discard or keep editing. Deleting a profile SHALL ask for confirmation; deleting the current profile SHALL switch to the built-in default. User profile names SHALL be unique. The width of the profile list SHALL be adjustable by dragging the divider between the list and the editor.
+
+#### Scenario: Edit and save
+- **WHEN** the user changes the screen size of the current user profile and clicks Save
+- **THEN** the file is written and the plate in the viewport takes the new size
+
+#### Scenario: Unsaved edits on close
+- **WHEN** the user closes the manager with unsaved edits
+- **THEN** a dialog offers Save, Discard and Cancel
+
+#### Scenario: Duplicate name
+- **WHEN** the user renames a profile to the name of another user profile
+- **THEN** the rename is refused with a message
+
+#### Scenario: Unsupported option
+- **WHEN** the user ticks "Bottom light-off delay" under unsupported resin options of a user profile and saves
+- **THEN** with this printer current, the Slice panel shows that field disabled
+
+
 ### Requirement: Printer profile contents
 A printer profile SHALL describe the machine: a name, an optional vendor, model and notes, the screen resolution in pixels (X × Y), the screen size in millimeters (width × depth), the maximum build height, mirroring of the output image along X and Y, the image orientation (landscape or portrait), the output file format, an optional file version of that format (see output-formats) and the resin options the machine does not support, each with the resin option the machine uses instead or none (none listed when missing in a file). Everything about how the printer runs a resin — blocked options and changed behaviour — SHALL be described in the printer profile. The built-in Anycubic profiles SHALL list: bottom light-off delay → light-off delay of the normal layers (their format has one wait for all layers); retract height 2 of the bottom and of the normal layers → the first lift height of that group (their format has no retract distances; the platform comes back the way it went up). The pixel size SHALL be derived from the screen size and resolution and shown with the profile. The printable plate area SHALL be the screen area, centered on the plate. Values SHALL be validated: resolution 1–32768 px per axis, screen size 1–1000 mm per axis, build height 1–1000 mm, a non-empty name; an invalid profile SHALL not be saved and the user SHALL see which field is invalid.
 
