@@ -24,6 +24,11 @@
     <mediatype>application/x-resinforge-project</mediatype>
   </provides>
   <releases>
+    <release version="0.1.0-alpha.4" date="2026-12-11" type="development">
+      <description>
+        <p>Anycubic binary family: 18 more Anycubic printers (experimental) with file versions 515-518, printer list grouped by vendor, resizable printer manager list; empty sub-pixel top layers are no longer written.</p>
+      </description>
+    </release>
     <release version="0.1.0-alpha.3" date="2026-12-11" type="development">
       <description>
         <p>Fixes the Windows build of 0.1.0-alpha.2 (which was not published); same features: cross braces, raft height and a signed raft chamfer, collapsible support profile sections.</p>
