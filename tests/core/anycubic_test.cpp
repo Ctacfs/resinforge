@@ -393,14 +393,14 @@ TEST(Anycubic, Version518SubLayersAndSecondPreview)
 TEST(FormatRegistry, LookupAndVersions)
 {
     namespace fm = core::formats;
-    EXPECT_EQ(fm::outputFormats().size(), 18u);
+    EXPECT_EQ(fm::outputFormats().size(), 19u); // 18 Anycubic + CTB
     const fm::FormatInfo* f = fm::findFormat(".PWMB");
     ASSERT_NE(f, nullptr);
     EXPECT_EQ(f->id, "pwmb");
     EXPECT_EQ(f->printers, "Photon Mono X 6K / Photon M3 Plus");
     EXPECT_TRUE(f->experimental);
     EXPECT_FALSE(fm::findFormat("pwma")->experimental);
-    EXPECT_EQ(fm::findFormat("ctb"), nullptr);
+    EXPECT_EQ(fm::findFormat("goo"), nullptr);
     core::PrinterProfile p = core::photonMono4K();
     p.outputFormat = "pwmb";
     EXPECT_EQ(fm::versionFor(*f, p), 516u);
@@ -413,15 +413,15 @@ TEST(FormatRegistry, LookupAndVersions)
     ASSERT_EQ(errors.size(), 1u);
     EXPECT_EQ(errors[0].field, "formatVersion");
     EXPECT_NE(errors[0].message.find("515, 516"), std::string::npos);
-    p.outputFormat = "ctb"; // not registered: kept, export refuses it
+    p.outputFormat = "goo"; // not registered: kept, export refuses it
     EXPECT_TRUE(p.validate().empty());
-    EXPECT_EQ(core::knownOutputFormats().size(), 18u);
+    EXPECT_EQ(core::knownOutputFormats().size(), 19u);
 }
 
 TEST(BuiltinPrinters, AnycubicFamily)
 {
     const auto& list = core::builtinPrinters();
-    ASSERT_EQ(list.size(), 19u);
+    ASSERT_EQ(list.size(), 20u); // Anycubic family + Elegoo Mars 2 Pro
     EXPECT_EQ(list[0].id, "builtin:anycubic-photon-mono-4k");
     EXPECT_FALSE(list[0].experimental);
     std::set<std::string> ids;

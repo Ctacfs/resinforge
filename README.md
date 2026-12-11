@@ -17,8 +17,9 @@ A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 - Works alongside [UVtools](https://github.com/sn4k3/UVtools): one click to open the sliced file there.
 
 Built-in printers: the Anycubic Photon family (Photon Mono 4K, tested on the printer, plus 18 experimental ones from
-the Photon Mono and Mono SE to the M5s Pro — their files are checked against UVtools, not yet printed). Other
-printers can be described as your own profiles (or imported from PrusaSlicer); more output formats will follow.
+the Photon Mono and Mono SE to the M5s Pro — their files are checked against UVtools, not yet printed) and the Elegoo
+Mars 2 Pro (CTB, experimental). Other printers can be described as your own profiles (or imported from PrusaSlicer);
+more output formats will follow.
 
 ## Download
 
@@ -127,7 +128,11 @@ is fixed and points at the first problem. Exporting with warnings (steep support
 `.pwmb`, `.pm3n`, `.pm5s`, … — 18 extensions, file versions 515–518); the panel shows what is written, for example
 "pm5s v518" (marked *experimental* for printers not yet tested). The file layout follows UVtools' implementation
 and opens in UVtools. Layers keep 16 grey levels (the format's limit); the printer profile's mirroring is applied
-(the built-in Anycubic profiles mirror X, like PrusaSlicer's). Other formats will follow.
+(the built-in Anycubic profiles mirror X, like PrusaSlicer's). **CTB** (`.ctb`, file versions 2–4, default 3 as
+ChiTuBox 1.6–1.8 writes; experimental) is written for printers with a ChiTu board, with 128 grey levels and without
+encryption. CTB 2 and 3 cannot store a second lift/retract stage, a separate bottom retract speed or transition
+layers: those fields are greyed out ("CTB v3 files cannot store this") and the estimate follows; choose file version 4
+in the printer profile if the printer's firmware reads it. Encrypted CTB (ChiTuBox 1.9+) is not supported.
 
 In the layer preview, rulers along the top and left edges show mm from the plate's front-left corner (X to the right,
 Y up); they follow zoom and pan, and the cursor's X and Y are shown where they meet.

@@ -548,7 +548,7 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
         std::vector<std::uint8_t> def;
         Writer d(def);
         d.f32(double(i + 1) * sr.layerHeightMm);
-        d.f32(layerExposure(resin, int(i)));
+        d.f32(std::nearbyint(layerExposure(resin, int(i)) * 100.0) / 100.0); // 0.01 s, half to even as UVtools
         d.f32(bottom ? resin.bottomLightOffS : resin.normalLightOffS);
         const std::size_t dataAt = w.pos() + (v3 ? kLayerDefExSize : 0);
         d.u32(std::uint32_t(dataAt));

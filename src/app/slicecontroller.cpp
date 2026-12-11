@@ -476,8 +476,9 @@ void SliceController::updateStats()
         }
         return;
     }
-    // As the printer will run it (unsupported bottom options take their normal value).
-    const core::ResinProfile resin = core::printerAdjusted(m_resins->effective(), m_printers->current());
+    // As the printer will run it (unsupported options, the profile's and its file format's, take their replacement).
+    const core::ResinProfile resin =
+        core::printerAdjusted(m_resins->effective(), core::formats::effectivePrinter(m_printers->current()));
     const core::PrintStats s = core::computeStats(resin, m_areas, m_result->layerHeightMm);
     m_elapsed = core::elapsedSeconds(resin, int(m_areas.size()));
     m_stats = {{QStringLiteral("layers"), s.layers},
@@ -748,7 +749,8 @@ void SliceController::exportFile(const QUrl& file)
     in.version = core::formats::versionFor(*format, m_printers->current());
     in.resin = m_resins->effective();
     in.printer = m_printers->current();
-    in.stats = core::computeStats(core::printerAdjusted(in.resin, in.printer), m_areas, m_result->layerHeightMm);
+    in.stats = core::computeStats(core::printerAdjusted(in.resin, core::formats::effectivePrinter(in.printer)), m_areas,
+                                  m_result->layerHeightMm);
     auto result = m_result;
     auto job = std::make_shared<ExportJob>();
     m_export = job;

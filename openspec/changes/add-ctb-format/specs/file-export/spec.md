@@ -5,11 +5,11 @@ The system SHALL write sliced layers as Chitu CTB files (`.ctb`) in file version
 
 #### Scenario: Round trip
 - **WHEN** a sliced model is exported as `.ctb` in versions 2, 3 and 4 and read back by ResinForge's reader
-- **THEN** version, magic, layer count, header and print parameter values and every layer image match the export (after the 16-level quantization)
+- **THEN** version, magic, layer count, header and print parameter values and every layer image match the export (at 7-bit grey: value `>> 1`)
 
 #### Scenario: Opens in UVtools
-- **WHEN** the exported `.ctb` files of each version are opened in UVtools
-- **THEN** they open without errors, show the Elegoo Mars 2 Pro, the right resolution, layer count and exposure, and their layers match the layer preview in ResinForge
+- **WHEN** the exported `.ctb` files of each version are opened in UVtools and re-encoded by it
+- **THEN** they open without errors, show the Elegoo Mars 2 Pro, the right resolution, layer count and exposure, and UVtools' re-encoded file has the same layer images and layer definitions
 
 #### Scenario: Not encrypted
 - **WHEN** a `.ctb` file is exported
