@@ -17,7 +17,7 @@
 
 - [x] 3.1 `docs/formats/ctb.md` (layout per version, RLE, key 0, credits); README export section; CLAUDE.md layout entry
 - [x] 3.2 Compare against UVtools: convert the same slice with UVtoolsCmd to CTB v2/v3/v4 and compare decoded tables and layers
-- [ ] 3.3 Full suites (release and dev) locally
+- [x] 3.3 Full suites (release and dev) locally
 
 Follow-up (not part of this change): the first print on the friend's Mars 2 Pro with 0.1.0-alpha.5 (version 3, key 0,
 mirroring); if the firmware refuses key 0, apply the XOR keystream when writing (design decision 3).

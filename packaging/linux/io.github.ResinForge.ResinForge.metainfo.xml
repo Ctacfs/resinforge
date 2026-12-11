@@ -24,6 +24,11 @@
     <mediatype>application/x-resinforge-project</mediatype>
   </provides>
   <releases>
+    <release version="0.1.0-alpha.5" date="2026-12-12" type="development">
+      <description>
+        <p>Chitu CTB files (versions 2-4, experimental) and a built-in Elegoo Mars 2 Pro profile; options a file version cannot store are greyed out.</p>
+      </description>
+    </release>
     <release version="0.1.0-alpha.4" date="2026-12-11" type="development">
       <description>
         <p>Anycubic binary family: 18 more Anycubic printers (experimental) with file versions 515-518, printer list grouped by vendor, resizable printer manager list; empty sub-pixel top layers are no longer written.</p>
