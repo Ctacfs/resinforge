@@ -1,5 +1,7 @@
 #include "printercontroller.h"
 
+#include "resinforge/core/formats/registry.hpp"
+
 #include "resinforge/core/prusa_ini.hpp"
 #include "resinforge/core/resin.hpp"
 
@@ -25,7 +27,8 @@ QString fieldLabel(const std::string& field)
         {QStringLiteral("screenWidthMm"), QStringLiteral("screen width")},
         {QStringLiteral("screenDepthMm"), QStringLiteral("screen depth")},
         {QStringLiteral("buildHeightMm"), QStringLiteral("build height")},
-        {QStringLiteral("outputFormat"), QStringLiteral("output format")}};
+        {QStringLiteral("outputFormat"), QStringLiteral("output format")},
+        {QStringLiteral("formatVersion"), QStringLiteral("file version")}};
     const QString f = QString::fromStdString(field);
     return labels.value(f, f);
 }
@@ -79,13 +82,44 @@ QStringList PrinterController::outputFormats() const
     return out;
 }
 
+QVariantList PrinterController::formatInfos() const
+{
+    QVariantList out;
+    for (const core::formats::FormatInfo& f : core::formats::outputFormats()) {
+        QVariantList versions;
+        for (const std::uint32_t v : f.versions) {
+            versions << int(v);
+        }
+        out << QVariantMap{{QStringLiteral("id"), QString::fromStdString(f.id)},
+                           {QStringLiteral("label"), QStringLiteral("%1 — %2").arg(QString::fromStdString(f.id),
+                                                                                  QString::fromStdString(f.printers))},
+                           {QStringLiteral("versions"), versions},
+                           {QStringLiteral("defaultVersion"), int(f.defaultVersion)},
+                           {QStringLiteral("experimental"), f.experimental}};
+    }
+    return out;
+}
+
+bool PrinterController::isExperimental(const QString& id)
+{
+    for (const core::BuiltinPrinter& b : core::builtinPrinters()) {
+        if (QString::fromStdString(b.id) == id) {
+            return b.experimental;
+        }
+    }
+    return false;
+}
+
 QVariantList PrinterController::profiles() const
 {
     QVariantList out;
     for (const auto& e : m_store.entries()) {
         out << QVariantMap{{QStringLiteral("id"), e.id},
                            {QStringLiteral("name"), QString::fromStdString(e.profile.name)},
-                           {QStringLiteral("builtin"), e.builtin}};
+                           {QStringLiteral("vendor"), QString::fromStdString(e.profile.vendor)},
+                           {QStringLiteral("model"), QString::fromStdString(e.profile.model)},
+                           {QStringLiteral("builtin"), e.builtin},
+                           {QStringLiteral("experimental"), e.builtin && isExperimental(e.id)}};
     }
     return out;
 }
@@ -211,6 +245,8 @@ QVariantMap PrinterController::toMap(const settings::PrinterEntry& e)
             {QStringLiteral("mirrorY"), p.mirrorY},
             {QStringLiteral("portrait"), p.orientation == core::ImageOrientation::Portrait},
             {QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat)},
+            {QStringLiteral("formatVersion"), int(p.formatVersion)},
+            {QStringLiteral("experimental"), e.builtin && isExperimental(e.id)},
             {QStringLiteral("unsupported"), toVariantMap(p.unsupportedResinFields)}};
 }
 
@@ -246,6 +282,9 @@ core::PrinterProfile PrinterController::fromMap(const QVariantMap& m, core::Prin
     str("model", p.model);
     str("notes", p.notes);
     str("outputFormat", p.outputFormat);
+    if (m.contains(QStringLiteral("formatVersion"))) {
+        p.formatVersion = std::uint32_t(std::max(0, m.value(QStringLiteral("formatVersion")).toInt()));
+    }
     if (m.contains(QStringLiteral("unsupported"))) {
         p.unsupportedResinFields.clear(); // option → replacement ("" = none)
         const QVariantMap un = m.value(QStringLiteral("unsupported")).toMap();

@@ -44,6 +44,9 @@ class SliceController : public QObject
     // Empty when export is possible; otherwise the reason (no result, outdated, unsupported format).
     Q_PROPERTY(QString exportBlocker READ exportBlocker NOTIFY exportChanged)
     Q_PROPERTY(QString outputExtension READ outputExtension NOTIFY exportChanged)
+    // What export writes: "pm3n v517" ("" for an unregistered format) and whether the format is experimental.
+    Q_PROPERTY(QString outputFormatLabel READ outputFormatLabel NOTIFY exportChanged)
+    Q_PROPERTY(bool outputExperimental READ outputExperimental NOTIFY exportChanged)
     Q_PROPERTY(QString suggestedFileName READ suggestedFileName NOTIFY exportChanged)
     // Automatic slicing (bound to "the Slice mode is shown"): slices when there is no current result, debounced.
     Q_PROPERTY(bool autoSlice READ autoSlice WRITE setAutoSlice NOTIFY autoChanged)
@@ -93,6 +96,8 @@ public:
     bool exportError() const { return m_exportError; }
     QString exportBlocker() const;
     QString outputExtension() const;
+    QString outputFormatLabel() const;
+    bool outputExperimental() const;
     QString suggestedFileName() const;
     // Writes the current result to `file` in the printer's format, in the background.
     Q_INVOKABLE void exportFile(const QUrl& file);

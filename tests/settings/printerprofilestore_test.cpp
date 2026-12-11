@@ -22,9 +22,13 @@ TEST(PrinterProfileStore, BuiltinOnlyInEmptyDirectory)
 {
     QTemporaryDir tmp;
     PrinterProfileStore store(tmp.path() + "/printers");
-    ASSERT_EQ(store.entries().size(), 1u);
-    EXPECT_TRUE(store.entries()[0].builtin);
-    EXPECT_EQ(store.entries()[0].id, PrinterProfileStore::defaultId());
+    ASSERT_EQ(store.entries().size(), core::builtinPrinters().size());
+    for (const auto& e : store.entries()) {
+        EXPECT_TRUE(e.builtin);
+    }
+    EXPECT_EQ(PrinterProfileStore::defaultId(), "builtin:anycubic-photon-mono-4k");
+    ASSERT_TRUE(store.find(PrinterProfileStore::defaultId()));
+    EXPECT_EQ(store.find("builtin:anycubic-photon-mono-m5s")->profile.outputFormat, "pm5s");
     EXPECT_TRUE(store.warnings().isEmpty());
 }
 
@@ -33,7 +37,7 @@ TEST(PrinterProfileStore, DuplicateSaveReloadAndBuiltinUnchanged)
     QTemporaryDir tmp;
     const QString dir = tmp.path() + "/printers";
     PrinterProfileStore store(dir);
-    core::PrinterProfile p = store.entries()[0].profile;
+    core::PrinterProfile p = store.find(PrinterProfileStore::defaultId())->profile;
     auto created = store.create(p);
     ASSERT_TRUE(created.ok()) << created.error.toStdString();
     const auto* e = store.find(created.id);
@@ -42,6 +46,7 @@ TEST(PrinterProfileStore, DuplicateSaveReloadAndBuiltinUnchanged)
     p = e->profile;
     p.name = "My Mono";
     p.buildHeightMm = 150;
+    p.formatVersion = 515;
     ASSERT_TRUE(store.save(created.id, p).ok());
     EXPECT_FALSE(store.save(PrinterProfileStore::defaultId(), p).ok()) << "built-ins are read-only";
 

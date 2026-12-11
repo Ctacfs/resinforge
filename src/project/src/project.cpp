@@ -615,12 +615,16 @@ bool resinFromValues(const QJsonObject& o, core::ResinProfile& r)
 
 QString printerChecksum(const core::PrinterProfile& p)
 {
-    return checksumOf({{QStringLiteral("resolution"), QJsonArray{p.resolutionX, p.resolutionY}},
-                       {QStringLiteral("screenMm"), QJsonArray{p.screenWidthMm, p.screenDepthMm}},
-                       {QStringLiteral("buildHeightMm"), p.buildHeightMm},
-                       {QStringLiteral("mirror"), QJsonArray{p.mirrorX, p.mirrorY}},
-                       {QStringLiteral("portrait"), p.orientation == core::ImageOrientation::Portrait},
-                       {QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat)}});
+    QJsonObject o{{QStringLiteral("resolution"), QJsonArray{p.resolutionX, p.resolutionY}},
+                  {QStringLiteral("screenMm"), QJsonArray{p.screenWidthMm, p.screenDepthMm}},
+                  {QStringLiteral("buildHeightMm"), p.buildHeightMm},
+                  {QStringLiteral("mirror"), QJsonArray{p.mirrorX, p.mirrorY}},
+                  {QStringLiteral("portrait"), p.orientation == core::ImageOrientation::Portrait},
+                  {QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat)}};
+    if (p.formatVersion != 0) { // only when set: projects saved before file versions keep their checksum
+        o.insert(QStringLiteral("formatVersion"), qint64(p.formatVersion));
+    }
+    return checksumOf(o);
 }
 
 QString resinChecksum(const core::ResinProfile& r)
@@ -654,6 +658,8 @@ std::vector<FieldDiff> printerDiff(const core::PrinterProfile& a, const core::Pr
         b.orientation == core::ImageOrientation::Portrait ? QStringLiteral("portrait")
                                                           : QStringLiteral("landscape"));
     add("output format", QString::fromStdString(a.outputFormat), QString::fromStdString(b.outputFormat));
+    auto version = [](std::uint32_t v) { return v == 0 ? QStringLiteral("default") : QString::number(v); };
+    add("file version", version(a.formatVersion), version(b.formatVersion));
     return out;
 }
 

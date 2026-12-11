@@ -24,6 +24,9 @@ class PrinterController : public QObject
     Q_PROPERTY(QString currentName READ currentName NOTIFY currentChanged)
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY profilesChanged)
     Q_PROPERTY(QStringList outputFormats READ outputFormats CONSTANT)
+    // Registered formats: [{id, label ("pwmb — Photon Mono X 6K / Photon M3 Plus"), versions, defaultVersion,
+    // experimental}].
+    Q_PROPERTY(QVariantList formatInfos READ formatInfos CONSTANT)
     Q_PROPERTY(QString directory READ directory CONSTANT)
     // Resin options the current printer does not support (resin field keys).
     Q_PROPERTY(QStringList unsupported READ unsupported NOTIFY currentChanged)
@@ -45,6 +48,9 @@ public:
     QString currentName() const { return QString::fromStdString(current().name); }
     QStringList warnings() const { return m_store.warnings(); }
     QStringList outputFormats() const;
+    QVariantList formatInfos() const;
+    // Whether the built-in profile with this id is untested on the printer (false for user profiles).
+    static bool isExperimental(const QString& id);
     QString directory() const { return m_store.directory(); }
     QStringList unsupported() const;
     QVariantList resinOptions() const;

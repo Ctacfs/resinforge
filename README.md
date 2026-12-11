@@ -16,8 +16,9 @@ A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 - **Cross-platform:** Linux (native Wayland), Windows, macOS.
 - Works alongside [UVtools](https://github.com/sn4k3/UVtools): one click to open the sliced file there.
 
-Built-in printer: Anycubic Photon Mono 4K. Other printers can be described as your own profiles (or imported
-from PrusaSlicer); more output formats will follow.
+Built-in printers: the Anycubic Photon family (Photon Mono 4K, tested on the printer, plus 18 experimental ones from
+the Photon Mono and Mono SE to the M5s Pro — their files are checked against UVtools, not yet printed). Other
+printers can be described as your own profiles (or imported from PrusaSlicer); more output formats will follow.
 
 ## Download
 
@@ -122,10 +123,11 @@ volume (parts outside are cut), unsupported islands (found on every slice, with 
 closed cavities, invalid supports (not sliced) and steep supports. A click on a warning switches to the mode where it
 is fixed and points at the first problem. Exporting with warnings (steep supports aside) asks for confirmation first.
 
-*Export .pwma…* writes the sliced result for the printer (Anycubic Photon Mono 4K: `.pwma`, file version
-516) in the background; the file layout follows UVtools' implementation and opens in UVtools. Layers keep
-16 grey levels (the format's limit); the printer profile's mirroring is applied (the built-in Mono 4K mirrors
-X, like PrusaSlicer's Anycubic profiles). Other formats will follow.
+*Export…* writes the sliced result in the printer's format in the background: the Anycubic binary files (`.pwma`,
+`.pwmb`, `.pm3n`, `.pm5s`, … — 18 extensions, file versions 515–518); the panel shows what is written, for example
+"pm5s v518" (marked *experimental* for printers not yet tested). The file layout follows UVtools' implementation
+and opens in UVtools. Layers keep 16 grey levels (the format's limit); the printer profile's mirroring is applied
+(the built-in Anycubic profiles mirror X, like PrusaSlicer's). Other formats will follow.
 
 In the layer preview, rulers along the top and left edges show mm from the plate's front-left corner (X to the right,
 Y up); they follow zoom and pan, and the cursor's X and Y are shown where they meet.
@@ -158,7 +160,8 @@ Windows: `%APPDATA%\ResinForge\…`).
 
 **PrusaSlicer:** *Import PrusaSlicer…* reads an exported configuration (`.ini`) or a configuration bundle with
 SLA printers (for example PrusaSlicer's own `AnycubicSLA.ini`) and tells you which values were missing;
-*Export PrusaSlicer…* writes a profile PrusaSlicer can load as an SLA printer. Fields PrusaSlicer has no
+*Export PrusaSlicer…* writes a profile PrusaSlicer can load as an SLA printer. UVtools' printer profiles name
+their file format and version in the notes (`FILEFORMAT_PM3N`, `FILEVERSION_517`): the import takes both. Fields PrusaSlicer has no
 place for travel as `; resinforge.…` comment lines, so a round trip keeps everything.
 
 ## Side panels

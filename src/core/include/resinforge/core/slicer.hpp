@@ -19,6 +19,10 @@
 
 namespace resinforge::core {
 
+// Lowest grey value that survives in every output format (1/16 coverage, the step of 16-level formats); layers at
+// the top of a print without such a pixel are dropped.
+inline constexpr std::uint8_t kMinPrintableValue = 16;
+
 // A hollowed model or a model with drain holes: wall thickness and its holes and channels (world space).
 struct SliceHollow
 {

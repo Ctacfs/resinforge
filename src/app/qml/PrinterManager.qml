@@ -256,14 +256,18 @@ ApplicationWindow {
         }
     }
 
-    RowLayout {
+    // The profile list and the editor; the list's width is changed by dragging the handle between them.
+    SplitView {
+        objectName: "printerSplit"
         anchors.fill: parent
         anchors.margins: 8
-        spacing: 8
+        orientation: Qt.Horizontal
 
         ColumnLayout {
-            Layout.preferredWidth: 250
-            Layout.fillHeight: true
+            objectName: "printerListPane"
+            SplitView.preferredWidth: 250
+            SplitView.minimumWidth: 160
+            SplitView.maximumWidth: 600
             ListView {
                 id: list
                 objectName: "printerList"
@@ -285,7 +289,9 @@ ApplicationWindow {
                             elide: Text.ElideRight
                         }
                         Label {
-                            text: modelData.builtin ? qsTr("built-in") : ""
+                            text: modelData.builtin
+                                  ? (modelData.experimental ? qsTr("built-in, experimental") : qsTr("built-in"))
+                                  : ""
                             opacity: 0.55
                             font.pixelSize: 11
                         }
@@ -341,8 +347,9 @@ ApplicationWindow {
         }
 
         ScrollView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 320
+            leftPadding: 8
             contentWidth: availableWidth
 
             ColumnLayout {
@@ -355,6 +362,15 @@ ApplicationWindow {
                     text: qsTr("Built-in profile (read-only). Duplicate it to make your own version.")
                     wrapMode: Text.Wrap
                     opacity: 0.8
+                }
+                Label {
+                    objectName: "experimentalNote"
+                    Layout.fillWidth: true
+                    visible: root.loaded.experimental === true
+                    text: qsTr("Experimental: files for this printer are checked against UVtools but not yet "
+                               + "tested on the printer itself.")
+                    wrapMode: Text.Wrap
+                    color: "#ffb74d"
                 }
 
                 component FieldLabel: Label { Layout.alignment: Qt.AlignRight | Qt.AlignVCenter; opacity: 0.85 }
@@ -443,17 +459,50 @@ ApplicationWindow {
                         columns: 2
                         FieldLabel { text: qsTr("File format") }
                         ComboBox {
+                            objectName: "formatCombo"
                             Layout.fillWidth: true
                             enabled: !root.builtin
+                            textRole: "label"
+                            valueRole: "id"
                             model: {
-                                const f = Printers.outputFormats.slice()
-                                if (root.draft.outputFormat && f.indexOf(root.draft.outputFormat) < 0)
-                                    f.push(root.draft.outputFormat)
+                                const f = Printers.formatInfos.slice()
+                                if (root.draft.outputFormat && !f.some(i => i.id === root.draft.outputFormat))
+                                    f.push({ id: root.draft.outputFormat,
+                                             label: qsTr("%1 — not supported yet").arg(root.draft.outputFormat),
+                                             versions: [], defaultVersion: 0 })
                                 return f
                             }
-                            currentIndex: Math.max(0, model.indexOf(root.draft.outputFormat))
-                            onActivated: index => root.setField("outputFormat", model[index])
+                            currentIndex: Math.max(0, model.findIndex(i => i.id === root.draft.outputFormat))
+                            onActivated: index => {
+                                root.setField("outputFormat", model[index].id)
+                                root.setField("formatVersion", 0) // the new format's default
+                            }
                         }
+                        FieldLabel { text: qsTr("File version") }
+                        ComboBox {
+                            id: versionCombo
+                            objectName: "versionCombo"
+                            Layout.fillWidth: true
+                            readonly property var info:
+                                Printers.formatInfos.find(i => i.id === root.draft.outputFormat)
+                            enabled: !root.builtin && info !== undefined && info.versions.length > 1
+                            textRole: "label"
+                            valueRole: "value"
+                            model: {
+                                if (!info)
+                                    return [{ label: qsTr("—"), value: 0 }]
+                                const m = [{ label: qsTr("Default (%1)").arg(info.defaultVersion), value: 0 }]
+                                for (const v of info.versions)
+                                    m.push({ label: String(v), value: v })
+                                const cur = root.draft.formatVersion || 0
+                                if (cur && info.versions.indexOf(cur) < 0)
+                                    m.push({ label: qsTr("%1 (not supported)").arg(cur), value: cur })
+                                return m
+                            }
+                            currentIndex: Math.max(0, model.findIndex(i => i.value === (root.draft.formatVersion || 0)))
+                            onActivated: index => root.setField("formatVersion", model[index].value)
+                        }
+                        ErrorText { key: "formatVersion" }
                         FieldLabel { text: qsTr("Image orientation") }
                         ComboBox {
                             Layout.fillWidth: true

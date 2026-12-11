@@ -3,10 +3,11 @@
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
-#include "resinforge/core/formats/anycubic.hpp"
+#include "resinforge/core/formats/registry.hpp"
 #include "scenecontroller.h"
 #include "supportcontroller.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QPointer>
@@ -676,6 +677,24 @@ QString SliceController::outputExtension() const
     return m_printers ? QString::fromStdString(m_printers->current().outputFormat) : QString();
 }
 
+QString SliceController::outputFormatLabel() const
+{
+    if (!m_printers) {
+        return {};
+    }
+    const core::formats::FormatInfo* f = core::formats::findFormat(m_printers->current().outputFormat);
+    return f ? QStringLiteral("%1 v%2").arg(QString::fromStdString(f->id))
+                   .arg(core::formats::versionFor(*f, m_printers->current()))
+             : QString();
+}
+
+bool SliceController::outputExperimental() const
+{
+    const core::formats::FormatInfo* f =
+        m_printers ? core::formats::findFormat(m_printers->current().outputFormat) : nullptr;
+    return f && f->experimental;
+}
+
 QString SliceController::suggestedFileName() const
 {
     QString base = QStringLiteral("print");
@@ -697,10 +716,12 @@ QString SliceController::exportBlocker() const
         return tr("The slice result is outdated: slice again.");
     }
     const QString ext = outputExtension();
-    if (!core::anycubic::machineFor(ext.toStdString())) {
-        return tr("The \"%1\" format of this printer profile cannot be written yet. For the Anycubic Photon "
-                  "Mono 4K, set the output format to \"pwma\" in Manage printers.")
-            .arg(ext);
+    const core::formats::FormatInfo* format = core::formats::findFormat(ext.toStdString());
+    if (!format) {
+        return tr("The .%1 format cannot be written yet.").arg(ext);
+    }
+    if (!core::formats::supportsVersion(*format, core::formats::versionFor(*format, m_printers->current()))) {
+        return tr("The printer profile asks for a file version that .%1 does not have.").arg(ext);
     }
     return {};
 }
@@ -721,7 +742,10 @@ void SliceController::exportFile(const QUrl& file)
     if (!path.endsWith(suffix, Qt::CaseInsensitive)) {
         path += suffix;
     }
-    core::anycubic::ExportInput in;
+    const core::formats::FormatInfo* format = core::formats::findFormat(outputExtension().toStdString());
+    core::formats::ExportRequest in;
+    in.softwareVersion = QCoreApplication::applicationVersion().toStdString();
+    in.version = core::formats::versionFor(*format, m_printers->current());
     in.resin = m_resins->effective();
     in.printer = m_printers->current();
     in.stats = core::computeStats(core::printerAdjusted(in.resin, in.printer), m_areas, m_result->layerHeightMm);
@@ -733,13 +757,13 @@ void SliceController::exportFile(const QUrl& file)
     m_exportError = false;
     QPointer<SliceController> self(this);
     ExportJob* raw = job.get();
-    job->thread = std::jthread([raw, in, result, path, self]() mutable {
+    job->thread = std::jthread([raw, in, format, result, path, self]() mutable {
         in.layers = result.get();
-        in.preview = core::anycubic::makePreview(*result);
         std::vector<std::uint8_t> bytes;
         QString error;
         qint64 size = 0;
-        if (auto err = core::anycubic::write(in, bytes, &raw->progress, raw->stop.get_token())) {
+        if (auto err = core::formats::writerFor(*format).write(*format, in, bytes, &raw->progress,
+                                                                    raw->stop.get_token())) {
             error = QString::fromStdString(*err);
         } else {
             QSaveFile out(path);
