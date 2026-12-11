@@ -752,7 +752,27 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
     });
     // 1. A small printer, created by duplicating the built-in one.
     steps->push_back([=] {
-        c->expect(printers->profiles().size() == 1, QStringLiteral("only the built-in profile at start"));
+        const auto builtins = qsizetype(resinforge::core::builtinPrinters().size());
+        c->expect(printers->profiles().size() == builtins, QStringLiteral("only the built-in profiles at start"));
+        // Built-in Anycubic family: Mono 4K tested, the others experimental; formats with their printers.
+        int experimental = 0;
+        for (const QVariant& v : printers->profiles()) {
+            const QVariantMap m = v.toMap();
+            experimental += m.value("experimental").toBool() ? 1 : 0;
+            if (m.value("id").toString() == resinforge::settings::PrinterProfileStore::defaultId()) {
+                c->expect(!m.value("experimental").toBool(), QStringLiteral("Mono 4K is not experimental"));
+            }
+        }
+        c->expect(experimental == builtins - 1, QStringLiteral("other built-ins experimental (%1)").arg(experimental));
+        bool pm3n = false;
+        for (const QVariant& v : printers->formatInfos()) {
+            const QVariantMap m = v.toMap();
+            if (m.value("id").toString() == QStringLiteral("pm3n")) {
+                pm3n = m.value("label").toString().contains(QStringLiteral("Photon Mono 2")) &&
+                       m.value("defaultVersion").toInt() == 517;
+            }
+        }
+        c->expect(pm3n, QStringLiteral("format list names the printers (pm3n — Photon Mono 2, v517)"));
         c->expect(!outOfVolume(), QStringLiteral("model fits the Mono 4K"));
         const QVariantMap dup = printers->duplicate(printers->currentId());
         c->expect(dup.value("ok").toBool(),
@@ -841,7 +861,20 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
                           QStringLiteral("round trip keeps %1").arg(QLatin1String(k)));
             }
         }
-        c->expect(printers->profiles().size() == 3, QStringLiteral("three profiles listed"));
+        c->expect(printers->profiles().size() == qsizetype(resinforge::core::builtinPrinters().size()) + 2,
+                  QStringLiteral("two user profiles listed"));
+        // File version: a supported one is kept, one the format does not have is refused on the field.
+        const QVariantMap v516 = printers->save(*tinyId, {{QStringLiteral("formatVersion"), 516}});
+        c->expect(v516.value("ok").toBool() && printers->current().formatVersion == 516,
+                  QStringLiteral("file version 516 saved: %1").arg(v516.value("error").toString()));
+        const QVariantMap v518 = printers->save(*tinyId, {{QStringLiteral("formatVersion"), 518}});
+        c->expect(!v518.value("ok").toBool() &&
+                      v518.value("fieldErrors").toMap().contains(QStringLiteral("formatVersion")),
+                  QStringLiteral("file version 518 refused for pwma"));
+        if (QObject* mgr = manager()) {
+            c->expect(mgr->findChild<QObject*>(QStringLiteral("versionCombo")) != nullptr,
+                      QStringLiteral("manager shows the file version"));
+        }
         // Unsupported resin options: saved with the profile, reported for the current printer.
         c->expect(printers->currentId() == *tinyId, QStringLiteral("tiny printer current"));
         // The replacement is part of the printer profile.
@@ -1308,6 +1341,45 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                 later(100);
             });
         slicing->exportFile(QUrl::fromLocalFile(path)); // extension added by the controller
+    });
+    // Another family member: the built-in M5s writes .pm5s version 518.
+    steps->push_back([=] {
+        PrinterController* printers = PrinterController::instance();
+        c->expect(slicing->outputFormatLabel().startsWith(QStringLiteral("pwma v")) &&
+                      !slicing->outputExperimental(),
+                  QStringLiteral("format label for the Mono 4K: %1").arg(slicing->outputFormatLabel()));
+        printers->select(QStringLiteral("builtin:anycubic-photon-mono-m5s"));
+        c->expect(slicing->outputFormatLabel() == QStringLiteral("pm5s v518") && slicing->outputExperimental(),
+                  QStringLiteral("format label for the M5s: %1").arg(slicing->outputFormatLabel()));
+        slicing->slice();
+        whenIdle(120000);
+    });
+    steps->push_back([=] {
+        const QString path = QFileInfo(screenshot).absolutePath() + QStringLiteral("/slice-export-m5s");
+        QFile::remove(path + QStringLiteral(".pm5s"));
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(
+            slicing, &SliceController::exportFinished, window, [=](bool ok, const QString& written) {
+                QObject::disconnect(*conn);
+                c->expect(ok && written.endsWith(QStringLiteral(".pm5s")),
+                          QStringLiteral("M5s export finished: %1").arg(slicing->exportMessage()));
+                QFile f(written);
+                std::vector<std::uint8_t> data;
+                if (f.open(QIODevice::ReadOnly)) {
+                    const QByteArray all = f.readAll();
+                    data.assign(all.begin(), all.end());
+                }
+                std::string err;
+                const auto file = resinforge::core::anycubic::read(data, &err);
+                c->expect(file && file->version == 518 && file->machineName == "Photon Mono M5s" &&
+                              int(file->layers.size()) == slicing->layerCount() &&
+                              file->subLayers.size() == file->layers.size(),
+                          QStringLiteral("pm5s reads back as version 518: %1").arg(QString::fromStdString(err)));
+                PrinterController::instance()->select(resinforge::settings::PrinterProfileStore::defaultId());
+                slicing->slice();
+                whenIdle(120000);
+            });
+        slicing->exportFile(QUrl::fromLocalFile(path));
     });
     steps->push_back([=] {
         transform->setPosition(0, 5.0);

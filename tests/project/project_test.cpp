@@ -199,6 +199,10 @@ TEST(Project, ChecksumsIgnoreNamesAndNotes)
     p.notes = "notes";
     p.vendor = "x";
     EXPECT_EQ(printerChecksum(p), base);
+    p.formatVersion = 516; // a set file version counts; the default (0) leaves old checksums as they were
+    EXPECT_NE(printerChecksum(p), base);
+    p.formatVersion = 0;
+    EXPECT_EQ(printerChecksum(p), base);
     p.buildHeightMm += 1;
     EXPECT_NE(printerChecksum(p), base);
 
@@ -229,6 +233,17 @@ TEST(Project, DiffListsChangedFields)
     q.buildHeightMm = 200;
     EXPECT_EQ(printerDiff(p, q).size(), 2u);
     EXPECT_TRUE(printerDiff(p, p).empty());
+    q = p;
+    q.formatVersion = 515;
+    const auto v = printerDiff(p, q);
+    ASSERT_EQ(v.size(), 1u);
+    EXPECT_EQ(v[0].field, QStringLiteral("file version"));
+    EXPECT_EQ(v[0].projectValue, QStringLiteral("default"));
+    EXPECT_EQ(v[0].localValue, QStringLiteral("515"));
+    core::PrinterProfile back;
+    q.outputFormat = "pwma";
+    ASSERT_TRUE(printerFromValues(printerValues(q), back));
+    EXPECT_EQ(back.formatVersion, 515u);
 }
 
 TEST(Project, Sha256KnownVector)

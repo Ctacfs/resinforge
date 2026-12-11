@@ -1,6 +1,9 @@
 #include "resinforge/core/prusa_ini.hpp"
 
+#include "resinforge/core/formats/registry.hpp"
+
 #include <algorithm>
+#include <regex>
 #include <cmath>
 #include <functional>
 #include <locale>
@@ -312,8 +315,26 @@ ImportedPrinter convert(const Section& s, std::string_view sectionName, std::str
     } else if (const std::string* v = get("sla_archive_format");
                v && std::find(known.begin(), known.end(), unescape(*v)) != known.end()) {
         p.outputFormat = unescape(*v);
+    } else if (std::smatch m; !p.notes.empty() && std::regex_search(p.notes, m, std::regex("FILEFORMAT_([A-Za-z0-9]+)")) &&
+               formats::findFormat(m[1].str())) {
+        // UVtools' printer profiles name the format and version in the notes: FILEFORMAT_PM3N, FILEVERSION_517.
+        const formats::FormatInfo* f = formats::findFormat(m[1].str());
+        p.outputFormat = f->id;
+        if (std::smatch vm; std::regex_search(p.notes, vm, std::regex("FILEVERSION_([0-9]+)"))) {
+            const auto version = std::uint32_t(std::stoul(vm[1].str()));
+            if (formats::supportsVersion(*f, version)) {
+                p.formatVersion = version;
+            }
+        }
     } else {
         r.defaulted.emplace_back("outputFormat");
+    }
+    if (const auto e = s.ext.find("format_version"); e != s.ext.end()) {
+        try {
+            p.formatVersion = std::uint32_t(std::stoul(e->second));
+        } catch (const std::exception&) {
+            r.ignoredKeys.emplace_back("resinforge.format_version");
+        }
     }
     if (const auto e = s.ext.find("unsupported_resin_options"); e != s.ext.end()) {
         p.unsupportedResinFields.clear();
@@ -392,6 +413,9 @@ std::string exportPrusaPrinter(const PrinterProfile& p)
     o << "; resinforge.format = 1\n";
     o << "; resinforge.vendor = " << escape(p.vendor) << "\n";
     o << "; resinforge.output_format = " << escape(p.outputFormat) << "\n";
+    if (p.formatVersion != 0) {
+        o << "; resinforge.format_version = " << p.formatVersion << "\n";
+    }
     std::vector<std::string> unsupported;
     for (const auto& [k, v] : p.unsupportedResinFields) {
         unsupported.push_back(v.empty() ? k : k + ":" + v);

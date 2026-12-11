@@ -18,6 +18,8 @@ static_assert(std::numeric_limits<float>::is_iec559, "IEEE-754 floats required")
 
 constexpr std::uint32_t kVersion515 = 515;
 constexpr std::uint32_t kVersion516 = 516;
+constexpr std::uint32_t kVersion517 = 517;
+constexpr std::uint32_t kVersion518 = 518;
 constexpr std::size_t kMarkSize = 12;
 constexpr std::size_t kTableBase = kMarkSize + 4;
 constexpr int kRle4Limit = 0xfff;
@@ -172,8 +174,9 @@ EncodedLayer encodeLayer(const LayerImage& layer, bool flipRows, bool flipCols, 
 {
     EncodedLayer out;
     const int w = layer.width(), h = layer.height();
+    // Non-zero pixels of the file image (after the 16-level quantization), as UVtools counts them.
     for (const LayerRun& r : layer.runs()) {
-        if (r.value != 0) {
+        if (r.value >= 16) {
             out.nonZero += r.length;
         }
     }
@@ -258,10 +261,38 @@ std::uint16_t rgb565(int r, int g, int b)
 
 } // namespace
 
+const std::vector<Machine>& machines()
+{
+    // Versions per extension from UVtools' GetAvailableVersionsForExtension (version 1 left out); default versions
+    // from the FILEVERSION_ notes of UVtools' PrusaSlicer printer profiles. Machine names as UVtools writes them.
+    constexpr std::uint32_t a = kVersion515, b = kVersion516, c = kVersion517, d = kVersion518;
+    static const std::vector<Machine> list{
+        {"pwmo", "Photon Mono", "Photon Mono", {a, b}, b},
+        {"pwms", "Photon Mono SE", "Photon Mono SE", {a, b}, b},
+        {"pmsq", "Photon Mono SQ", "Photon Mono SQ", {a, b}, b},
+        {"pwma", "Photon Mono 4K", "Photon Mono 4K", {a, b}, b},
+        {"pwmx", "Photon Mono X", "Photon Mono X", {a, b}, b},
+        {"pmx2", "Photon Mono X2", "Photon Mono X2", {a, b, c}, c},
+        {"pwmb", "Photon Mono X 6K / M3 Plus", "Photon Mono X 6K / Photon M3 Plus", {a, b, c}, b},
+        {"px6s", "Photon Mono X 6Ks", "Photon Mono X 6Ks", {c}, c},
+        {"pm3n", "Photon Mono 2", "Photon Mono 2", {c}, c},
+        // UVtools lists no versions for pm4n (all allowed); 517 as the Mono 2 and M5 of the same generation.
+        {"pm4n", "Photon Mono 4", "Photon Mono 4", {a, b, c, d}, c},
+        {"pm3", "Photon M3", "Photon M3", {a, b}, b},
+        {"pm3m", "Photon M3 Max", "Photon M3 Max", {a, b}, b},
+        {"pm3r", "Photon M3 Premium", "Photon M3 Premium", {a, b, c}, c},
+        {"pm5", "Photon Mono M5", "Photon Mono M5", {c}, c},
+        {"pm5s", "Photon Mono M5s", "Photon Mono M5s", {d}, d},
+        {"m5sp", "Photon Mono M5s Pro", "Photon Mono M5s Pro", {d}, d},
+        {"dlp", "Photon Ultra", "Photon Ultra", {a, b}, b},
+        {"dl2p", "Photon D2", "Photon D2", {a, b, c}, c},
+    };
+    return list;
+}
+
 const Machine* machineFor(std::string_view extension)
 {
-    static const std::vector<Machine> machines{{"pwma", "Photon Mono 4K", {kVersion515, kVersion516}}};
-    for (const Machine& m : machines) {
+    for (const Machine& m : machines()) {
         if (m.extension == extension) {
             return &m;
         }
@@ -380,7 +411,7 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     }
     if (std::find(machine->versions.begin(), machine->versions.end(), in.version) ==
         machine->versions.end()) {
-        return "unsupported file version " + std::to_string(in.version);
+        return "unsupported file version " + std::to_string(in.version) + " for ." + std::string(machine->extension);
     }
     const SliceResult& sr = *in.layers;
     const bool portrait = in.printer.orientation == ImageOrientation::Portrait;
@@ -389,6 +420,8 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     const ResinProfile& resin = in.resin;
     const std::size_t layerCount = sr.layers.size();
     const bool v516 = in.version >= kVersion516;
+    const bool v517 = in.version >= kVersion517;
+    const bool v518 = in.version >= kVersion518;
 
     // 1. Encode layers in parallel. File image row 0 = max Y (flip rows) unless the printer mirrors Y.
     const bool flipRows = !in.printer.mirrorY;
@@ -425,22 +458,26 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     if (stop.stop_requested()) {
         return "cancelled";
     }
+    const Rgb565Image preview = in.preview.pixels.empty() ? makePreview(sr, 224, 168) : in.preview;
+    const Rgb565Image preview2 =
+        !v518 ? Rgb565Image{} : (in.preview2.pixels.empty() ? makePreview(sr, 330, 190) : in.preview2);
 
-    // 2. Tables.
+    // 2. Tables. Counts and lengths per version as UVtools' EncodeInternally.
     out.clear();
     std::size_t dataSize = 0;
     for (const auto& e : encoded) {
         dataSize += e.data.size();
     }
-    out.reserve(80000 + layerCount * 32 + dataSize);
+    out.reserve(200000 + layerCount * 80 + dataSize);
     Writer w(out);
     // File mark (addresses patched at the end).
     w.str("ANYCUBIC", kMarkSize);
     w.u32(in.version);
-    w.u32(v516 ? 8 : 5); // number of tables
+    w.u32(v518 ? 11 : v517 ? 9 : v516 ? 8 : 5); // number of tables
     const std::size_t aHeader = w.pos();
-    w.u32(0); // header
-    w.u32(0); // software (version >= 517 only)
+    w.u32(0);
+    const std::size_t aSoftware = w.pos();
+    w.u32(0);
     const std::size_t aPreview = w.pos();
     w.u32(0);
     const std::size_t aColour = w.pos();
@@ -456,12 +493,25 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     }
     const std::size_t aLayerImage = w.pos();
     w.u32(0);
+    std::size_t aModel = 0, aSubLayers = 0, aPreview2 = 0;
+    if (v517) {
+        aModel = w.pos();
+        w.u32(0);
+    }
+    if (v518) {
+        aSubLayers = w.pos();
+        w.u32(0);
+        aPreview2 = w.pos();
+        w.u32(0);
+    }
 
-    // Header.
+    // Header (table length without the base).
     w.patchU32(aHeader, std::uint32_t(w.pos()));
     w.str("HEADER", kMarkSize);
-    w.u32(v516 ? 84 : 80);
-    const double pixelUm = std::max(sr.pixelWidthMm, sr.pixelDepthMm) * 1000.0;
+    w.u32(v518 ? 96 : v517 ? 92 : v516 ? 84 : 80);
+    // Pixel sizes rounded to 0.001 µm as UVtools writes them.
+    auto um = [](double mm) { return std::round(mm * 1000.0 * 1000.0) / 1000.0; };
+    const double pixelUm = um(std::max(sr.pixelWidthMm, sr.pixelDepthMm));
     w.f32(pixelUm);
     w.f32(sr.layerHeightMm);
     w.f32(resin.normalExposureS);
@@ -489,18 +539,25 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     if (v516) {
         w.u32(twoStage ? 1 : 0); // advanced mode (two-stage lifts, "TSMC")
     }
+    if (v517) {
+        w.u16(0); // grey
+        w.u16(0); // blur level
+        w.u32(0); // resin type
+    }
+    if (v518) {
+        w.u32(0); // intelligent mode (printer sets the exposure): off
+    }
 
     // Preview (RGB565, little-endian). Table length includes the base and the data.
     w.patchU32(aPreview, std::uint32_t(w.pos()));
-    const auto& pv = in.preview;
-    const std::uint32_t pvBytes = std::uint32_t(pv.width) * std::uint32_t(pv.height) * 2;
+    const std::uint32_t pvBytes = std::uint32_t(preview.width) * std::uint32_t(preview.height) * 2;
     w.str("PREVIEW", kMarkSize);
     w.u32(std::uint32_t(kTableBase + 12) + pvBytes);
-    w.u32(std::uint32_t(pv.width));
+    w.u32(std::uint32_t(preview.width));
     w.str("x", 4);
-    w.u32(std::uint32_t(pv.height));
-    for (std::size_t i = 0; i < std::size_t(pv.width) * std::size_t(pv.height); ++i) {
-        w.u16(i < pv.pixels.size() ? pv.pixels[i] : 0);
+    w.u32(std::uint32_t(preview.height));
+    for (std::size_t i = 0; i < std::size_t(preview.width) * std::size_t(preview.height); ++i) {
+        w.u16(i < preview.pixels.size() ? preview.pixels[i] : 0);
     }
 
     // Layer image colour table (grey value of each 4-bit level).
@@ -526,6 +583,7 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     const std::size_t afterDefs = w.pos();
     w.patchU32(aExtra, std::uint32_t(afterDefs)); // version 515: points at the layer data (as UVtools)
 
+    std::size_t subDefsAt = 0;
     if (v516) {
         // Extra: per-group two-stage lifts. Per stage: height, lift speed, retract speed of that stretch; stage 1
         // (nearest the vat) is retracted last, slowly ("retract speed 2"), stage 2 first, fast ("retract speed 1").
@@ -546,19 +604,113 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
         w.f32(normalLift2);
         w.f32(normalLift2 > 0 ? resin.normalLift2SpeedMmS : resin.normalLiftSpeedMmS);
         w.f32(resin.retractSpeedMmS); // retract speed 1 (fast)
-        // Machine.
+
+        // Machine (table length includes the base): 156 bytes, 224 from version 518.
         w.patchU32(aMachine, std::uint32_t(w.pos()));
         w.str("MACHINE", kMarkSize);
-        w.u32(156);
+        w.u32(v518 ? 224 : 156);
         w.str(machine->name, 96);
         w.str("pw0Img", 16);
-        w.u32(16); // max anti-aliasing level
-        w.u32(1);  // property fields
+        w.u32(16);                          // max anti-aliasing level
+        w.u32(v518 ? 15 : v517 ? 7 : 1);    // property fields
         w.f32(in.printer.screenWidthMm);
         w.f32(in.printer.screenDepthMm);
         w.f32(in.printer.buildHeightMm);
-        w.u32(machine->versions.back());
-        w.u32(6506241); // machine background
+        w.u32(machine->versions.back());    // max file version
+        w.u32(6506241);                     // machine background
+        if (v518) {
+            w.f32(um(sr.pixelWidthMm));
+            w.f32(um(sr.pixelDepthMm));
+            w.zeros(8 * 4); // padding 1–8
+            w.u32(1);       // display count
+            w.u32(0);       // padding 9
+            w.u16(std::uint16_t(outW));
+            w.u16(std::uint16_t(outH));
+            w.zeros(4 * 4); // padding 10–13
+        }
+
+        if (v517) {
+            // Software (its own layout: 32-byte name, table length 164 including everything).
+            w.patchU32(aSoftware, std::uint32_t(w.pos()));
+            w.str("ResinForge", 32);
+            w.u32(164);
+            w.str(in.softwareVersion, 32);
+#if defined(_WIN32)
+            w.str("win-x64", 64);
+#elif defined(__APPLE__)
+            w.str("osx", 64);
+#else
+            w.str("linux-x64", 64);
+#endif
+            w.str("3.3-CoreProfile", 32);
+
+            // Model: lit-area bounds in millimeters in the file image (row 0 = top), centered on the plate.
+            int minC = outW, minR = outH, maxC = -1, maxR = -1;
+            for (const LayerImage& layer : sr.layers) {
+                std::uint64_t pos = 0;
+                for (const LayerRun& r : layer.runs()) {
+                    if (r.value >= 16) { // lit in the file image (16 levels)
+                        const std::uint64_t first = pos, last = pos + r.length - 1;
+                        const int y0 = int(first / std::uint64_t(sr.width)), y1 = int(last / std::uint64_t(sr.width));
+                        const int x0 = y0 == y1 ? int(first % std::uint64_t(sr.width)) : 0;
+                        const int x1 = y0 == y1 ? int(last % std::uint64_t(sr.width)) : sr.width - 1;
+                        // Source (x, y) → file (column, row) with the export flips (portrait: transposed).
+                        for (const int sy : {y0, y1}) {
+                            for (const int sx : {x0, x1}) {
+                                const int fx = flipCols ? sr.width - 1 - sx : sx;
+                                const int fy = flipRows ? sr.height - 1 - sy : sy;
+                                const int col = portrait ? fy : fx, row = portrait ? fx : fy;
+                                minC = std::min(minC, col);
+                                maxC = std::max(maxC, col);
+                                minR = std::min(minR, row);
+                                maxR = std::max(maxR, row);
+                            }
+                        }
+                    }
+                    pos += r.length;
+                }
+            }
+            const double pw = (portrait ? sr.pixelDepthMm : sr.pixelWidthMm);
+            const double ph = (portrait ? sr.pixelWidthMm : sr.pixelDepthMm);
+            const double halfW = outW * pw / 2, halfH = outH * ph / 2;
+            auto r4 = [](double v) { return std::round(v * 10000.0) / 10000.0; }; // as UVtools (0.0001 mm)
+            w.patchU32(aModel, std::uint32_t(w.pos()));
+            w.str("MODEL", kMarkSize);
+            w.u32(std::uint32_t(kTableBase + 32));
+            if (maxC < 0) {
+                w.zeros(24);
+            } else {
+                w.f32(r4(minC * pw - halfW));
+                w.f32(r4(minR * ph - halfH));
+                w.f32(0);
+                w.f32(r4((maxC + 1) * pw - halfW));
+                w.f32(r4((maxR + 1) * ph - halfH));
+                w.f32(double(layerCount) * sr.layerHeightMm);
+            }
+            w.u32(0); // supports enabled: no
+            w.f32(0); // supports density
+        }
+        if (v518) {
+            // Sub-layer definitions (filled with the layer definitions), then the second preview.
+            w.patchU32(aSubLayers, std::uint32_t(w.pos()));
+            w.str("SUBIMGS", kMarkSize);
+            w.u32(std::uint32_t(kTableBase + 8 + 44 * layerCount));
+            w.u32(std::uint32_t(layerCount));
+            w.u32(1); // index
+            subDefsAt = w.pos();
+            w.zeros(44 * layerCount);
+            const std::uint32_t p2Bytes = std::uint32_t(preview2.width) * std::uint32_t(preview2.height) * 2;
+            w.patchU32(aPreview2, std::uint32_t(w.pos()));
+            w.str("PREVIEW2", kMarkSize);
+            w.u32(std::uint32_t(kTableBase + 12) + p2Bytes);
+            w.u32(std::uint32_t(preview2.width));
+            w.u16(4293); // background colour 1 (UVtools)
+            w.u16(0);    // background colour 2
+            w.u32(std::uint32_t(preview2.height));
+            for (std::size_t i = 0; i < std::size_t(preview2.width) * std::size_t(preview2.height); ++i) {
+                w.u16(i < preview2.pixels.size() ? preview2.pixels[i] : 0);
+            }
+        }
     }
 
     // Layer data.
@@ -579,6 +731,11 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
         e.u32(encoded[i].nonZero);
         e.u32(0);
         std::memcpy(out.data() + defsAt + 32 * i, entry.data(), 32);
+        if (v518) {
+            // Sub-layer entry: address, length, non-zero pixels, 8 zero floats.
+            std::memcpy(out.data() + subDefsAt + 44 * i, entry.data(), 8);
+            std::memcpy(out.data() + subDefsAt + 44 * i + 8, entry.data() + 24, 4);
+        }
     }
     if (out.size() > std::numeric_limits<std::uint32_t>::max()) {
         return "file larger than 4 GB";
@@ -600,18 +757,21 @@ std::optional<File> read(const std::vector<std::uint8_t>& data, std::string* err
     }
     File f;
     f.version = r.u32();
-    if (f.version < kVersion515 || f.version > kVersion516) {
+    if (f.version < kVersion515 || f.version > kVersion518) {
         return fail("unsupported version");
     }
     f.tables = r.u32();
     const std::uint32_t header = r.u32();
-    r.u32(); // software
+    const std::uint32_t software = r.u32();
     const std::uint32_t preview = r.u32();
     const std::uint32_t colour = r.u32();
     const std::uint32_t layerDef = r.u32();
     r.u32(); // extra
     const std::uint32_t machine = f.version >= kVersion516 ? r.u32() : 0;
     r.u32(); // layer image
+    const std::uint32_t model = f.version >= kVersion517 ? r.u32() : 0;
+    const std::uint32_t subLayers = f.version >= kVersion518 ? r.u32() : 0;
+    const std::uint32_t preview2 = f.version >= kVersion518 ? r.u32() : 0;
     if (!r.ok()) {
         return fail("truncated file mark");
     }
@@ -620,7 +780,7 @@ std::optional<File> read(const std::vector<std::uint8_t>& data, std::string* err
         if (h.str(kMarkSize) != "HEADER") {
             return fail("HEADER expected");
         }
-        h.u32();
+        f.headerLength = h.u32();
         f.pixelSizeUm = h.f32();
         f.layerHeight = h.f32();
         f.exposure = h.f32();
@@ -720,17 +880,83 @@ std::optional<File> read(const std::vector<std::uint8_t>& data, std::string* err
         if (m.str(kMarkSize) != "MACHINE") {
             return fail("MACHINE expected");
         }
-        m.u32();
+        f.machineTableLength = m.u32();
         f.machineName = m.str(96);
         f.layerImageFormat = m.str(16);
         m.u32();
-        m.u32();
+        f.propertyFields = m.u32();
         f.displayWidth = m.f32();
         f.displayHeight = m.f32();
         f.machineZ = m.f32();
+        f.maxFileVersion = m.u32();
+        m.u32(); // background
+        if (f.machineTableLength >= 224) {
+            f.pixelWidthUm = m.f32();
+            f.pixelHeightUm = m.f32();
+            m.skip(32);
+            f.displayCount = m.u32();
+            m.u32();
+            f.machineResolutionX = m.u16();
+            f.machineResolutionY = m.u16();
+        }
         if (!m.ok()) {
             return fail("truncated MACHINE");
         }
+    }
+    if (software) {
+        Reader sw(data, software);
+        f.softwareName = sw.str(32);
+        sw.u32();
+        f.softwareVersion = sw.str(32);
+        if (!sw.ok()) {
+            return fail("truncated software table");
+        }
+    }
+    if (model) {
+        Reader m(data, model);
+        if (m.str(kMarkSize) != "MODEL") {
+            return fail("MODEL expected");
+        }
+        m.u32();
+        f.modelMinX = m.f32();
+        f.modelMinY = m.f32();
+        f.modelMinZ = m.f32();
+        f.modelMaxX = m.f32();
+        f.modelMaxY = m.f32();
+        f.modelMaxZ = m.f32();
+        f.hasModel = m.ok();
+    }
+    if (subLayers) {
+        Reader sl(data, subLayers);
+        if (sl.str(kMarkSize) != "SUBIMGS") {
+            return fail("SUBIMGS expected");
+        }
+        sl.u32();
+        const std::uint32_t n = sl.u32();
+        sl.u32(); // index
+        if (std::uint64_t(n) * 44 > data.size()) {
+            return fail("bad sub-layer count");
+        }
+        f.subLayers.resize(n);
+        for (auto& d : f.subLayers) {
+            d.address = sl.u32();
+            d.length = sl.u32();
+            d.nonZeroPixels = sl.u32();
+            sl.skip(32);
+        }
+        if (!sl.ok()) {
+            return fail("truncated sub-layer definitions");
+        }
+    }
+    if (preview2) {
+        Reader p(data, preview2);
+        if (p.str(kMarkSize) != "PREVIEW2") {
+            return fail("PREVIEW2 expected");
+        }
+        p.u32();
+        f.preview2Width = int(p.u32());
+        p.skip(4);
+        f.preview2Height = int(p.u32());
     }
     for (const auto& d : f.layers) {
         if (std::uint64_t(d.address) + d.length > data.size()) {

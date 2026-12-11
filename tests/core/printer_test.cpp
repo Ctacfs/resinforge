@@ -191,6 +191,40 @@ TEST(PrusaIni, RoundTrip)
     EXPECT_TRUE(r.printers[0].defaulted.empty());
 }
 
+TEST(PrusaIni, UVtoolsNotesSetFormatAndVersion)
+{
+    // As UVtools' "Anycubic Photon Mono 2.ini": the format and version live in printer_notes.
+    const std::string ini = "printer_technology = SLA\n"
+                            "printer_settings_id = Anycubic Photon Mono 2\n"
+                            "display_pixels_x = 4096\ndisplay_pixels_y = 2560\n"
+                            "display_width = 143.36\ndisplay_height = 89.6\nmax_print_height = 165\n"
+                            "display_mirror_x = 1\ndisplay_mirror_y = 0\ndisplay_orientation = landscape\n"
+                            "printer_notes = Don't remove the following keywords! These keywords are used in the "
+                            "\"compatible printer\" condition of the print and filament profiles to link the "
+                            "particular print and filament profiles to this printer profile.\\nVENDOR_ANYCUBIC\\n"
+                            "FILEVERSION_517\\nFILEFORMAT_PM3N\\n\n";
+    const PrinterImport r = importPrusaPrinters(ini, "file");
+    ASSERT_TRUE(r.error.empty()) << r.error;
+    ASSERT_EQ(r.printers.size(), 1u);
+    EXPECT_EQ(r.printers[0].profile.outputFormat, "pm3n");
+    EXPECT_EQ(r.printers[0].profile.formatVersion, 517u);
+    EXPECT_FALSE(contains(r.printers[0].defaulted, "outputFormat"));
+    // A version the format does not have is left to the default.
+    std::string bad = ini;
+    bad.replace(bad.find("FILEVERSION_517"), 15, "FILEVERSION_516");
+    EXPECT_EQ(importPrusaPrinters(bad, "file").printers[0].profile.formatVersion, 0u);
+}
+
+TEST(PrusaIni, FormatVersionRoundTrip)
+{
+    PrinterProfile p = photonMono4K();
+    p.outputFormat = "pwmb";
+    p.formatVersion = 517;
+    const PrinterImport r = importPrusaPrinters(exportPrusaPrinter(p), "x");
+    ASSERT_EQ(r.printers.size(), 1u);
+    EXPECT_EQ(r.printers[0].profile, p);
+}
+
 TEST(PrusaIni, ExportUsesPrusaArchiveFormatWhenKnown)
 {
     PrinterProfile p = photonMono4K();

@@ -1,6 +1,6 @@
 #pragma once
 
-// Anycubic Photon Workshop files (".pwma" for the Photon Mono 4K, versions 515/516, "PW0" 4-bit RLE).
+// Anycubic Photon Workshop binary files (".pwma", ".pwmb", ".pm3n", ".pm5s"…, file versions 515–518, "PW0" 4-bit RLE).
 // Ported from UVtools (https://github.com/sn4k3/UVtools, UVtools.Core/FileFormats/AnycubicFile.cs,
 // AGPL-3.0-or-later, (c) Tiago Conceição). Field order, sizes and constants follow that implementation.
 //
@@ -24,10 +24,14 @@ namespace resinforge::core::anycubic {
 struct Machine
 {
     std::string_view extension;
-    std::string_view name;
-    std::vector<std::uint32_t> versions; // last is the newest
+    std::string_view name;               // machine table name (UVtools' machine name)
+    std::string_view printers;           // printers using the extension, for the UI
+    std::vector<std::uint32_t> versions; // ascending
+    std::uint32_t defaultVersion = 516;
 };
 
+// Every extension of the binary family, in UI order.
+const std::vector<Machine>& machines();
 // Known machine for an output format (extension without dot), or nullptr.
 const Machine* machineFor(std::string_view extension);
 
@@ -47,8 +51,10 @@ struct ExportInput
     ResinProfile resin;
     PrinterProfile printer;
     PrintStats stats;
-    Rgb565Image preview;
+    Rgb565Image preview;  // 224 × 168; rendered from the layers when empty
+    Rgb565Image preview2; // 330 × 190, version 518; rendered from the layers when empty
     std::uint32_t version = 516;
+    std::string softwareVersion = "dev"; // software table (version >= 517)
 };
 
 // Encodes the whole file into `out`. Returns an error message, or nullopt on success. Stops (returning
@@ -84,6 +90,21 @@ struct File
     float normalLift2Height = 0, normalLift2Speed = 0, normalRetract2Speed = 0;
     std::string machineName, layerImageFormat;
     float displayWidth = 0, displayHeight = 0, machineZ = 0;
+    std::uint32_t machineTableLength = 0, propertyFields = 0, maxFileVersion = 0, headerLength = 0;
+    // Machine table, version 518.
+    float pixelWidthUm = 0, pixelHeightUm = 0;
+    std::uint32_t machineResolutionX = 0, machineResolutionY = 0, displayCount = 0;
+    // Version 517: software and model tables.
+    std::string softwareName, softwareVersion;
+    bool hasModel = false;
+    float modelMinX = 0, modelMinY = 0, modelMinZ = 0, modelMaxX = 0, modelMaxY = 0, modelMaxZ = 0;
+    // Version 518: sub-layer definitions and the second preview.
+    struct SubLayer
+    {
+        std::uint32_t address = 0, length = 0, nonZeroPixels = 0;
+    };
+    std::vector<SubLayer> subLayers;
+    int preview2Width = 0, preview2Height = 0;
     std::vector<LayerDef> layers;
 };
 

@@ -24,13 +24,13 @@ The system SHALL write sliced layers in the Anycubic binary `ANYCUBIC` container
 | `pm3r` | Photon M3 Premium | 517, 515, 516 |
 | `dl2p` | Photon D2 | 517, 515, 516 |
 | `pm3n` | Photon Mono 2 | 517 |
-| `pm4n` | Photon Mono 4 | 517 |
+| `pm4n` | Photon Mono 4 | 517, 515, 516, 518 |
 | `pm5` | Photon Mono M5 | 517 |
 | `px6s` | Photon Mono X 6Ks | 517 |
 | `pm5s` | Photon Mono M5s | 518 |
 | `m5sp` | Photon Mono M5s Pro | 518 |
 
-The file SHALL contain the header (pixel size, layer height, exposure, bottom exposure, light-off delay, bottom layer count, lift height and speed, retract speed, volume, layer count, anti-aliasing), a preview image of 224 × 168 pixels, the layer definitions (data address and length, lift, exposure, layer height and per-layer non-empty area) and the layer images; from version 516 the extra table with the per-group two-stage lift and retract values and the machine table (machine name, display size, build height, resolution, pixel size, the newest version the format supports, layer image format "pw0Img"); from version 517 the software table and the model table (the bounds of the lit area in millimeters, centered on the plate, and "no supports"); from version 518 the sub-layer definitions (one per layer, matching the layer definitions) and a second preview of 320 × 190 pixels. The header and layer definitions SHALL carry the total lift height (both stages); from version 516 the advanced mode flag SHALL be set when a second lift stage is used; version 515, which has no extra table, SHALL write the total lift height at the first-stage speed. The table count, table lengths and addresses SHALL follow UVtools' `AnycubicFile` implementation, credited in the source. Formats other than `pwma` SHALL be described to the user as experimental.
+The file SHALL contain the header (pixel size, layer height, exposure, bottom exposure, light-off delay, bottom layer count, lift height and speed, retract speed, volume, layer count, anti-aliasing), a preview image of 224 × 168 pixels, the layer definitions (data address and length, lift, exposure, layer height and per-layer non-empty area) and the layer images; from version 516 the extra table with the per-group two-stage lift and retract values and the machine table (machine name, display size, build height, resolution, pixel size, the newest version the format supports, layer image format "pw0Img"); from version 517 the software table and the model table (the bounds of the lit area in millimeters, centered on the plate, and "no supports"); from version 518 the sub-layer definitions (one per layer, matching the layer definitions) and a second preview of 330 × 190 pixels. The header and layer definitions SHALL carry the total lift height (both stages); from version 516 the advanced mode flag SHALL be set when a second lift stage is used; version 515, which has no extra table, SHALL write the total lift height at the first-stage speed. The table count, table lengths and addresses SHALL follow UVtools' `AnycubicFile` implementation, credited in the source. Formats other than `pwma` SHALL be described to the user as experimental.
 
 #### Scenario: Round trip
 - **WHEN** a sliced model is exported in each format and each of its versions and the file is read back by ResinForge's reader
@@ -47,7 +47,7 @@ The file SHALL contain the header (pixel size, layer height, exposure, bottom ex
 
 #### Scenario: Version 518 tables
 - **WHEN** a model with 300 layers is exported as `.pm5s`
-- **THEN** the file has 11 tables, 300 sub-layer definitions with the same data addresses and lengths as the layer definitions, and a 320 × 190 second preview
+- **THEN** the file has 11 tables, 300 sub-layer definitions with the same data addresses and lengths as the layer definitions, and a 330 × 190 second preview
 
 ## MODIFIED Requirements
 

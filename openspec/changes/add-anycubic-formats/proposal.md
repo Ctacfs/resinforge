@@ -18,7 +18,7 @@ to CTB, GOO, SL1 and others. The user chose an internal format registry that wri
   PrusaSlicer import use the registry instead of Anycubic-specific calls.
 - **Anycubic binary family, file versions 515–518**, ported from UVtools' `AnycubicFile`: the existing 515/516 writer
   gets the machine table per extension, and versions 517 (Software and Model tables) and 518 (sub-layer definitions and
-  a second 320 × 190 preview) are added. 18 extensions: `pwmo`, `pwms`, `pmsq`, `pwmx`, `pmx2`, `pwmb`, `px6s`,
+  a second 330 × 190 preview) are added. 18 extensions: `pwmo`, `pwms`, `pmsq`, `pwmx`, `pmx2`, `pwmb`, `px6s`,
   `pwma`, `pm3`, `pm3m`, `pm3r`, `pm3n`, `pm4n`, `pm5`, `pm5s`, `m5sp`, `dlp`, `dl2p`. The reader handles 515–518.
 - **File version per printer**: printer profiles get an optional file version (empty = the format's default for that
   machine, as in UVtools' printer profiles: e.g. Mono X 516, Mono 2 517, M5s 518).

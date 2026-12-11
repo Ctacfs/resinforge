@@ -20,6 +20,7 @@ add_library(resinforge_core STATIC
     src/islands.cpp
     src/printstats.cpp
     src/formats/anycubic.cpp
+    src/formats/registry.cpp
     src/prusa_ini.cpp
 )
 add_library(resinforge::core ALIAS resinforge_core)

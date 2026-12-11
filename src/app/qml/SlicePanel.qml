@@ -280,6 +280,19 @@ Pane {
                 ToolTip.visible: hovered && Slicing.exportBlocker !== ""
                 ToolTip.text: Slicing.exportBlocker
             }
+            Label {
+                objectName: "outputFormatLabel"
+                visible: Slicing.outputFormatLabel !== ""
+                text: Slicing.outputFormatLabel + (Slicing.outputExperimental ? " · " + qsTr("experimental") : "")
+                color: Slicing.outputExperimental ? "#ffb74d" : palette.windowText
+                opacity: Slicing.outputExperimental ? 1 : 0.7
+                font.pixelSize: 11
+                HoverHandler { id: formatHover }
+                ToolTip.visible: formatHover.hovered
+                ToolTip.text: Slicing.outputExperimental
+                              ? qsTr("File format and version written. Experimental: checked against UVtools, not yet tested on the printer.")
+                              : qsTr("File format and version written")
+            }
         }
         ProgressBar {
             objectName: "exportProgress"

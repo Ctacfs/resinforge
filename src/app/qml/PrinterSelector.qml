@@ -14,7 +14,10 @@ ComboBox {
     textRole: "label"
     valueRole: "id"
     model: {
-        const items = Printers.profiles.map(p => ({ id: p.id, label: p.name + (p.builtin ? "" : "  ✎") }))
+        const items = Printers.profiles.map(p => ({
+            id: p.id,
+            label: p.name + (p.builtin ? (p.experimental ? "  " + qsTr("(experimental)") : "") : "  ✎")
+        }))
         items.push({ id: root.manageId, label: qsTr("Manage printers…") })
         return items
     }
@@ -22,7 +25,7 @@ ComboBox {
     displayText: Printers.currentName
 
     ToolTip.visible: hovered && !popup.visible
-    ToolTip.text: qsTr("Printer: plate size, resolution and output format (✎ marks your own profiles)")
+    ToolTip.text: qsTr("Printer: plate size, resolution and output format (✎ marks your own profiles; experimental printers are not yet tested on the machine)")
 
     onActivated: index => {
         if (valueAt(index) === manageId) {

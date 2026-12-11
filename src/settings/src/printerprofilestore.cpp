@@ -2,6 +2,8 @@
 
 #include <QJsonArray>
 
+#include <algorithm>
+
 namespace resinforge::settings {
 
 namespace {
@@ -13,7 +15,11 @@ std::string str(const QJsonObject& o, const char* key)
 
 std::vector<std::pair<QString, core::PrinterProfile>> PrinterTraits::builtins()
 {
-    return {{QStringLiteral("builtin:anycubic-photon-mono-4k"), core::photonMono4K()}};
+    std::vector<std::pair<QString, core::PrinterProfile>> out;
+    for (const core::BuiltinPrinter& b : core::builtinPrinters()) {
+        out.emplace_back(QString::fromStdString(b.id), b.profile);
+    }
+    return out;
 }
 
 const QStringList& PrinterTraits::knownKeys()
@@ -23,7 +29,7 @@ const QStringList& PrinterTraits::knownKeys()
                                   QStringLiteral("resolution"),    QStringLiteral("screenMm"),
                                   QStringLiteral("buildHeightMm"), QStringLiteral("mirror"),
                                   QStringLiteral("orientation"),   QStringLiteral("outputFormat"),
-                                  QStringLiteral("unsupportedResinFields")};
+                                  QStringLiteral("formatVersion"), QStringLiteral("unsupportedResinFields")};
     return keys;
 }
 
@@ -41,6 +47,11 @@ void PrinterTraits::write(QJsonObject& o, const core::PrinterProfile& p)
                                                 ? QStringLiteral("portrait")
                                                 : QStringLiteral("landscape"));
     o.insert(QStringLiteral("outputFormat"), QString::fromStdString(p.outputFormat));
+    if (p.formatVersion != 0) {
+        o.insert(QStringLiteral("formatVersion"), qint64(p.formatVersion));
+    } else {
+        o.remove(QStringLiteral("formatVersion"));
+    }
     QJsonObject unsupported; // option → the option the printer uses instead ("" = none)
     for (const auto& [k, v] : p.unsupportedResinFields) {
         unsupported.insert(QString::fromStdString(k), QString::fromStdString(v));
@@ -78,6 +89,7 @@ void PrinterTraits::read(const QJsonObject& o, core::PrinterProfile& p)
     if (o.contains(QStringLiteral("outputFormat"))) {
         p.outputFormat = str(o, "outputFormat");
     }
+    p.formatVersion = std::uint32_t(std::max<qint64>(0, o.value(QStringLiteral("formatVersion")).toInteger()));
     p.unsupportedResinFields.clear(); // missing: everything supported
     const QJsonValue unsupported = o.value(QStringLiteral("unsupportedResinFields"));
     if (unsupported.isObject()) {

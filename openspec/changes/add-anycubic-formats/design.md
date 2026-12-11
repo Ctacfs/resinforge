@@ -12,7 +12,7 @@
   (`core::photonMono4K()`).
 - UVtools (`AnycubicFile.cs`, AGPL-3.0) is the reference: versions per extension in `GetAvailableVersionsForExtension`,
   table counts 5/8/9/11, header length 80/84/92/96, machine table 156/224 bytes with `PropertyFields` 1/7/15, model and
-  software tables from 517, `SUBIMGS` and `PREVIEW2` (320 × 190 RGB565) from 518. Printer data comes from UVtools'
+  software tables from 517, `SUBIMGS` and `PREVIEW2` (330 × 190 RGB565) from 518. Printer data comes from UVtools'
   `PrusaSlicer/printer/Anycubic *.ini` (resolution, display size, height, mirror X, `FILEFORMAT_*`, `FILEVERSION_*`).
 
 ## Goals / Non-Goals
@@ -56,7 +56,7 @@
      operating system field as UVtools fills them) and the model table (lit-area bounds from the slice result,
      centered on the plate, `SupportsEnabled = 0`, density 0);
    - 518: the sub-layer definition table is reserved after the model table and filled together with the layer
-     definitions; then `PREVIEW2` (320 × 190, same top-down render as the 224 × 168 preview, `BackgroundColor1 = 4293`).
+     definitions; then `PREVIEW2` (330 × 190, same top-down render as the 224 × 168 preview, `BackgroundColor1 = 4293`).
    - Header/machine table lengths, `PropertyFields` and `NumberOfTables` from the version, as UVtools.
    Unknown fields keep UVtools' values; each is commented with the UVtools field name.
 
@@ -101,7 +101,8 @@ other budgets). The extra tables are a few kilobytes; the sub-layer table is 100
   friend-printer tests later. A wrong field could make a printer reject the file or print with wrong timing.
 - **Mono 4 (`pm4n`) version is unknown**: UVtools lists no version for it and its printer profile has no
   `FILEVERSION_` note. Assumption: 517 like the Mono 2 and M5 (same generation); to be checked against a Photon Workshop
-  `.pm4n` file if one can be found, otherwise left marked experimental.
+  `.pm4n` file if one can be found, otherwise left marked experimental. Since UVtools accepts every version for it, all
+  four are selectable (default 517), so a user can switch the version without a new release.
 - **UVtools' unknown fields** (padding, "unknown" values in the 517/518 tables) are copied as constants; if Anycubic's
   firmware checks them differently, files may be refused. Same risk UVtools has, mitigated by following its current
   code.

@@ -5,6 +5,7 @@
 
 #include "resinforge/core/placement.hpp"
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <string_view>
@@ -35,6 +36,7 @@ struct PrinterProfile
     bool mirrorY = false;
     ImageOrientation orientation = ImageOrientation::Landscape;
     std::string outputFormat; // e.g. "pwma"
+    std::uint32_t formatVersion = 0; // file version of the output format; 0 = the format's default
     // Resin options (resin field keys) the machine or its file format cannot use, each with the resin option the
     // machine uses instead ("" = none we know); shown disabled. Everything about how the printer runs a resin lives here.
     std::map<std::string, std::string> unsupportedResinFields;
@@ -62,7 +64,17 @@ inline constexpr double kMaxSizeMm = 1000.0;
 // Built-in default printer; also supplies values for fields missing from imported files.
 PrinterProfile photonMono4K();
 
-// Output formats ResinForge knows about (only "pwma" is written for now).
+// Output format ids of the format registry (formats/registry.hpp), in UI order.
 const std::vector<std::string>& knownOutputFormats();
+
+struct BuiltinPrinter
+{
+    std::string id; // e.g. "builtin:anycubic-photon-mono-4k"
+    PrinterProfile profile;
+    bool experimental = true; // not tested on the printer
+};
+
+// Built-in printer profiles (the Photon Mono 4K first: the default).
+const std::vector<BuiltinPrinter>& builtinPrinters();
 
 } // namespace resinforge::core
