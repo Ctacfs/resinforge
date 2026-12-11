@@ -30,8 +30,8 @@ After slicing, the Slice panel SHALL offer *Export…* (disabled while slicing �
 - **THEN** the file is written and the panel shows "Saved leaf_mug.pwma (… MB)"
 
 #### Scenario: Unsupported format
-- **WHEN** the current printer profile says `ctb`
-- **THEN** *Export…* is disabled and the panel explains that `.ctb` files cannot be written yet
+- **WHEN** the current printer profile says `goo`
+- **THEN** *Export…* is disabled and the panel explains that `.goo` files cannot be written yet
 
 #### Scenario: Export with warnings
 - **WHEN** the slice has an unsupported island and the user clicks *Export…*
