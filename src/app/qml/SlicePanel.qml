@@ -280,6 +280,16 @@ Pane {
                 ToolTip.visible: hovered && Slicing.exportBlocker !== ""
                 ToolTip.text: Slicing.exportBlocker
             }
+            Button {
+                objectName: "openInUvtoolsButton"
+                text: qsTr("UVtools ↗")
+                enabled: !Slicing.exporting && Slicing.exportBlocker === ""
+                onClicked: Slicing.openInUvtools()
+                ToolTip.visible: hovered
+                ToolTip.text: Slicing.exportBlocker !== ""
+                              ? Slicing.exportBlocker
+                              : qsTr("Open in UVtools: writes the sliced file (to a temporary folder unless it was just exported) and opens it there")
+            }
             Label {
                 objectName: "outputFormatLabel"
                 visible: Slicing.outputFormatLabel !== ""
@@ -293,18 +303,6 @@ Pane {
                               ? qsTr("File format and version written. Experimental: checked against UVtools, not yet tested on the printer.")
                               : qsTr("File format and version written")
             }
-        }
-        Button {
-            objectName: "openInUvtoolsButton"
-            Layout.fillWidth: true
-            visible: Slicing.hasResult
-            text: qsTr("Open in UVtools")
-            enabled: !Slicing.exporting && Slicing.exportBlocker === ""
-            onClicked: Slicing.openInUvtools()
-            ToolTip.visible: hovered
-            ToolTip.text: Slicing.exportBlocker !== ""
-                          ? Slicing.exportBlocker
-                          : qsTr("Write the sliced file (to a temporary folder unless it was just exported) and open it in UVtools")
         }
         ProgressBar {
             objectName: "exportProgress"
