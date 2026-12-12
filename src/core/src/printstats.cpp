@@ -22,6 +22,10 @@ ResinProfile printerAdjusted(const ResinProfile& resin, const PrinterProfile& pr
     ResinProfile r = resin;
     for (const auto& [key, replacement] : printer.unsupportedResinFields) {
         const ResinNumberField* f = findResinNumberField(key);
+        if (f && replacement == "=0") { // formats::kForcedZero: the file has no such value
+            f->set(r, 0.0);
+            continue;
+        }
         const ResinNumberField* to = replacement.empty() ? nullptr : findResinNumberField(replacement);
         if (f && to) {
             f->set(r, to->get(r));

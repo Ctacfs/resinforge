@@ -3,6 +3,8 @@
 
 #include "resinforge/core/formats/anycubic.hpp"
 
+#include "exportwalk.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <bit>
@@ -168,12 +170,10 @@ struct EncodedLayer
     std::uint32_t nonZero = 0;
 };
 
-// Encodes one sliced layer into PW0 with the export transform. flipRows: output row r = source row
-// (h-1-r); flipCols: output column c = source column (w-1-c). Portrait: output is the source rotated 90°.
-EncodedLayer encodeLayer(const LayerImage& layer, bool flipRows, bool flipCols, bool portrait)
+// Encodes one sliced layer into PW0 with the export transform.
+EncodedLayer encodeLayer(const LayerImage& layer, const formats::detail::ExportTransform& t)
 {
     EncodedLayer out;
-    const int w = layer.width(), h = layer.height();
     // Non-zero pixels of the file image (after the 16-level quantization), as UVtools counts them.
     for (const LayerRun& r : layer.runs()) {
         if (r.value >= 16) {
@@ -181,75 +181,7 @@ EncodedLayer encodeLayer(const LayerImage& layer, bool flipRows, bool flipCols, 
         }
     }
     Pw0Encoder enc(out.data);
-    if (portrait) {
-        // Rare path: decode, rotate (transpose + flips), encode.
-        std::vector<std::uint8_t> src(std::size_t(w) * std::size_t(h));
-        layer.decode(src);
-        // Output is h wide, w tall; output (x, y) = source (y', x') with flips applied before transposing.
-        for (int oy = 0; oy < w; ++oy) {
-            for (int ox = 0; ox < h; ++ox) {
-                int sx = oy, sy = ox;
-                if (flipCols) {
-                    sx = w - 1 - sx;
-                }
-                if (flipRows) {
-                    sy = h - 1 - sy;
-                }
-                enc.feed(src[std::size_t(sy) * std::size_t(w) + std::size_t(sx)] >> 4, 1);
-            }
-        }
-        enc.flush();
-        return out;
-    }
-    // Row starts within the run list.
-    struct RowStart
-    {
-        std::uint32_t run, offset;
-    };
-    std::vector<RowStart> starts(std::size_t(h) + 1);
-    {
-        std::uint32_t ri = 0;
-        const auto& runs = layer.runs();
-        std::uint64_t runBegin = 0;
-        for (int y = 0; y <= h; ++y) {
-            const std::uint64_t target = std::uint64_t(y) * std::uint64_t(w);
-            while (ri < runs.size() && runBegin + runs[ri].length <= target) {
-                runBegin += runs[ri].length;
-                ++ri;
-            }
-            starts[std::size_t(y)] = {ri, std::uint32_t(target - runBegin)};
-        }
-    }
-    const auto& runs = layer.runs();
-    std::vector<std::pair<int, std::uint32_t>> rowRuns;
-    for (int oy = 0; oy < h; ++oy) {
-        const int sy = flipRows ? h - 1 - oy : oy;
-        std::uint32_t ri = starts[std::size_t(sy)].run, off = starts[std::size_t(sy)].offset;
-        std::uint32_t left = std::uint32_t(w);
-        if (!flipCols) {
-            while (left > 0 && ri < runs.size()) {
-                const std::uint32_t n = std::min(left, runs[ri].length - off);
-                enc.feed(runs[ri].value >> 4, n);
-                left -= n;
-                off = 0;
-                ++ri;
-            }
-            enc.feed(0, left);
-            continue;
-        }
-        rowRuns.clear();
-        while (left > 0 && ri < runs.size()) {
-            const std::uint32_t n = std::min(left, runs[ri].length - off);
-            rowRuns.emplace_back(runs[ri].value >> 4, n);
-            left -= n;
-            off = 0;
-            ++ri;
-        }
-        enc.feed(0, left);
-        for (auto it = rowRuns.rbegin(); it != rowRuns.rend(); ++it) {
-            enc.feed(it->first, it->second);
-        }
-    }
+    formats::detail::walkLayer(layer, t, [&](std::uint8_t value, std::uint32_t n) { enc.feed(value >> 4, n); });
     enc.flush();
     return out;
 }
@@ -424,8 +356,7 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
     const bool v518 = in.version >= kVersion518;
 
     // 1. Encode layers in parallel. File image row 0 = max Y (flip rows) unless the printer mirrors Y.
-    const bool flipRows = !in.printer.mirrorY;
-    const bool flipCols = in.printer.mirrorX;
+    const formats::detail::ExportTransform transform = formats::detail::exportTransform(in.printer);
     std::vector<EncodedLayer> encoded(layerCount);
     if (progress) {
         progress->layersTotal = int(layerCount);
@@ -447,7 +378,7 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
                         stopped = true;
                         return;
                     }
-                    encoded[i] = encodeLayer(sr.layers[i], flipRows, flipCols, portrait);
+                    encoded[i] = encodeLayer(sr.layers[i], transform);
                     if (progress) {
                         progress->layersDone.fetch_add(1, std::memory_order_relaxed);
                     }
@@ -657,8 +588,8 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
                         // Source (x, y) → file (column, row) with the export flips (portrait: transposed).
                         for (const int sy : {y0, y1}) {
                             for (const int sx : {x0, x1}) {
-                                const int fx = flipCols ? sr.width - 1 - sx : sx;
-                                const int fy = flipRows ? sr.height - 1 - sy : sy;
+                                const int fx = transform.flipCols ? sr.width - 1 - sx : sx;
+                                const int fy = transform.flipRows ? sr.height - 1 - sy : sy;
                                 const int col = portrait ? fy : fx, row = portrait ? fx : fy;
                                 minC = std::min(minC, col);
                                 maxC = std::max(maxC, col);

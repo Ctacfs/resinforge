@@ -215,6 +215,23 @@ TEST(PrusaIni, UVtoolsNotesSetFormatAndVersion)
     EXPECT_EQ(importPrusaPrinters(bad, "file").printers[0].profile.formatVersion, 0u);
 }
 
+TEST(PrusaIni, UVtoolsCtbNotes)
+{
+    // As UVtools' "Elegoo Mars 2 Pro.ini".
+    const std::string ini = "printer_technology = SLA\n"
+                            "printer_settings_id = Elegoo Mars 2 Pro\n"
+                            "display_pixels_x = 1620\ndisplay_pixels_y = 2560\n"
+                            "display_width = 82.62\ndisplay_height = 130.56\nmax_print_height = 160\n"
+                            "display_mirror_x = 1\ndisplay_mirror_y = 0\ndisplay_orientation = landscape\n"
+                            "printer_notes = PRINTER_VENDOR_ELEGOO\\nPRINTER_MODEL_MARS2_PRO\\nFILEFORMAT_CTB\\n"
+                            "FILEVERSION_4\\n\n";
+    const PrinterImport r = importPrusaPrinters(ini, "file");
+    ASSERT_TRUE(r.error.empty()) << r.error;
+    ASSERT_EQ(r.printers.size(), 1u);
+    EXPECT_EQ(r.printers[0].profile.outputFormat, "ctb");
+    EXPECT_EQ(r.printers[0].profile.formatVersion, 4u);
+}
+
 TEST(PrusaIni, FormatVersionRoundTrip)
 {
     PrinterProfile p = photonMono4K();

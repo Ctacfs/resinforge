@@ -161,11 +161,15 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   experimental; `FormatWriter` per family, `findFormat`/`writerFor`/`versionFor`); a printer profile's
   `outputFormat` + optional `formatVersion` pick the writer. `formats/anycubic.hpp` — Anycubic binary family
   writer/reader, file versions 515–518 (port of UVtools' `AnycubicFile`, PW0 RLE, machine table per extension);
-  layout notes in `docs/formats/anycubic.md`. Built-in printers: `core::builtinPrinters()` (Mono 4K + experimental
-  family). Export job: `SliceController::exportFile`; "Open in UVtools": `SliceController::openInUvtools` (reuses the
-  last written file of the current result, else writes to `<cache>/uvtools`, keeps 10), `src/app/externaltools.h`
-  (UVtools locator, detached start), path in `Preferences.uvtoolsPath` (`tools/uvtoolsPath`, Preferences → External
-  tools, `qml/ToolsPage.qml`).
+  layout notes in `docs/formats/anycubic.md`. `formats/ctb.hpp` — Chitu CTB writer/reader, versions 2–4 (port of
+  UVtools' `ChituboxFile`, 7-bit RLE, key 0; the reader undoes ChiTuBox's XOR keystream), notes in
+  `docs/formats/ctb.md`. Options a file version cannot store: `FormatInfo::unsupportedFor`, merged into the profile's
+  by `formats::effectivePrinter()` (use it wherever unsupported options apply; `kForcedZero` = value 0). Shared layer
+  walk with mirroring: `src/core/src/formats/exportwalk.hpp`. Built-in printers: `core::builtinPrinters()` (Mono 4K +
+  experimental Anycubic family + Elegoo Mars 2 Pro). Export job: `SliceController::exportFile`; "Open in UVtools":
+  `SliceController::openInUvtools` (reuses the last written file of the current result, else writes to
+  `<cache>/uvtools`, keeps 10), `src/app/externaltools.h` (UVtools locator, detached start), path in
+  `Preferences.uvtoolsPath` (`tools/uvtoolsPath`, Preferences → External tools, `qml/ToolsPage.qml`).
 - `src/core/bvh.hpp` — BVH ray casts (cache per mesh, built in workers); `support.hpp` — supports (tips in mesh
   coordinates on `SceneObject::supports`, plate raft/lift in `SceneState::plate`), geometry (columns,
   model-to-model, bridges, raft with a signed chamfer, cross braces per model (`planBraces`/`buildBraces`, built with the raft); trees: trunk top stored apart from the contact point and shared with the main tip's cone end, branches with node depths,
