@@ -154,6 +154,21 @@ void SettingsStore::saveCurrentPrinter(const QString& id)
     m_settings->setValue(QStringLiteral("printer/current"), id);
 }
 
+QString SettingsStore::loadUvtoolsPath() const
+{
+    return m_settings->value(QStringLiteral("tools/uvtoolsPath")).toString().trimmed();
+}
+
+void SettingsStore::saveUvtoolsPath(const QString& path)
+{
+    const QString p = path.trimmed();
+    if (p.isEmpty()) {
+        m_settings->remove(QStringLiteral("tools/uvtoolsPath"));
+    } else {
+        m_settings->setValue(QStringLiteral("tools/uvtoolsPath"), p);
+    }
+}
+
 QString SettingsStore::loadState(const QString& key) const
 {
     return m_settings->value(QStringLiteral("state/") + key).toString();

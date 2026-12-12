@@ -294,6 +294,18 @@ Pane {
                               : qsTr("File format and version written")
             }
         }
+        Button {
+            objectName: "openInUvtoolsButton"
+            Layout.fillWidth: true
+            visible: Slicing.hasResult
+            text: qsTr("Open in UVtools")
+            enabled: !Slicing.exporting && Slicing.exportBlocker === ""
+            onClicked: Slicing.openInUvtools()
+            ToolTip.visible: hovered
+            ToolTip.text: Slicing.exportBlocker !== ""
+                          ? Slicing.exportBlocker
+                          : qsTr("Write the sliced file (to a temporary folder unless it was just exported) and open it in UVtools")
+        }
         ProgressBar {
             objectName: "exportProgress"
             Layout.fillWidth: true
@@ -310,6 +322,17 @@ Pane {
             opacity: Slicing.exportError ? 1 : 0.8
             wrapMode: Text.Wrap
             font.pixelSize: 12
+        }
+        Label {
+            objectName: "uvtoolsReleasesLink"
+            Layout.fillWidth: true
+            visible: Slicing.uvtoolsMissing && !Slicing.exporting
+            text: "<a href=\"https://github.com/sn4k3/UVtools/releases\">" + qsTr("Get UVtools") + "</a>"
+            textFormat: Text.StyledText
+            linkColor: "#80cbc4"
+            font.pixelSize: 12
+            onLinkActivated: link => Qt.openUrlExternally(link)
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
         Dialog {
             id: exportConfirm
