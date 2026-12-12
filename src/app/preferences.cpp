@@ -1,5 +1,7 @@
 #include "preferences.h"
 
+#include "externaltools.h"
+
 #include <QJSEngine>
 
 #include <algorithm>
@@ -21,6 +23,7 @@ Preferences::Preferences(std::unique_ptr<settings::SettingsStore> store, QObject
     m_project = m_store->loadProject();
     m_view = m_store->loadView();
     m_appliedProject = m_project;
+    m_uvtoolsPath = m_appliedUvtoolsPath = m_store->loadUvtoolsPath();
     Q_ASSERT(!s_instance);
     s_instance = this;
 }
@@ -377,7 +380,37 @@ void Preferences::restoreDefaults(const QString& section)
         updateProject({});
     } else if (section == QLatin1String("units")) {
         updateUnits({});
+    } else if (section == QLatin1String("tools")) {
+        setUvtoolsPath({});
     }
+}
+
+void Preferences::setUvtoolsPath(const QString& path)
+{
+    const QString p = path.trimmed();
+    if (p == m_uvtoolsPath) {
+        return;
+    }
+    const bool wasDirty = dirty();
+    m_uvtoolsPath = p;
+    emit toolsChanged();
+    if (dirty() != wasDirty) {
+        emit dirtyChanged();
+    }
+}
+
+QString Preferences::uvtoolsFound() const
+{
+    return ExternalTools::findUvtools(m_uvtoolsPath);
+}
+
+QString Preferences::testUvtools() const
+{
+    const QString program = uvtoolsFound();
+    if (program.isEmpty()) {
+        return tr("UVtools was not found.");
+    }
+    return ExternalTools::startDetached(program, {});
 }
 
 void Preferences::apply()
@@ -391,7 +424,9 @@ void Preferences::apply()
     m_store->save(m_nav);
     m_store->save(m_project);
     m_store->save(m_units);
+    m_store->saveUvtoolsPath(m_uvtoolsPath);
     m_store->sync();
+    m_appliedUvtoolsPath = m_uvtoolsPath;
     m_appliedUnits = m_units;
     m_appliedProject = m_project;
     m_appliedNav = m_nav;
@@ -409,6 +444,7 @@ void Preferences::revert()
     updateNavigation(m_appliedNav);
     updateProject(m_appliedProject);
     updateUnits(m_appliedUnits);
+    setUvtoolsPath(m_appliedUvtoolsPath);
 }
 
 void Preferences::saveModelSpacing(double mm)

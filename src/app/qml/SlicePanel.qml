@@ -280,6 +280,16 @@ Pane {
                 ToolTip.visible: hovered && Slicing.exportBlocker !== ""
                 ToolTip.text: Slicing.exportBlocker
             }
+            Button {
+                objectName: "openInUvtoolsButton"
+                text: qsTr("UVtools ↗")
+                enabled: !Slicing.exporting && Slicing.exportBlocker === ""
+                onClicked: Slicing.openInUvtools()
+                ToolTip.visible: hovered
+                ToolTip.text: Slicing.exportBlocker !== ""
+                              ? Slicing.exportBlocker
+                              : qsTr("Open in UVtools: writes the sliced file (to a temporary folder unless it was just exported) and opens it there")
+            }
             Label {
                 objectName: "outputFormatLabel"
                 visible: Slicing.outputFormatLabel !== ""
@@ -310,6 +320,17 @@ Pane {
             opacity: Slicing.exportError ? 1 : 0.8
             wrapMode: Text.Wrap
             font.pixelSize: 12
+        }
+        Label {
+            objectName: "uvtoolsReleasesLink"
+            Layout.fillWidth: true
+            visible: Slicing.uvtoolsMissing && !Slicing.exporting
+            text: "<a href=\"https://github.com/sn4k3/UVtools/releases\">" + qsTr("Get UVtools") + "</a>"
+            textFormat: Text.StyledText
+            linkColor: "#80cbc4"
+            font.pixelSize: 12
+            onLinkActivated: link => Qt.openUrlExternally(link)
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
         Dialog {
             id: exportConfirm
@@ -635,8 +656,14 @@ Pane {
                             return names
                         }
                         CheckBox {
+                            id: bestForBox
                             required property string modelData
+                            // Fill the panel instead of widening it: long printer names elide (full name on hover).
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 0
                             text: modelData
+                            ToolTip.visible: hovered && contentItem.truncated === true
+                            ToolTip.text: modelData
                             checked: (Resins.values.bestFor || []).some(b => b.toLowerCase() === modelData.toLowerCase())
                             onToggled: {
                                 let list = (Resins.values.bestFor || []).filter(b => b.toLowerCase() !== modelData.toLowerCase())

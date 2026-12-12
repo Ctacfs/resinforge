@@ -5,9 +5,8 @@
 Lets users adjust how ResinForge behaves (starting with navigation) in one place, with changes that apply immediately and persist across sessions.
 
 ## Requirements
-
 ### Requirement: Preferences window
-The system SHALL provide a Preferences window, opened from the menu and with the platform's standard shortcut (`Ctrl+,`; `Cmd+,` on macOS), that lists settings sections on the left and shows the selected section on the right. The sections SHALL be "Navigation", "SpaceMouse", "Mouse", "Models" and "Units" (length unit: millimeters or inches; speed unit: mm/s or mm/min; both stored and applied like the other settings).
+The system SHALL provide a Preferences window, opened from the menu and with the platform's standard shortcut (`Ctrl+,`; `Cmd+,` on macOS), that lists settings sections on the left and shows the selected section on the right. The sections SHALL be "Navigation", "SpaceMouse", "Mouse", "Models", "Units" (length unit: millimeters or inches; speed unit: mm/s or mm/min; both stored and applied like the other settings) and "External tools" (the UVtools path, empty for automatic, with Browse…, what was found and a Test button that starts UVtools).
 
 #### Scenario: Open preferences
 - **WHEN** the user presses `Ctrl+,` (or chooses *Edit → Preferences…*)
@@ -16,6 +15,10 @@ The system SHALL provide a Preferences window, opened from the menu and with the
 #### Scenario: Window is non-blocking
 - **WHEN** the Preferences window is open
 - **THEN** the main window remains usable, including viewport navigation
+
+#### Scenario: External tools
+- **WHEN** the user opens the "External tools" section with no path set and UVtools installed at `/usr/bin/uvtools`
+- **THEN** the section shows "Found: /usr/bin/uvtools"; Test starts UVtools
 
 ### Requirement: Live preview with OK, Apply and Cancel
 Changes made in the Preferences window SHALL take effect in the application immediately as a preview. The window SHALL offer OK, Apply and Cancel: Apply saves the current values and keeps the window open, OK saves and closes, Cancel closes and reverts every unsaved change to the last saved values. Closing the window in any other way (Esc, the window's close button) SHALL behave like Cancel. Apply SHALL be enabled only while there are unsaved changes.

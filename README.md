@@ -14,7 +14,9 @@ A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 - **3D mouse support** (3Dconnexion SpaceMouse) out of the box.
 - **Hollowing with drain holes and infill**, manual supports, anti-aliased slicing.
 - **Cross-platform:** Linux (native Wayland), Windows, macOS.
-- Works alongside [UVtools](https://github.com/sn4k3/UVtools): one click to open the sliced file there.
+- Works alongside [UVtools](https://github.com/sn4k3/UVtools): "Open in UVtools" in the Slice panel writes the
+  sliced file and opens it there (UVtools is found on the `PATH`, as an AppImage in `~/Applications`, `~/.local/bin`
+  or `/opt`, or in the Windows install folder; the location can be set in Preferences → External tools).
 
 Built-in printers: the Anycubic Photon family (Photon Mono 4K, tested on the printer, plus 18 experimental ones from
 the Photon Mono and Mono SE to the M5s Pro — their files are checked against UVtools, not yet printed) and the Elegoo

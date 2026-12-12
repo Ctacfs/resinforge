@@ -45,6 +45,9 @@ public:
     // Id of the current printer profile (empty if never chosen).
     [[nodiscard]] QString loadCurrentPrinter() const;
     void saveCurrentPrinter(const QString& id);
+    // UVtools executable set by the user (empty = find it automatically).
+    [[nodiscard]] QString loadUvtoolsPath() const;
+    void saveUvtoolsPath(const QString& path);
     // Small application state values (e.g. the current resin and its unsaved edits as JSON). An empty
     // value removes the key.
     [[nodiscard]] QString loadState(const QString& key) const;

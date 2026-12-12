@@ -56,8 +56,9 @@ Development options of the app (also usable for automated checks):
 - `--self-test-resins <png>`: Slice panel without models: edit without saving, invalid edit, Save as, best-for
   ordering and printer re-sort, pending edits per profile and persisted, PrusaSlicer import, delete; exit 0/1.
 - `--self-test-slice <png>`: slices the given model, checks layer count and a layer's area against the analytic
-  value, the layer preview (viewport slider, wheel, time to a layer vs the timing model, 3D clip kept), statistics on resin edits, `.pwma` export + read back, outdated state (export
-  blocked), cancel, empty plate; exit 0/1.
+  value, the layer preview (viewport slider, wheel, time to a layer vs the timing model, 3D clip kept), statistics on resin edits, `.pwma` export + read back, Open in UVtools
+  with a fake UVtools script (not found, cache file, reuse, cache limit), outdated state (export blocked), cancel,
+  empty plate; exit 0/1.
 - `--self-test-auto-slice <png>`: slicing on entering the Slice mode, typing does not slice and Enter does, two quick
   changes slice once, cancel holds ("Not sliced"), Export disabled while slicing, result shared with the island check
   both ways, performance overlay numbers, a ▲ click on a field; exit 0/1.
@@ -165,7 +166,10 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   `docs/formats/ctb.md`. Options a file version cannot store: `FormatInfo::unsupportedFor`, merged into the profile's
   by `formats::effectivePrinter()` (use it wherever unsupported options apply; `kForcedZero` = value 0). Shared layer
   walk with mirroring: `src/core/src/formats/exportwalk.hpp`. Built-in printers: `core::builtinPrinters()` (Mono 4K +
-  experimental Anycubic family + Elegoo Mars 2 Pro). Export job: `SliceController::exportFile`.
+  experimental Anycubic family + Elegoo Mars 2 Pro). Export job: `SliceController::exportFile`; "Open in UVtools":
+  `SliceController::openInUvtools` (reuses the last written file of the current result, else writes to
+  `<cache>/uvtools`, keeps 10), `src/app/externaltools.h` (UVtools locator, detached start), path in
+  `Preferences.uvtoolsPath` (`tools/uvtoolsPath`, Preferences → External tools, `qml/ToolsPage.qml`).
 - `src/core/bvh.hpp` — BVH ray casts (cache per mesh, built in workers); `support.hpp` — supports (tips in mesh
   coordinates on `SceneObject::supports`, plate raft/lift in `SceneState::plate`), geometry (columns,
   model-to-model, bridges, raft with a signed chamfer, cross braces per model (`planBraces`/`buildBraces`, built with the raft); trees: trunk top stored apart from the contact point and shared with the main tip's cone end, branches with node depths,
