@@ -20,7 +20,7 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Both full suites; GUI self-tests pass under the new names.
-- [ ] 3.2 Manual check: first start with the user's ResinForge settings and profiles (copied, ResinForge untouched),
+- [x] 3.1 Both full suites; GUI self-tests pass under the new names.
+- [x] 3.2 Manual check: first start with the user's ResinForge settings and profiles (copied, ResinForge untouched),
       open `leaf.rfproj`, save, Save As suggests `.rtproj`.
 - [x] 3.3 User: create the `DeepFoundry` organization and transfer/rename the repository after the merge.
