@@ -1,6 +1,6 @@
 ## 1. Core and project file
 
-- [ ] 1.1 `core::renderThumbnail` (orthographic default view, z-buffer, Lambert, transparent background, decimation above ~1 M triangles); unit tests and a benchmark (1 M triangles ≤ 150 ms)
+- [x] 1.1 `core::renderThumbnail` (orthographic default view, z-buffer, Lambert, transparent background, decimation above ~1 M triangles); unit tests and a benchmark (1 M triangles ≤ 150 ms)
 - [ ] 1.2 Project file: optional `thumbnail.png` and `summary` written on save; reading them without the models; round trip test
 
 ## 2. App

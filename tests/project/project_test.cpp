@@ -432,3 +432,31 @@ TEST(Project, HollowRoundTrip)
     ASSERT_TRUE(project::fromJson(project::toJson(doc), back, &error));
     EXPECT_FALSE(back.models[0].hollow);
 }
+
+TEST(Project, SummaryAndThumbnailRoundTrip)
+{
+    ProjectDoc doc = sampleDoc();
+    doc.summary = {2, QStringLiteral("Anycubic Photon Mono 4K"), QStringLiteral("Standard"), 9780.5, 1200};
+    auto png = std::make_shared<const std::vector<char>>(bytesOf(std::string("\x89PNG fake", 9)));
+    QByteArray archive;
+    QBuffer buffer(&archive);
+    ASSERT_TRUE(buffer.open(QIODevice::WriteOnly));
+    QString error;
+    ASSERT_TRUE(writeContainer(&buffer, doc, {{QString::fromLatin1(kThumbnailEntry), png}}, &error))
+        << error.toStdString();
+    Container c;
+    ASSERT_TRUE(c.open(archive, &error)) << error.toStdString();
+    EXPECT_EQ(c.doc().summary, doc.summary);
+    EXPECT_EQ(c.read(QString::fromLatin1(kThumbnailEntry), &error), *png);
+
+    // Without a slice the print values are left out; an old project has no summary at all.
+    doc.summary.printSeconds = -1;
+    ProjectDoc back;
+    ASSERT_TRUE(fromJson(toJson(doc), back, &error));
+    EXPECT_EQ(back.summary.layers, -1);
+    EXPECT_EQ(back.summary.models, 2);
+    QJsonObject root = QJsonDocument::fromJson(toJson(doc)).object();
+    root.remove(QStringLiteral("summary"));
+    ASSERT_TRUE(fromJson(QJsonDocument(root).toJson(), back, &error));
+    EXPECT_EQ(back.summary, ProjectSummary{});
+}

@@ -27,6 +27,19 @@ namespace resinforge::project {
 inline constexpr int kFormatVersion = 1;
 inline constexpr int kChecksumVersion = 1;
 inline constexpr const char* kProjectEntry = "project.json";
+// Optional preview of the models as placed (PNG), for the Home screen.
+inline constexpr const char* kThumbnailEntry = "thumbnail.png";
+
+// What the Home screen shows about a project without loading its models; every field is optional.
+struct ProjectSummary
+{
+    int models = -1;          // -1: unknown
+    QString printer;
+    QString resin;
+    double printSeconds = -1; // -1: no current slice when saved
+    int layers = -1;
+    bool operator==(const ProjectSummary&) const = default;
+};
 
 struct SourceRecord
 {
@@ -70,6 +83,7 @@ struct ProjectDoc
     QString originalPath; // recovery copies: the project file the session belongs to
     QString appVersion;
     int checksumVersion = kChecksumVersion;
+    ProjectSummary summary;
 };
 
 QByteArray toJson(const ProjectDoc& doc);
