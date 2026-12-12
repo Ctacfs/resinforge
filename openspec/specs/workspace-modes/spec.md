@@ -5,12 +5,16 @@ Organizes the main window into work modes (Transform, Supports, Slice), each wit
 
 ## Requirements
 ### Requirement: Mode bar
-The main window SHALL show a mode bar with the modes "Transform", "Hollow", "Supports" and "Slice", exactly one of which is active. Switching the mode SHALL change the side panel and the viewport tools to those of the selected mode without reloading the model or changing the camera. Ctrl+1, Ctrl+2, Ctrl+3 and Ctrl+4 (Cmd on macOS) SHALL
+The main window SHALL show a mode bar with a "Home" button (opening the Home screen, no keyboard shortcut) followed by the modes "Transform", "Hollow", "Supports" and "Slice", exactly one of which is active; while the Home screen is shown no mode button is highlighted, and choosing a mode leaves it. Switching the mode SHALL change the side panel and the viewport tools to those of the selected mode without reloading the model or changing the camera. Ctrl+1, Ctrl+2, Ctrl+3 and Ctrl+4 (Cmd on macOS) SHALL
 switch to Transform, Hollow, Supports and Slice, and each mode button's tooltip SHALL name its shortcut.
 
 #### Scenario: Default mode
-- **WHEN** the application starts
+- **WHEN** the application starts with a model file
 - **THEN** the "Transform" mode is active and the Transform panel is shown
+
+#### Scenario: Start without a file
+- **WHEN** the application starts without a file
+- **THEN** the Home screen is shown; clicking "Transform" shows the Transform mode
 
 #### Scenario: Unavailable modes
 - **WHEN** a mode is not implemented yet (none in this version)

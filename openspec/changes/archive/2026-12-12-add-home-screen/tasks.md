@@ -14,5 +14,5 @@
 
 - [x] 3.1 GUI self-test `--self-test-home`: start on Home, cards in order, details, model click adds and switches, Back to the plate (no upload), missing file, Remove from list, previews from the cache
 - [x] 3.2 README, CLAUDE.md
-- [ ] 3.3 Full suites
-- [ ] 3.4 User check
+- [x] 3.3 Full suites
+- [x] 3.4 User check

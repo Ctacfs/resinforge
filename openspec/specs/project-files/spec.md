@@ -5,7 +5,7 @@ Saving and opening ResinForge projects (.rfproj): linked or embedded models, pro
 
 ## Requirements
 ### Requirement: Project file format
-The system SHALL save projects as `.rfproj` files: a ZIP container holding `project.json` and, for embedded models, the model files under `models/`. `project.json` SHALL carry a format version and SHALL describe every model on the plate (name, source, base matrix, rotation, scale, position, unit), the selected printer and resin (see "Profile snapshots"), and the camera view. Slice results SHALL NOT be stored. A project written by a newer format version SHALL be refused with a message naming the version; unknown keys from the same major version SHALL be ignored.
+The system SHALL save projects as `.rfproj` files: a ZIP container holding `project.json` and, for embedded models, the model files under `models/`. `project.json` SHALL carry a format version and SHALL describe every model on the plate (name, source, base matrix, rotation, scale, position, unit), the selected printer and resin (see "Profile snapshots"), and the camera view. It SHALL also carry a `summary` (number of models, printer and resin names, and the print time and layer count when the slice was current at save time) and the file SHALL hold a `thumbnail.png` preview of the models as placed; both are optional when reading. Slice results SHALL NOT be stored. A project written by a newer format version SHALL be refused with a message naming the version; unknown keys from the same major version SHALL be ignored.
 
 #### Scenario: Round trip
 - **WHEN** the user saves a project with three placed models and reopens it
@@ -14,6 +14,10 @@ The system SHALL save projects as `.rfproj` files: a ZIP container holding `proj
 #### Scenario: Newer format
 - **WHEN** the user opens a project saved by a future format version this build does not understand
 - **THEN** the project is not opened and a message names the file's format version
+
+#### Scenario: Preview and summary
+- **WHEN** the user saves a sliced project with two models
+- **THEN** the file holds `thumbnail.png` and `project.json` has a summary with 2 models, the printer, the resin, the print time and the layer count; a project without them still opens
 
 ### Requirement: Linked and embedded models
 Each model in a project SHALL be either linked or embedded. A linked model SHALL be stored as a path relative to the project file, its absolute path, the SHA-256 of the file and its size. An embedded model SHALL be stored inside the container byte for byte as the original file; models sharing a mesh (duplicates) SHALL be stored once. Models opened from files SHALL be linked by default. The user SHALL be able to switch a model between "Embed in project" and "Link to file", and "Save As Bundle…" SHALL save a copy with every model embedded so the file is self-contained.
