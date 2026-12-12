@@ -14,8 +14,8 @@
 namespace Previews {
 
 // Card preview size in pixels (2× the card's preview area for HiDPI screens).
-inline constexpr int kWidth = 360;
-inline constexpr int kHeight = 270;
+inline constexpr int kWidth = 524;
+inline constexpr int kHeight = 392;
 
 struct PlacedMesh
 {

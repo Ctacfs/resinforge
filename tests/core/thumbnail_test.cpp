@@ -115,7 +115,27 @@ TEST(ThumbnailPerf, OneMillionTriangles)
     std::printf("[ perf ] thumbnail of %zu triangles at %dx%d: %.1f ms\n", sphere.triangleCount(), img.width,
                 img.height, ms);
     EXPECT_GT(coveredPixels(img), 1000);
+#if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
     if (!test::onCi()) {
-        EXPECT_LE(ms, 150.0);
+        EXPECT_LE(ms, 150.0); // budget in optimized builds on real hardware only
     }
+#endif
+}
+
+TEST(Thumbnail, DenseMeshHasNoHoles)
+{
+    // Many triangles smaller than a pixel: drawing all of them covers the disc completely.
+    const core::Mesh sphere = test::makeSphere(2000000, 20.0f);
+    const core::ThumbnailPart part{sphere.positions()};
+    core::ThumbnailOptions o;
+    o.width = 100;
+    o.height = 100;
+    const auto img = core::renderThumbnail({&part, 1}, o);
+    int holes = 0;
+    for (int y = 30; y < 70; ++y) {
+        for (int x = 30; x < 70; ++x) {
+            holes += alphaAt(img, x, y) < 255 ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(holes, 0);
 }

@@ -10,8 +10,8 @@ Item {
     signal activated()
     signal removeRequested()
 
-    width: 180
-    height: 170
+    width: 270
+    height: 232
     opacity: info.exists ? 1 : 0.5
 
     function formatTime(seconds) {
@@ -62,13 +62,13 @@ Item {
         id: preview
         x: 4; y: 4
         width: parent.width - 8
-        height: 135
+        height: 196
         source: card.info.preview
         cache: false
         asynchronous: true
         fillMode: Image.PreserveAspectFit
-        sourceSize.width: 360
-        sourceSize.height: 270
+        sourceSize.width: 524
+        sourceSize.height: 392
         visible: status === Image.Ready
     }
     Label {
@@ -81,7 +81,7 @@ Item {
     Label {
         objectName: "cardName"
         x: 6
-        y: 142
+        y: 204
         width: parent.width - 12
         text: card.info.name
         elide: Text.ElideMiddle

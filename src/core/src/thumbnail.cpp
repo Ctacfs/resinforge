@@ -29,7 +29,8 @@ RgbaImage renderThumbnail(std::span<const ThumbnailPart> parts, const ThumbnailO
     if (total == 0) {
         return out;
     }
-    const std::size_t step = std::max<std::size_t>(1, (total + o.maxTriangles - 1) / std::max<std::size_t>(1, o.maxTriangles));
+    const std::size_t step =
+        o.maxTriangles == 0 ? 1 : std::max<std::size_t>(1, (total + o.maxTriangles - 1) / o.maxTriangles);
 
     // View basis: looking along -dir, world Z up on screen.
     const Vec3 toEye = normalize(o.viewDirection);

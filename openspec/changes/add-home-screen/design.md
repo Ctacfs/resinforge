@@ -24,8 +24,8 @@ no change to how modes, Open and projects work otherwise.
    top; restoring goes to Transform.
 2. **CPU preview renderer** (`core::renderThumbnail(triangles, size, options) → RgbaImage`): orthographic view from
    the same direction as the default camera, fit to the bounds with a margin, z-buffer, Lambert shading with the
-   viewport's model colour, transparent background. Triangles above ~1 M are decimated by sampling every n-th triangle
-   (previews only). Budget: ≤ 150 ms for 1 M triangles at 256 × 192 on the dev machine (benchmark).
+   viewport's model colour, transparent background. Every triangle is drawn (skipping triangles left holes in an 8 M
+   triangle model). Budget: ≤ 150 ms for 1 M triangles at 256 × 192 on the dev machine (benchmark).
 3. **Model previews and details** are cached in `<cache>/home/<sha1(path)>.png` + `.json` (size, mtime, triangles,
    bounds). A cache entry is valid while the file's size and mtime match. Jobs run on one worker thread, newest
    cards first; a missing file gives no job.
@@ -37,7 +37,8 @@ no change to how modes, Open and projects work otherwise.
    string list from older versions is read as entries without a time. Up to 30 each; the File menu shows the first 10
    projects. Models are recorded when a file is added from disk (Open, drop, Home card, command line) — not when a
    project brings its models.
-6. **Cards** are a `GridView` per column with fixed card size (180 × 170: 180 × 135 preview + name); the overlay is a
+6. **Cards** are a `GridView` per column with fixed card size (270 × 232: 262 × 196 preview + name; previews rendered
+   at 524 × 392 for HiDPI); the overlay is a
    plain `Rectangle` shown on hover (no animation). Right click opens a `Menu`.
 
 ## Risks / Trade-offs

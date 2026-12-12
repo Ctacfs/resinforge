@@ -34,8 +34,9 @@ struct ThumbnailOptions
     int height = 192;
     Vec3 viewDirection{-0.55f, -1.0f, 0.75f}; // target → eye, as the viewport's default camera
     std::array<float, 3> color{0.70f, 0.73f, 0.78f};
-    // Above this many triangles in total, every n-th triangle is drawn (previews only).
-    std::size_t maxTriangles = 1'000'000;
+    // Above this many triangles in total, every n-th triangle is drawn; 0 = all. Skipping triangles leaves holes
+    // in dense surfaces, so previews draw everything (on a worker thread).
+    std::size_t maxTriangles = 0;
     float margin = 0.06f; // of the image size, on each side
 };
 

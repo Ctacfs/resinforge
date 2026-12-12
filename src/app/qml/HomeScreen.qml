@@ -91,8 +91,8 @@ Pane {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    cellWidth: 192
-                    cellHeight: 182
+                    cellWidth: 282
+                    cellHeight: 244
                     boundsBehavior: Flickable.StopAtBounds
                     model: column.modelData.project ? Home.projects : Home.models
                     ScrollBar.vertical: ScrollBar {}
