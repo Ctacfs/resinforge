@@ -656,8 +656,14 @@ Pane {
                             return names
                         }
                         CheckBox {
+                            id: bestForBox
                             required property string modelData
+                            // Fill the panel instead of widening it: long printer names elide (full name on hover).
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 0
                             text: modelData
+                            ToolTip.visible: hovered && contentItem.truncated === true
+                            ToolTip.text: modelData
                             checked: (Resins.values.bestFor || []).some(b => b.toLowerCase() === modelData.toLowerCase())
                             onToggled: {
                                 let list = (Resins.values.bestFor || []).filter(b => b.toLowerCase() !== modelData.toLowerCase())
