@@ -14,5 +14,5 @@
 
 - [x] 3.1 GUI self-test with a fake UVtools script recording its argument: new result → cache file, already exported → same file, cache limit, not found message, Preferences section
 - [x] 3.2 README, CLAUDE.md
-- [ ] 3.3 Full suites
-- [ ] 3.4 User check with the real UVtools
+- [x] 3.3 Full suites
+- [x] 3.4 User check with the real UVtools
