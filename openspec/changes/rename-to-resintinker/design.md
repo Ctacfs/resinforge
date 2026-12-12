@@ -5,7 +5,7 @@
 | What | ResinForge | ResinTinker |
 |---|---|---|
 | Display name, org/app name (QSettings, data folders) | `ResinForge` | `ResinTinker` |
-| App id (desktop, metainfo, MIME file, icons) | `io.github.ResinForge.ResinForge` | `io.github.ResinTinker.ResinTinker` |
+| App id (desktop, metainfo, MIME file, icons) | `io.github.ResinForge.ResinForge` | `io.github.deepfoundry.ResinTinker` |
 | Executable, Arch package | `resinforge` | `resintinker` |
 | Project extension / format | `.rfproj` / `resinforge-project` | `.rtproj` / `resintinker-project` |
 | MIME type | `application/x-resinforge-project` | `application/x-resintinker-project` |
@@ -46,10 +46,11 @@
    `ResinTinker`. Registry: `.rtproj` and `.rfproj` → `ResinTinker.Project`; the old `ResinForge.Project` key is
    deleted on install so the association does not point to a stale ProgID.
 8. **Arch PKGBUILD**: `pkgname=resintinker`, `replaces=(resinforge)`, `conflicts=(resinforge)`.
-9. **Repository move** (user's step): create the `ResinTinker` org, transfer `ResinForge/ResinForge` to it, rename to
-   `ResinTinker`. Keep the empty `ResinForge` org: transferred-repository redirects stay valid as long as the old path
+9. **Repository move** (user's step): create the `deepfoundry` org, transfer `ResinForge/ResinForge` to it, rename to
+   `ResinTinker`. The app id follows the GitHub pattern `io.github.<org>.<app>`, hence
+   `io.github.deepfoundry.ResinTinker`. Keep the empty `ResinForge` org: transferred-repository redirects stay valid as long as the old path
    is not reused, and holding the org prevents anyone else from taking it. Links in the code (About, metainfo,
-   README) point to `github.com/ResinTinker/ResinTinker`.
+   README) point to `github.com/deepfoundry/ResinTinker`.
 10. **Version**: the next tag is `v0.1.0-alpha.6`; its metainfo release entry says "Renamed from ResinForge".
 
 ## Risks

@@ -22,4 +22,4 @@
 - [ ] 3.1 Both full suites; GUI self-tests pass under the new names.
 - [ ] 3.2 Manual check: first start with the user's ResinForge settings and profiles (copied, ResinForge untouched),
       open `leaf.rfproj`, save, Save As suggests `.rtproj`.
-- [ ] 3.3 User: create the `ResinTinker` organization and transfer/rename the repository after the merge.
+- [ ] 3.3 User: create the `deepfoundry` organization and transfer/rename the repository after the merge.

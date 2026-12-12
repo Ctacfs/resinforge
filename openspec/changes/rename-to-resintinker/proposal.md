@@ -11,7 +11,7 @@ free everywhere we checked: GitHub organization, `.com/.org/.io/.app` domains, s
 
 - **Visible name**: window title, About, menus, dialogs, file filters, messages, README and docs say ResinTinker.
 - **Identity**: application and organization name `ResinTinker` (settings and data folders), desktop/AppStream id
-  `io.github.ResinTinker.ResinTinker` (metainfo declares the old id as replaced), executable `resintinker`, icon file
+  `io.github.deepfoundry.ResinTinker` (metainfo declares the old id as replaced), executable `resintinker`, icon file
   names (artwork unchanged), MIME type `application/x-resintinker-project`.
 - **Project files**: new projects are `.rtproj` with format `resintinker-project`. `.rfproj` files and the
   `resinforge-project` format keep opening; saving such a project keeps its path.
@@ -24,9 +24,9 @@ free everywhere we checked: GitHub organization, `.com/.org/.io/.app` domains, s
   `resinforge`.
 - **Code**: C++ namespace and include directory `resintinker`, CMake project, targets and options `RESINTINKER_*`,
   QML module `ResinTinker`, test and tool names, CI and release workflows.
-- **Repository**: the user creates the `ResinTinker` GitHub organization and transfers the repository there under
-  the name `ResinTinker`; the `ResinForge` organization is kept empty so that nobody can take the name and GitHub's
-  redirects of old links keep working.
+- **Repository**: the user creates the `deepfoundry` GitHub organization (home for this and coming DIY projects in
+  the same dwarven theme) and transfers the repository there under the name `ResinTinker`; the `ResinForge`
+  organization is kept empty so that nobody can take the name and GitHub's redirects of old links keep working.
 - Next release after the merge: `0.1.0-alpha.6`.
 
 ## Capabilities
@@ -60,5 +60,5 @@ No networking is added or changed.
 - Almost every file mentions the name (≈170 files); the change is mechanical apart from the compatibility parts.
 - Users of 0.1.0-alpha.5 and earlier: settings and profiles are carried over; old project files open; the Arch
   package and the Windows installer upgrade cleanly; the AppImage is a new file name.
-- The user's own steps: create the `ResinTinker` organization and transfer and rename the repository (after the PR
+- The user's own steps: create the `deepfoundry` organization and transfer and rename the repository (after the PR
   is merged, before tagging the next release).
