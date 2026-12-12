@@ -194,7 +194,7 @@ QString resinOptionLabel(const QString& key)
 QStringList PrinterController::unsupported() const
 {
     QStringList out;
-    for (const auto& [k, v] : current().unsupportedResinFields) {
+    for (const auto& [k, v] : core::formats::effectivePrinter(current()).unsupportedResinFields) {
         out.append(QString::fromStdString(k));
     }
     return out;
@@ -216,13 +216,28 @@ QVariantList PrinterController::resinOptions() const
 QString PrinterController::unsupportedHint(const QString& key) const
 {
     const core::PrinterProfile& p = current();
-    const auto it = p.unsupportedResinFields.find(key.toStdString());
-    if (it == p.unsupportedResinFields.end()) {
-        return {};
+    const std::string k = key.toStdString();
+    QString hint;
+    std::string replacement;
+    if (const auto it = p.unsupportedResinFields.find(k); it != p.unsupportedResinFields.end()) {
+        hint = tr("%1 does not support this option.").arg(QString::fromStdString(p.name));
+        replacement = it->second;
+    } else {
+        const auto limits = core::formats::formatUnsupported(p);
+        const auto lt = limits.find(k);
+        const core::formats::FormatInfo* f = core::formats::findFormat(p.outputFormat);
+        if (lt == limits.end() || !f) {
+            return {};
+        }
+        hint = tr("%1 v%2 files cannot store this.")
+                   .arg(QString::fromStdString(f->displayName.empty() ? f->id : f->displayName))
+                   .arg(core::formats::versionFor(*f, p));
+        replacement = lt->second;
     }
-    QString hint = tr("%1 does not support this option.").arg(QString::fromStdString(p.name));
-    if (!it->second.empty()) {
-        hint += QLatin1Char(' ') + tr("It uses “%1” instead.").arg(resinOptionLabel(QString::fromStdString(it->second)));
+    if (replacement == core::formats::kForcedZero) {
+        hint += QLatin1Char(' ') + tr("It is not used.");
+    } else if (!replacement.empty()) {
+        hint += QLatin1Char(' ') + tr("It uses “%1” instead.").arg(resinOptionLabel(QString::fromStdString(replacement)));
     }
     return hint;
 }

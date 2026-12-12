@@ -4,6 +4,8 @@
 #include "printercontroller.h"
 #include "resincontroller.h"
 #include "resinforge/core/formats/anycubic.hpp"
+#include "resinforge/core/formats/ctb.hpp"
+#include "resinforge/core/formats/registry.hpp"
 #include "resinforge/settings/settingsstore.hpp"
 #include "scenecontroller.h"
 #include "slicecontroller.h"
@@ -1273,7 +1275,9 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
         const int layer10 = std::min(9, slicing->layerCount() - 1);
         // As the printer runs it (the Mono 4K has one light-off delay for all layers).
         const auto elapsed = resinforge::core::elapsedSeconds(
-            resinforge::core::printerAdjusted(resins->effective(), PrinterController::instance()->current()),
+            resinforge::core::printerAdjusted(
+                resins->effective(),
+                resinforge::core::formats::effectivePrinter(PrinterController::instance()->current())),
             slicing->layerCount());
         const QVariantMap info = slicing->layerInfo(layer10);
         c->expect(std::abs(info.value(QStringLiteral("elapsedS")).toDouble() - elapsed[std::size_t(layer10)]) < 1e-6 &&
@@ -1406,6 +1410,42 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                               int(file->layers.size()) == slicing->layerCount() &&
                               file->subLayers.size() == file->layers.size(),
                           QStringLiteral("pm5s reads back as version 518: %1").arg(QString::fromStdString(err)));
+                // CTB: the Mars 2 Pro writes version 3, which has no second lift stage.
+                PrinterController* pc = PrinterController::instance();
+                pc->select(QStringLiteral("builtin:elegoo-mars-2-pro"));
+                c->expect(slicing->outputFormatLabel() == QStringLiteral("ctb v3") && slicing->outputExperimental(),
+                          QStringLiteral("format label for the Mars 2 Pro: %1").arg(slicing->outputFormatLabel()));
+                c->expect(pc->unsupported().contains(QStringLiteral("normalLift2HeightMm")) &&
+                              pc->unsupportedHint(QStringLiteral("normalLift2HeightMm"))
+                                  .startsWith(QStringLiteral("CTB v3 files cannot store this")),
+                          QStringLiteral("second lift stage greyed out on CTB v3: %1")
+                              .arg(pc->unsupportedHint(QStringLiteral("normalLift2HeightMm"))));
+                slicing->slice();
+                whenIdle(120000);
+            });
+        slicing->exportFile(QUrl::fromLocalFile(path));
+    });
+    steps->push_back([=] {
+        const QString path = QFileInfo(screenshot).absolutePath() + QStringLiteral("/slice-export-mars");
+        QFile::remove(path + QStringLiteral(".ctb"));
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(
+            slicing, &SliceController::exportFinished, window, [=](bool ok, const QString& written) {
+                QObject::disconnect(*conn);
+                c->expect(ok && written.endsWith(QStringLiteral(".ctb")),
+                          QStringLiteral("CTB export finished: %1").arg(slicing->exportMessage()));
+                QFile f(written);
+                std::vector<std::uint8_t> data;
+                if (f.open(QIODevice::ReadOnly)) {
+                    const QByteArray all = f.readAll();
+                    data.assign(all.begin(), all.end());
+                }
+                std::string err;
+                const auto file = resinforge::core::ctb::read(data, &err);
+                c->expect(file && file->version == 3 && file->machineName == "Elegoo Mars 2 Pro" &&
+                              int(file->layers.size()) == slicing->layerCount() && file->encryptionKey == 0 &&
+                              resinforge::core::ctb::decodeLayer(*file, data, file->layers.size() / 2).has_value(),
+                          QStringLiteral("ctb reads back as version 3: %1").arg(QString::fromStdString(err)));
                 PrinterController::instance()->select(resinforge::settings::PrinterProfileStore::defaultId());
                 slicing->slice();
                 whenIdle(120000);

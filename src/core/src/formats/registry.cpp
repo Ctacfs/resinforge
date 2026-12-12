@@ -1,6 +1,7 @@
 #include "resinforge/core/formats/registry.hpp"
 
 #include "resinforge/core/formats/anycubic.hpp"
+#include "resinforge/core/formats/ctb.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -29,6 +30,23 @@ public:
     }
 };
 
+class CtbWriter final : public FormatWriter
+{
+public:
+    std::optional<std::string> write(const FormatInfo& /*format*/, const ExportRequest& request,
+                                     std::vector<std::uint8_t>& out, SliceProgress* progress,
+                                     std::stop_token stop) const override
+    {
+        ctb::ExportInput in;
+        in.layers = request.layers;
+        in.resin = request.resin;
+        in.printer = request.printer;
+        in.stats = request.stats;
+        in.version = request.version;
+        return ctb::write(in, out, progress, stop);
+    }
+};
+
 std::string lower(std::string_view s)
 {
     std::string out(s);
@@ -43,9 +61,25 @@ const std::vector<FormatInfo>& outputFormats()
     static const std::vector<FormatInfo> formats = [] {
         std::vector<FormatInfo> list;
         for (const anycubic::Machine& m : anycubic::machines()) {
-            list.push_back({std::string(m.extension), std::string(m.printers), "anycubic", m.versions,
-                            m.defaultVersion, m.extension != "pwma"});
+            FormatInfo f;
+            f.id = std::string(m.extension);
+            f.printers = std::string(m.printers);
+            f.family = "anycubic";
+            f.versions = m.versions;
+            f.defaultVersion = m.defaultVersion;
+            f.experimental = m.extension != "pwma";
+            f.displayName = std::string(m.extension);
+            list.push_back(std::move(f));
         }
+        FormatInfo ctbFormat;
+        ctbFormat.id = "ctb";
+        ctbFormat.printers = "ChiTu boards (Elegoo Mars 2 Pro, …)";
+        ctbFormat.family = "ctb";
+        ctbFormat.versions = ctb::versions();
+        ctbFormat.defaultVersion = ctb::kDefaultVersion;
+        ctbFormat.displayName = "CTB";
+        ctbFormat.unsupportedFor = &ctb::unsupportedFor;
+        list.push_back(std::move(ctbFormat));
         return list;
     }();
     return formats;
@@ -65,10 +99,13 @@ const FormatInfo* findFormat(std::string_view id)
     return nullptr;
 }
 
-const FormatWriter& writerFor(const FormatInfo& /*format*/)
+const FormatWriter& writerFor(const FormatInfo& format)
 {
-    // One family so far; a second family selects its writer by FormatInfo::family.
     static const AnycubicWriter anycubicWriter;
+    static const CtbWriter ctbWriter;
+    if (format.family == "ctb") {
+        return ctbWriter;
+    }
     return anycubicWriter;
 }
 
@@ -80,6 +117,24 @@ std::uint32_t versionFor(const FormatInfo& format, const PrinterProfile& printer
 bool supportsVersion(const FormatInfo& format, std::uint32_t version)
 {
     return std::find(format.versions.begin(), format.versions.end(), version) != format.versions.end();
+}
+
+std::map<std::string, std::string> formatUnsupported(const PrinterProfile& printer)
+{
+    const FormatInfo* f = findFormat(printer.outputFormat);
+    if (!f || !f->unsupportedFor) {
+        return {};
+    }
+    return f->unsupportedFor(versionFor(*f, printer));
+}
+
+PrinterProfile effectivePrinter(const PrinterProfile& printer)
+{
+    PrinterProfile p = printer;
+    for (auto& [key, replacement] : formatUnsupported(printer)) {
+        p.unsupportedResinFields.emplace(key, replacement); // keeps the profile's own entry
+    }
+    return p;
 }
 
 } // namespace resinforge::core::formats
