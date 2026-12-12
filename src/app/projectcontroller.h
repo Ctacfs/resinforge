@@ -1,5 +1,6 @@
 #pragma once
 
+#include "recentlist.h"
 #include "resinforge/core/printer.hpp"
 #include "resinforge/core/resin.hpp"
 #include "resinforge/project/project.hpp"
@@ -23,6 +24,7 @@ class QQmlEngine;
 class QJSEngine;
 class PrinterController;
 class ResinController;
+class SliceController;
 class ViewportItem;
 
 // Project files (QML singleton `Project`): new/open/save/save as/bundle in the background, the
@@ -63,7 +65,11 @@ public:
     bool busy() const { return m_job != nullptr && !m_job->background; }
     QString busyText() const { return busy() ? m_job->text : QString(); }
     double progress() const { return m_progress; }
-    QStringList recentProjects() const { return m_recent; }
+    QStringList recentProjects() const;
+    // Every remembered project with the time of last use (Home screen), most recent first.
+    const std::vector<RecentList::Entry>& recentEntries() const { return m_recent.entries(); }
+    // Removes a project from the recent list (the file is not touched).
+    Q_INVOKABLE void removeRecent(const QString& path);
     QString message() const { return m_message; }
     bool messageError() const { return m_messageError; }
     bool recoveryAvailable() const { return m_recoveryAvailable; }
@@ -71,6 +77,8 @@ public:
     QVariantList profileWarnings() const { return m_profileWarnings; }
     QObject* viewport() const;
     void setViewport(QObject* viewport);
+    // The slice result's print time and layer count go into the project summary when current.
+    void setSlicing(SliceController* slicing) { m_slicing = slicing; }
     QString recoveryFile() const;
 
     Q_INVOKABLE static bool isProjectFile(const QUrl& url);
@@ -148,6 +156,7 @@ private:
     PrinterController* m_printers;
     ResinController* m_resins;
     QPointer<ViewportItem> m_viewport;
+    SliceController* m_slicing = nullptr;
 
     QString m_filePath;
     bool m_modified = false;
@@ -161,7 +170,7 @@ private:
     std::vector<std::shared_ptr<Job>> m_retired;
     QTimer m_progressTimer;
     double m_progress = 0;
-    QStringList m_recent;
+    RecentList m_recent;
     QString m_message;
     bool m_messageError = false;
 

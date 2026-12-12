@@ -6,6 +6,8 @@
 class QQuickWindow;
 class ViewportItem;
 class TransformController;
+class ProjectController;
+class HomeController;
 
 // --self-test-transform: scripted transforms on the loaded model; checks placement values, undo/redo,
 // the build volume check, zoom-to-cursor on the transformed model, that frames are produced and
@@ -100,6 +102,12 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
 // reset on a new file; exit 0/1.
 void runViewportToolsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                               SupportController* supports, const QString& model, const QString& screenshot);
+
+// --self-test-home: started without a model and with isolated --config/--profiles-dir/--recovery-dir; sphere.stl and
+// handle.stl next to the screenshot. Home on start, Open leaves it and records models, previews and details, project
+// preview and summary, Back to the plate without upload, hover details, model card click, missing file, cache; exit 0/1.
+void runHomeSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene, ProjectController* project,
+                     HomeController* home, const QString& screenshot);
 
 // --self-test-panels: needs one model (asymmetric sphere) and isolated --config/--profiles-dir/--recovery-dir.
 // Side panels collapse/expand by key and tab click (viewport width, no vertex upload, mode shortcuts still work,

@@ -1,4 +1,5 @@
 #include "hollowcontroller.h"
+#include "homecontroller.h"
 #include "islandcontroller.h"
 #include "preferences.h"
 #include "printercontroller.h"
@@ -195,6 +196,11 @@ int main(int argc, char* argv[])
         QStringLiteral("Development: layer range clip, section under the cursor, view cube; screenshot, exit 0/1."),
         QStringLiteral("png"));
     parser.addOption(viewportToolsTestOption);
+    QCommandLineOption homeTestOption(
+        QStringLiteral("self-test-home"),
+        QStringLiteral("Development: Home screen (recent projects and models, previews, details); screenshot, exit 0/1."),
+        QStringLiteral("png"));
+    parser.addOption(homeTestOption);
     QCommandLineOption panelsTestOption(
         QStringLiteral("self-test-panels"),
         QStringLiteral("Development: collapsible side panels and layer preview rulers; screenshot, exit 0/1."),
@@ -277,6 +283,8 @@ int main(int argc, char* argv[])
             ? parser.value(recoveryDirOption)
             : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/recovery");
     ProjectController project(&scene, &printers, &resins, recoveryDir);
+    project.setSlicing(&slicing);
+    HomeController home(&scene, &project);
 
     QQmlApplicationEngine engine;
     QUrl initialFile;
@@ -292,7 +300,16 @@ int main(int argc, char* argv[])
                               {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
                               {QStringLiteral("source"), QStringLiteral("https://github.com/ResinForge/ResinForge")},
                               {QStringLiteral("notices"), noticesText}};
+    // Home screen on start: without a file, outside automated runs (self-tests, grab, bench) unless the Home
+    // self-test asks for it.
+    bool automated = false;
+    for (const QString& name : parser.optionNames()) {
+        automated = automated || name.startsWith(QLatin1String("self-test")) || name == QLatin1String("grab") ||
+                    name.startsWith(QLatin1String("bench"));
+    }
+    const bool showHome = (initialFile.isEmpty() && !automated) || parser.optionNames().contains(QStringLiteral("self-test-home"));
     engine.setInitialProperties({{QStringLiteral("initialFile"), initialFile},
+                                 {QStringLiteral("showHomeOnStart"), showHome},
                                  {QStringLiteral("openPreferencesOnStart"), parser.isSet(prefsTestOption)},
                                  {QStringLiteral("appInfo"), appInfo}});
     QObject::connect(
@@ -493,6 +510,12 @@ int main(int argc, char* argv[])
         if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             runExportChecksSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene,
                                     &slicing, parser.value(exportChecksTestOption));
+        }
+    }
+    if (parser.isSet(homeTestOption) && !engine.rootObjects().isEmpty()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            runHomeSelfTest(window, window->findChild<ViewportItem*>(QStringLiteral("viewport")), &scene, &project,
+                            &home, parser.value(homeTestOption));
         }
     }
     if (parser.isSet(panelsTestOption) && !engine.rootObjects().isEmpty()) {

@@ -13,6 +13,7 @@ A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
   Any future online features (e.g. a resin database) are opt-in and off by default.
 - **3D mouse support** (3Dconnexion SpaceMouse) out of the box.
 - **Hollowing with drain holes and infill**, manual supports, anti-aliased slicing.
+- **Home screen** with previews of recent projects and models (details on hover).
 - **Cross-platform:** Linux (native Wayland), Windows, macOS.
 - Works alongside [UVtools](https://github.com/sn4k3/UVtools): "Open in UVtools" in the Slice panel writes the
   sliced file and opens it there (UVtools is found on the `PATH`, as an AppImage in `~/Applications`, `~/.local/bin`

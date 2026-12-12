@@ -2,6 +2,7 @@ add_library(resinforge_core STATIC
     src/mesh.cpp
     src/stl.cpp
     src/camera.cpp
+    src/thumbnail.cpp
     src/contours.cpp
     src/navigation.cpp
     src/units.cpp

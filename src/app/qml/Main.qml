@@ -9,12 +9,20 @@ ApplicationWindow {
 
     property url initialFile
     property bool openPreferencesOnStart: false
+    property bool showHomeOnStart: false
+    // The Home screen covers the workspace (viewport and side panels stay alive underneath).
+    property bool homeVisible: false
     // Active workspace mode: "transform", "hollow", "supports" or "slice".
     // Set by main(): version, qtVersion, source, notices (Help → About).
     property var appInfo: ({})
     property string mode: "transform"
-    Binding { target: Supports; property: "active"; value: window.mode === "supports" }
-    Binding { target: Hollow; property: "active"; value: window.mode === "hollow" }
+    Binding { target: Supports; property: "active"; value: window.mode === "supports" && !window.homeVisible }
+    Binding { target: Hollow; property: "active"; value: window.mode === "hollow" && !window.homeVisible }
+    // Choosing a mode (button or shortcut) leaves the Home screen.
+    function showMode(m) {
+        window.mode = m
+        window.homeVisible = false
+    }
 
     width: 1400
     height: 900
@@ -32,6 +40,8 @@ ApplicationWindow {
             openFiles([initialFile])
         if (openPreferencesOnStart)
             preferencesAction.trigger()
+        // A crash-recovery offer is shown in the workspace, so it wins over Home.
+        homeVisible = showHomeOnStart && initialFile.toString() === "" && !Project.recoveryAvailable
     }
 
     onClosing: close => {
@@ -43,6 +53,8 @@ ApplicationWindow {
 
     // Models are added to the plate; a project file replaces the scene (after asking about changes).
     function openFiles(urls) {
+        if (homeVisible && urls.length > 0)
+            showMode("transform")
         const models = []
         let projectUrl = null
         for (let i = 0; i < urls.length; ++i) {
@@ -92,22 +104,22 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+1"
         context: Qt.ApplicationShortcut
-        onActivated: window.mode = "transform"
+        onActivated: window.showMode("transform")
     }
     Shortcut {
         sequence: "Ctrl+2"
         context: Qt.ApplicationShortcut
-        onActivated: window.mode = "hollow"
+        onActivated: window.showMode("hollow")
     }
     Shortcut {
         sequence: "Ctrl+3"
         context: Qt.ApplicationShortcut
-        onActivated: window.mode = "supports"
+        onActivated: window.showMode("supports")
     }
     Shortcut {
         sequence: "Ctrl+4"
         context: Qt.ApplicationShortcut
-        onActivated: window.mode = "slice"
+        onActivated: window.showMode("slice")
     }
 
     // Free-transform gizmo (Transform mode). Text fields take letter keys first.
@@ -315,9 +327,18 @@ ApplicationWindow {
             anchors.leftMargin: 6
             anchors.rightMargin: 10
             spacing: 2
-            ToolButton { action: openAction; text: qsTr("Open…") }
+            ToolButton {
+                objectName: "homeButton"
+                text: qsTr("Home")
+                checkable: true
+                checked: window.homeVisible
+                font.bold: checked
+                onClicked: window.homeVisible = true
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Recent projects and models")
+            }
             ToolSeparator {}
-            ButtonGroup { id: modeGroup }
             Repeater {
                 model: [
                     { key: "transform", label: qsTr("Transform"), available: true },
@@ -338,10 +359,9 @@ ApplicationWindow {
                         text: parent.modelData.label
                         checkable: true
                         enabled: parent.modelData.available
-                        checked: window.mode === parent.modelData.key
-                        ButtonGroup.group: modeGroup
+                        checked: window.mode === parent.modelData.key && !window.homeVisible
                         font.bold: checked
-                        onClicked: window.mode = parent.modelData.key
+                        onClicked: window.showMode(parent.modelData.key)
                     }
                     HoverHandler { id: modeHover }
                     ToolTip.visible: modeHover.hovered
@@ -488,9 +508,26 @@ ApplicationWindow {
         }
     }
 
+    HomeScreen {
+        objectName: "homeScreen"
+        anchors.fill: parent
+        visible: window.homeVisible
+        canGoBack: Scene.count > 0
+        onBackRequested: window.homeVisible = false
+        onNewProjectRequested: window.confirmUnsaved(() => { Project.newProject(); window.showMode("transform") })
+        onOpenRequested: fileDialog.open()
+        onProjectRequested: url => window.confirmUnsaved(() => { Project.open(url); window.showMode("transform") })
+        onModelRequested: url => { Scene.addFile(url); window.showMode("transform") }
+        onPrintersRequested: window.openPrinterManager()
+        onPreferencesRequested: preferencesAction.trigger()
+        onAboutRequested: aboutDialog.open()
+        onFilesDropped: urls => window.openFiles(urls)
+    }
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
+        visible: !window.homeVisible
 
         SidePanel {
             objectName: "modePanelSide"

@@ -72,6 +72,9 @@ Development options of the app (also usable for automated checks):
 - `--self-test-view <png>`: View block on an asymmetric sphere with supports: panel buttons, three model states by
   pixel, hidden models not clickable, clicks through hidden supports, slice not outdated by view changes,
   persistence, no vertex upload; exit 0/1.
+- `--self-test-home <png>`: started without a model (the runner puts `sphere.stl` and `handle.stl` next to the
+  screenshot): Home on start, Open leaves it and records models, previews and details, project preview and summary,
+  Back to the plate without upload, hover details, model card click, missing file, cache; exit 0/1.
 - `--self-test-panels <png>`: side panels on their sides, Ctrl+[ / Ctrl+] and tab click (viewport width, no upload, H
   still works collapsed, persistence); layer preview rulers (plate width of the result, cursor readout in mm, finer
   ticks when zoomed); exit 0/1.
@@ -206,6 +209,12 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 - `src/core/gizmo.hpp` — transform gizmo geometry, screen-space hit test and drag math (Qt-free).
 - `src/core/placement.hpp` — model placement (base matrix + editable rotation/scale/position), world bounds,
   build volume check; `history.hpp` — snapshot undo/redo. The mesh is never modified by transforms.
+- Home screen: `src/core/thumbnail.hpp` (CPU preview renderer, Qt-free); `src/app/previews.h` (placed meshes → PNG);
+  `RecentList` (`src/app/recentlist.h`: `[{path, used}]` in `state/recentProjects` / `state/recentModels`, 30 each);
+  `HomeController` (QML `Home`: cards, details, one preview worker, cache in `<cache>/home` keyed by SHA-1 of the
+  path, renewed on size/mtime change); `qml/HomeScreen.qml`, `qml/HomeCard.qml`; `Main.qml` `homeVisible` (shown on
+  start without a file and outside self-tests; any mode leaves it). Projects store `thumbnail.png` and a `summary`
+  (`project::ProjectSummary`) on save.
 - `src/app/processstats.h` — the app's memory and CPU use for the performance overlay (`qml/PerfOverlay.qml`, F12;
   GPU time from RHI timestamps, enabled on the window in `main()`).
 - `src/app` — Qt Quick application, `QQuickRhiItem` viewport, shaders, QML. `SceneController` (QML `Scene`)

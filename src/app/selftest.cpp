@@ -1,5 +1,7 @@
 #include "selftest.h"
 
+#include "homecontroller.h"
+
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
@@ -1715,7 +1717,7 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
                 c->expect(!project->modified(), QStringLiteral("not modified after saving"));
                 c->expect(project->filePath() == projectA, QStringLiteral("file path set"));
                 c->expect(
-                    QFileInfo(projectA).size() < 20000,
+                    QFileInfo(projectA).size() < 100000, // JSON + the Home preview; the 2.5 MB mesh is not inside
                     QStringLiteral("linked project is small (%1 bytes)").arg(QFileInfo(projectA).size()));
                 c->expect(project->recentProjects().value(0) == projectA, QStringLiteral("recent projects"));
             });
@@ -4650,6 +4652,217 @@ void runExportChecksSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
         c->expect(sel.size() == 1 && sel.front() == scene->scene().objects().front().id,
                   QStringLiteral("the model outside is selected"));
         later(100);
+    });
+    (*next)();
+}
+
+void runHomeSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene, ProjectController* project,
+                     HomeController* home, const QString& screenshot)
+{
+    Sequence seq;
+    auto c = seq.c;
+    auto steps = seq.steps;
+    auto next = seq.next;
+    const QString dir = QFileInfo(screenshot).absolutePath();
+    const QString sphere = dir + QStringLiteral("/sphere.stl");
+    const QString handle = dir + QStringLiteral("/handle.stl");
+    const QString projectFile = dir + QStringLiteral("/home-test.rfproj");
+    home->setCacheDir(dir + QStringLiteral("/home-cache"));
+    auto finish = [=] {
+        const bool saved = window->grabWindow().save(screenshot);
+        c->expect(saved, QStringLiteral("screenshot saved"));
+        const bool ok = c->failures.isEmpty();
+        qInfo("self-test-home: %s, screenshot %s", ok ? "PASS" : "FAIL", qPrintable(screenshot));
+        for (const QString& f : c->failures) {
+            qWarning("self-test-home:   %s", qPrintable(f));
+        }
+        QCoreApplication::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+    };
+    *next = [=] {
+        if (steps->empty()) {
+            finish();
+            return;
+        }
+        auto step = steps->front();
+        steps->erase(steps->begin());
+        step();
+    };
+    auto later = [=](int ms) { QTimer::singleShot(ms, window, [next] { (*next)(); }); };
+    auto waitFor = [=](std::function<bool()> cond, int timeoutMs, QString what) {
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            if (cond()) {
+                (*next)();
+            } else if (timer->elapsed() > waitMs(timeoutMs)) {
+                c->expect(false, what);
+                finish();
+            } else {
+                QTimer::singleShot(30, window, *poll);
+            }
+        };
+        (*poll)();
+    };
+    auto homeVisible = [=] { return window->property("homeVisible").toBool(); };
+    auto card = [=](bool projects, int i) {
+        const QVariantList list = projects ? home->projects() : home->models();
+        return i < list.size() ? list[i].toMap() : QVariantMap{};
+    };
+    auto openFiles = [=](const QStringList& paths) {
+        QVariantList urls;
+        for (const QString& p : paths) {
+            urls.append(QUrl::fromLocalFile(p));
+        }
+        QMetaObject::invokeMethod(window, "openFiles", Q_ARG(QVariant, QVariant(urls)));
+    };
+    auto moveTo = [=](QPointF scenePos) {
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, scenePos, window->mapToGlobal(scenePos), Qt::NoButton, Qt::NoButton, QEvent::MouseMove);
+    };
+    auto click = [=](QPointF p) {
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, p, window->mapToGlobal(p), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress);
+        QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, p, window->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease);
+    };
+    // Center of a column's card for `path` (the first card when empty), in scene coordinates.
+    auto cardCenter = [=](const QString& gridName, const QString& path) {
+        QQuickItem* grid = findItem(window->contentItem(), gridName);
+        QQuickItem* content = grid ? grid->property("contentItem").value<QQuickItem*>() : nullptr;
+        QQuickItem* best = nullptr;
+        if (content) {
+            for (QQuickItem* child : content->childItems()) {
+                const QVariantMap info = child->property("info").toMap();
+                if (!child->isVisible() || info.isEmpty()) {
+                    continue;
+                }
+                if (!path.isEmpty() ? info.value("path").toString() == path
+                                    : (!best || child->y() < best->y() || (child->y() == best->y() && child->x() < best->x()))) {
+                    best = child;
+                }
+            }
+        }
+        return best ? best->mapToScene(QPointF(best->width() / 2, best->height() / 3)) : QPointF(-1, -1);
+    };
+    auto uploads = std::make_shared<quint64>(0);
+
+    // Start without a file: Home, empty lists, no mode highlighted.
+    steps->push_back([=] {
+        c->expect(homeVisible(), QStringLiteral("Home shown on start without a file"));
+        c->expect(home->projects().isEmpty() && home->models().isEmpty(), QStringLiteral("empty lists at first"));
+        QQuickItem* transformButton = findItem(window->contentItem(), QStringLiteral("mode_transform"));
+        c->expect(transformButton && !transformButton->property("checked").toBool(),
+                  QStringLiteral("no mode highlighted on Home"));
+        later(50);
+    });
+    // Opening files leaves Home and records them, most recent first.
+    steps->push_back([=] {
+        openFiles({sphere});
+        c->expect(!homeVisible() && window->property("mode").toString() == QStringLiteral("transform"),
+                  QStringLiteral("Open leaves Home for Transform"));
+        waitFor([=] { return scene->count() == 1; }, 20000, QStringLiteral("sphere loaded"));
+    });
+    steps->push_back([=] {
+        openFiles({handle});
+        waitFor([=] { return scene->count() == 2; }, 20000, QStringLiteral("handle sphere loaded"));
+    });
+    steps->push_back([=] {
+        c->expect(home->models().size() == 2 && card(false, 0).value("path").toString() == QFileInfo(handle).absoluteFilePath() &&
+                      card(false, 1).value("path").toString() == QFileInfo(sphere).absoluteFilePath(),
+                  QStringLiteral("models most recent first"));
+        waitFor([=] { return home->pending() == 0 && !card(false, 0).value("preview").toString().isEmpty() &&
+                             !card(false, 1).value("preview").toString().isEmpty(); },
+                20000, QStringLiteral("model previews rendered"));
+    });
+    steps->push_back([=] {
+        const QVariantMap m = card(false, 1);
+        c->expect(m.value("triangles").toLongLong() >= 50000 && m.value("sizeX").toDouble() > 1 &&
+                      !m.value("size").toString().isEmpty() && !m.value("used").toString().isEmpty(),
+                  QStringLiteral("model details: %1 triangles, %2 mm").arg(m.value("triangles").toLongLong()).arg(m.value("sizeX").toDouble()));
+        // Save a project: it gets a preview and a summary.
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(project, &ProjectController::saved, window, [=](bool ok, const QString&) {
+            QObject::disconnect(*conn);
+            c->expect(ok, QStringLiteral("project saved"));
+            waitFor([=] { return home->pending() == 0 && !card(true, 0).value("preview").toString().isEmpty(); },
+                    20000, QStringLiteral("project card with the stored preview"));
+        });
+        project->saveAs(QUrl::fromLocalFile(projectFile));
+    });
+    steps->push_back([=] {
+        const QVariantMap p = card(true, 0);
+        c->expect(p.value("path").toString() == QFileInfo(projectFile).absoluteFilePath() &&
+                      p.value("models").toInt() == 2 && !p.value("printer").toString().isEmpty() &&
+                      !p.value("resin").toString().isEmpty() && p.value("missingModels").toInt() == 0,
+                  QStringLiteral("project details: %1 models, printer '%2'").arg(p.value("models").toInt()).arg(p.value("printer").toString()));
+        // Home over the plate and back: nothing uploaded again.
+        *uploads = viewport->vertexUploads();
+        window->setProperty("homeVisible", true);
+        later(150);
+    });
+    steps->push_back([=] {
+        QQuickItem* back = findItem(window->contentItem(), QStringLiteral("homeBack"));
+        c->expect(back && back->isVisible(), QStringLiteral("Back to the plate offered with models on the plate"));
+        // Hover the first model card: details appear over it.
+        const QPointF p = cardCenter(QStringLiteral("homeModels"), {});
+        c->expect(p.x() >= 0, QStringLiteral("model card found"));
+        moveTo(p);
+        later(100);
+    });
+    steps->push_back([=] {
+        QQuickItem* grid = findItem(window->contentItem(), QStringLiteral("homeModels"));
+        QQuickItem* details = findItem(grid, QStringLiteral("cardDetails"));
+        bool anyVisible = false;
+        if (grid) {
+            std::function<void(QQuickItem*)> scan = [&](QQuickItem* it) {
+                if (it->objectName() == QStringLiteral("cardDetails") && it->isVisible()) {
+                    anyVisible = true;
+                }
+                for (QQuickItem* ch : it->childItems()) {
+                    scan(ch);
+                }
+            };
+            scan(grid);
+        }
+        c->expect(details && anyVisible, QStringLiteral("details shown on hover"));
+        QMetaObject::invokeMethod(findItem(window->contentItem(), QStringLiteral("homeScreen")), "backRequested");
+        later(150);
+    });
+    steps->push_back([=] {
+        c->expect(!homeVisible(), QStringLiteral("Back to the plate leaves Home"));
+        c->expect(viewport->vertexUploads() == *uploads,
+                  QStringLiteral("no vertex upload after Home (%1 → %2)").arg(*uploads).arg(viewport->vertexUploads()));
+        // Clicking the sphere's model card adds it and opens Transform; it moves to the first place.
+        window->setProperty("homeVisible", true);
+        later(150);
+    });
+    steps->push_back([=] {
+        const QPointF p = cardCenter(QStringLiteral("homeModels"), QFileInfo(sphere).absoluteFilePath());
+        c->expect(p.x() >= 0, QStringLiteral("sphere card found"));
+        click(p);
+        waitFor([=] { return scene->count() == 3; }, 20000, QStringLiteral("model card adds the model"));
+    });
+    steps->push_back([=] {
+        c->expect(!homeVisible() && window->property("mode").toString() == QStringLiteral("transform"),
+                  QStringLiteral("model card opens Transform"));
+        c->expect(card(false, 0).value("path").toString() == QFileInfo(sphere).absoluteFilePath(),
+                  QStringLiteral("clicked model moves to the first place"));
+        // A file gone from disk: greyed, then removed from the list (the file is not touched by the list).
+        QFile::rename(handle, handle + QStringLiteral(".gone"));
+        home->refresh();
+        const QVariantMap gone = card(false, 1);
+        c->expect(gone.value("path").toString() == QFileInfo(handle).absoluteFilePath() && !gone.value("exists").toBool(),
+                  QStringLiteral("missing file marked"));
+        home->removeModel(QFileInfo(handle).absoluteFilePath());
+        c->expect(home->models().size() == 1, QStringLiteral("Remove from list"));
+        QFile::rename(handle + QStringLiteral(".gone"), handle);
+        // Cached previews are shown at once.
+        home->refresh();
+        c->expect(home->pending() == 0 && !card(false, 0).value("preview").toString().isEmpty(),
+                  QStringLiteral("preview from the cache without a new job"));
+        window->setProperty("homeVisible", true);
+        later(300);
     });
     (*next)();
 }

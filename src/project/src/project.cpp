@@ -411,6 +411,25 @@ QByteArray toJson(const ProjectDoc& doc)
     if (!doc.camera.isEmpty()) {
         root.insert(QStringLiteral("camera"), doc.camera);
     }
+    {
+        QJsonObject s;
+        if (doc.summary.models >= 0) {
+            s.insert(QStringLiteral("models"), doc.summary.models);
+        }
+        if (!doc.summary.printer.isEmpty()) {
+            s.insert(QStringLiteral("printer"), doc.summary.printer);
+        }
+        if (!doc.summary.resin.isEmpty()) {
+            s.insert(QStringLiteral("resin"), doc.summary.resin);
+        }
+        if (doc.summary.printSeconds >= 0 && doc.summary.layers >= 0) {
+            s.insert(QStringLiteral("printSeconds"), doc.summary.printSeconds);
+            s.insert(QStringLiteral("layers"), doc.summary.layers);
+        }
+        if (!s.isEmpty()) {
+            root.insert(QStringLiteral("summary"), s);
+        }
+    }
     if (!doc.originalPath.isEmpty()) {
         root.insert(QStringLiteral("originalPath"), doc.originalPath);
     }
@@ -500,6 +519,18 @@ bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error)
     doc.supportPlate = supportPlateFromJson(root.value(QStringLiteral("supportPlate")).toObject());
     doc.camera = root.value(QStringLiteral("camera")).toObject();
     doc.originalPath = root.value(QStringLiteral("originalPath")).toString();
+    {
+        const QJsonObject s = root.value(QStringLiteral("summary")).toObject();
+        doc.summary.models = s.value(QStringLiteral("models")).toInt(-1);
+        doc.summary.printer = s.value(QStringLiteral("printer")).toString();
+        doc.summary.resin = s.value(QStringLiteral("resin")).toString();
+        doc.summary.printSeconds = s.value(QStringLiteral("printSeconds")).toDouble(-1);
+        doc.summary.layers = s.value(QStringLiteral("layers")).toInt(-1);
+        if (doc.summary.printSeconds < 0 || doc.summary.layers < 0) {
+            doc.summary.printSeconds = -1;
+            doc.summary.layers = -1;
+        }
+    }
     return true;
 }
 
