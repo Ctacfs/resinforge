@@ -1,10 +1,10 @@
 #include "mesh_generators.hpp"
 
-#include "resinforge/core/mesh.hpp"
+#include "resintinker/core/mesh.hpp"
 
 #include <gtest/gtest.h>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 TEST(Mesh, EmptyHasInvalidBounds)
 {
@@ -32,7 +32,7 @@ TEST(Mesh, IncompleteTrailingTriangleIsDropped)
 
 TEST(Mesh, PlaceOnPlateCentersXYAndDropsToZeroZ)
 {
-    Mesh m = resinforge::test::makeTetrahedron();
+    Mesh m = resintinker::test::makeTetrahedron();
     m.translate({100, -50, 20});
     m.placeOnPlate();
     const Aabb& b = m.bounds();

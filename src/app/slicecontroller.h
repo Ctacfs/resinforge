@@ -1,8 +1,8 @@
 #pragma once
 
-#include "resinforge/core/islands.hpp"
-#include "resinforge/core/printstats.hpp"
-#include "resinforge/core/slicer.hpp"
+#include "resintinker/core/islands.hpp"
+#include "resintinker/core/printstats.hpp"
+#include "resintinker/core/slicer.hpp"
 
 #include <QObject>
 #include <QTimer>
@@ -74,7 +74,7 @@ public:
         bool operator==(const Fingerprint&) const = default;
     };
     Fingerprint fingerprint() const;
-    resinforge::core::SliceInput makeInput(bool withSupports = true) const;
+    resintinker::core::SliceInput makeInput(bool withSupports = true) const;
     static SliceController* create(QQmlEngine*, QJSEngine*);
 
     bool busy() const { return m_job != nullptr; }
@@ -89,7 +89,7 @@ public:
     int currentLayer() const { return m_currentLayer; }
     void setCurrentLayer(int layer);
 
-    std::shared_ptr<const resinforge::core::SliceResult> result() const { return m_result; }
+    std::shared_ptr<const resintinker::core::SliceResult> result() const { return m_result; }
     // The current result was made from these settings.
     bool resultMatches(const Fingerprint& fp) const { return m_result && m_resultFingerprint == fp; }
 
@@ -123,8 +123,8 @@ public:
     int jobsStarted() const { return m_jobsStarted; }
     // Takes a result made elsewhere (the island check) when it matches the current settings and this controller
     // has no current one. The result is immutable and shared.
-    void adopt(std::shared_ptr<const resinforge::core::SliceResult> result, const Fingerprint& fingerprint,
-               std::vector<resinforge::core::Island> islands = {}, int islandMinPixels = -1);
+    void adopt(std::shared_ptr<const resintinker::core::SliceResult> result, const Fingerprint& fingerprint,
+               std::vector<resintinker::core::Island> islands = {}, int islandMinPixels = -1);
     // Layer number (1-based in the text), height of the layer top in mm and lit area in mm².
     Q_INVOKABLE QVariantMap layerInfo(int layer) const;
     // The mode where a check's problem is fixed ("transform", "supports", "hollow"), or "" for an unknown id.
@@ -135,7 +135,7 @@ public:
     QVariantList checks() const;
     QStringList exportWarnings() const;
     // Islands of the current result (detected with `islandMinPixels()`; -1 while not detected yet).
-    const std::vector<resinforge::core::Island>& islands() const { return m_islands; }
+    const std::vector<resintinker::core::Island>& islands() const { return m_islands; }
     int islandMinPixels() const { return m_islandMinPixels; }
 
 signals:
@@ -173,18 +173,18 @@ private:
     // The last file written from the current result, with what it was written for.
     struct LastWrite
     {
-        std::weak_ptr<const resinforge::core::SliceResult> result;
-        resinforge::core::ResinProfile resin;
-        resinforge::core::PrinterProfile printer;
+        std::weak_ptr<const resintinker::core::SliceResult> result;
+        resintinker::core::ResinProfile resin;
+        resintinker::core::PrinterProfile printer;
         QString path;
     };
     bool lastWriteIsCurrent() const;
     void checkOutdated();
     void updateStats();
-    void finish(Job* job, std::shared_ptr<resinforge::core::SliceResult> result,
-                std::vector<resinforge::core::Island> islands, int minPixels);
-    void setResult(std::shared_ptr<const resinforge::core::SliceResult> result, const Fingerprint& fp,
-                   std::vector<resinforge::core::Island> islands, int minPixels);
+    void finish(Job* job, std::shared_ptr<resintinker::core::SliceResult> result,
+                std::vector<resintinker::core::Island> islands, int minPixels);
+    void setResult(std::shared_ptr<const resintinker::core::SliceResult> result, const Fingerprint& fp,
+                   std::vector<resintinker::core::Island> islands, int minPixels);
     // Starts the debounce when automatic slicing is on and the result is not current.
     void scheduleAuto();
     bool needsSlice() const;
@@ -199,7 +199,7 @@ private:
     std::vector<std::shared_ptr<Job>> m_retired; // cancelled jobs finishing in the background
     QTimer m_progressTimer;
     double m_progressValue = 0;
-    std::shared_ptr<const resinforge::core::SliceResult> m_result;
+    std::shared_ptr<const resintinker::core::SliceResult> m_result;
     std::vector<double> m_areas;
     std::vector<double> m_elapsed; // time at the end of each layer (current resin), with the statistics
     Fingerprint m_resultFingerprint;
@@ -222,7 +222,7 @@ private:
     Fingerprint m_heldFingerprint;
     QTimer m_autoTimer;
     int m_jobsStarted = 0;
-    std::vector<resinforge::core::Island> m_islands;
+    std::vector<resintinker::core::Island> m_islands;
     int m_islandMinPixels = -1;
     std::shared_ptr<DetectJob> m_detect;
     std::vector<std::shared_ptr<DetectJob>> m_retiredDetects;

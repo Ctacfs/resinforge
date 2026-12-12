@@ -1,10 +1,10 @@
-#include "resinforge/core/layout.hpp"
+#include "resintinker/core/layout.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numeric>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 std::optional<Vec2d> findFreeSpot(Vec2d size, const std::vector<Rect>& occupied, const BuildVolume& volume,
                                   double spacing)
@@ -100,4 +100,4 @@ std::vector<Vec2d> arrangeRows(const std::vector<Vec2d>& sizes, const BuildVolum
     return centers;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

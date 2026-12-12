@@ -1,8 +1,8 @@
 #pragma once
 
-#include "resinforge/input/spacemouse.hpp"
+#include "resintinker/input/spacemouse.hpp"
 
-namespace resinforge::input {
+namespace resintinker::input {
 
 class NullSpaceMouse final : public SpaceMouseSource
 {
@@ -13,4 +13,4 @@ public:
     QString backendName() const override { return QStringLiteral("none"); }
 };
 
-} // namespace resinforge::input
+} // namespace resintinker::input

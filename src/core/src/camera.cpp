@@ -1,9 +1,9 @@
-#include "resinforge/core/camera.hpp"
+#include "resintinker/core/camera.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 constexpr Vec3 kWorldUp{0, 0, 1};
 constexpr float kMinDistance = 0.5f;   // mm
@@ -194,4 +194,4 @@ std::pair<float, float> OrbitCamera::clipPlanes(const Aabb& scene) const
     return {nearPlane, farPlane};
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

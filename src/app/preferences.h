@@ -1,8 +1,8 @@
 #pragma once
 
-#include "resinforge/core/navigation.hpp"
-#include "resinforge/core/viewsettings.hpp"
-#include "resinforge/settings/settingsstore.hpp"
+#include "resintinker/core/navigation.hpp"
+#include "resintinker/core/viewsettings.hpp"
+#include "resintinker/settings/settingsstore.hpp"
 
 #include <QObject>
 #include <QUrl>
@@ -89,7 +89,7 @@ class Preferences : public QObject
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
 
 public:
-    explicit Preferences(std::unique_ptr<resinforge::settings::SettingsStore> store,
+    explicit Preferences(std::unique_ptr<resintinker::settings::SettingsStore> store,
                          QObject* parent = nullptr);
     // Current printer profile id (application state, saved immediately; not part of OK/Cancel).
     QString currentPrinter() const;
@@ -102,18 +102,18 @@ public:
     static Preferences* instance();
     static Preferences* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
-    const resinforge::core::SpaceMouseSettings& spaceMouse() const { return m_sm; }
-    const resinforge::core::MouseSettings& mouse() const { return m_mouse; }
-    const resinforge::core::NavigationSettings& navigation() const { return m_nav; }
+    const resintinker::core::SpaceMouseSettings& spaceMouse() const { return m_sm; }
+    const resintinker::core::MouseSettings& mouse() const { return m_mouse; }
+    const resintinker::core::NavigationSettings& navigation() const { return m_nav; }
     bool navDoubleClickPivot() const { return m_nav.doubleClickPivot; }
     bool navShowPivot() const { return m_nav.showPivot; }
     double navCloseRange() const { return m_nav.closeRangeMm; }
-    static double minCloseRange() { return resinforge::core::NavigationSettings::kMinCloseRange; }
-    static double maxCloseRange() { return resinforge::core::NavigationSettings::kMaxCloseRange; }
+    static double minCloseRange() { return resintinker::core::NavigationSettings::kMinCloseRange; }
+    static double maxCloseRange() { return resintinker::core::NavigationSettings::kMaxCloseRange; }
     void setNavDoubleClickPivot(bool v);
     void setNavShowPivot(bool v);
     void setNavCloseRange(double v);
-    const resinforge::core::ViewSettings& view() const { return m_view; }
+    const resintinker::core::ViewSettings& view() const { return m_view; }
     QVariantList viewModes() const;
     double viewOpacity() const { return m_view.opacity; }
     bool viewCollapsed() const { return m_view.viewCollapsed; }
@@ -141,26 +141,26 @@ public:
     void setViewIslands(bool v);
     void setViewTrapped(bool v);
     void setViewIslandMinPixels(int v);
-    const resinforge::core::ModelSettings& models() const { return m_models; }
-    const resinforge::core::ProjectSettings& project() const { return m_project; }
+    const resintinker::core::ModelSettings& models() const { return m_models; }
+    const resintinker::core::ProjectSettings& project() const { return m_project; }
     bool projectAutosave() const { return m_project.autosave; }
     int projectAutosaveMinutes() const { return m_project.autosaveMinutes; }
     void setProjectAutosave(bool v);
     void setProjectAutosaveMinutes(int v);
 
-    bool smCameraMode() const { return m_sm.mode == resinforge::core::SpaceMouseMode::Camera; }
+    bool smCameraMode() const { return m_sm.mode == resintinker::core::SpaceMouseMode::Camera; }
     bool smRoll() const { return m_sm.roll; }
-    bool smInvertTx() const { return m_sm.invert[resinforge::core::kAxisTx]; }
-    bool smInvertTy() const { return m_sm.invert[resinforge::core::kAxisTy]; }
-    bool smInvertTz() const { return m_sm.invert[resinforge::core::kAxisTz]; }
-    bool smInvertRx() const { return m_sm.invert[resinforge::core::kAxisRx]; }
-    bool smInvertRy() const { return m_sm.invert[resinforge::core::kAxisRy]; }
-    bool smInvertRz() const { return m_sm.invert[resinforge::core::kAxisRz]; }
+    bool smInvertTx() const { return m_sm.invert[resintinker::core::kAxisTx]; }
+    bool smInvertTy() const { return m_sm.invert[resintinker::core::kAxisTy]; }
+    bool smInvertTz() const { return m_sm.invert[resintinker::core::kAxisTz]; }
+    bool smInvertRx() const { return m_sm.invert[resintinker::core::kAxisRx]; }
+    bool smInvertRy() const { return m_sm.invert[resintinker::core::kAxisRy]; }
+    bool smInvertRz() const { return m_sm.invert[resintinker::core::kAxisRz]; }
     double smSensitivity() const { return m_sm.sensitivity; }
     double smTranslationSpeed() const { return m_sm.translationSpeed; }
     double smRotationSpeed() const { return m_sm.rotationSpeed; }
     double smDeadZone() const { return m_sm.deadZone; }
-    bool mouseOrbitMiddle() const { return m_mouse.orbitButton == resinforge::core::OrbitButton::Middle; }
+    bool mouseOrbitMiddle() const { return m_mouse.orbitButton == resintinker::core::OrbitButton::Middle; }
     bool mouseInvertWheel() const { return m_mouse.invertWheel; }
     bool mouseZoomToCursor() const { return m_mouse.zoomToCursor; }
     double mouseOrbitSpeed() const { return m_mouse.orbitSpeed; }
@@ -190,11 +190,11 @@ public:
     // Static helpers for C++ callers: the current instance's units, or mm when there is none (tests, tools).
     static QString lengthText(double mm, int mmDecimals);
     static QString areaText(double mm2, int mmDecimals);
-    const resinforge::core::UnitSettings& units() const { return m_units; }
-    static double maxModelSpacing() { return resinforge::core::ModelSettings::kMaxSpacing; }
-    static double minFactor() { return resinforge::core::SpaceMouseSettings::kMinFactor; }
-    static double maxFactor() { return resinforge::core::SpaceMouseSettings::kMaxFactor; }
-    static double maxDeadZone() { return resinforge::core::SpaceMouseSettings::kMaxDeadZone; }
+    const resintinker::core::UnitSettings& units() const { return m_units; }
+    static double maxModelSpacing() { return resintinker::core::ModelSettings::kMaxSpacing; }
+    static double minFactor() { return resintinker::core::SpaceMouseSettings::kMinFactor; }
+    static double maxFactor() { return resintinker::core::SpaceMouseSettings::kMaxFactor; }
+    static double maxDeadZone() { return resintinker::core::SpaceMouseSettings::kMaxDeadZone; }
     QString fileName() const;
     bool dirty() const
     {
@@ -213,12 +213,12 @@ public:
 
     void setSmCameraMode(bool v);
     void setSmRoll(bool v);
-    void setSmInvertTx(bool v) { setSmInvert(resinforge::core::kAxisTx, v); }
-    void setSmInvertTy(bool v) { setSmInvert(resinforge::core::kAxisTy, v); }
-    void setSmInvertTz(bool v) { setSmInvert(resinforge::core::kAxisTz, v); }
-    void setSmInvertRx(bool v) { setSmInvert(resinforge::core::kAxisRx, v); }
-    void setSmInvertRy(bool v) { setSmInvert(resinforge::core::kAxisRy, v); }
-    void setSmInvertRz(bool v) { setSmInvert(resinforge::core::kAxisRz, v); }
+    void setSmInvertTx(bool v) { setSmInvert(resintinker::core::kAxisTx, v); }
+    void setSmInvertTy(bool v) { setSmInvert(resintinker::core::kAxisTy, v); }
+    void setSmInvertTz(bool v) { setSmInvert(resintinker::core::kAxisTz, v); }
+    void setSmInvertRx(bool v) { setSmInvert(resintinker::core::kAxisRx, v); }
+    void setSmInvertRy(bool v) { setSmInvert(resintinker::core::kAxisRy, v); }
+    void setSmInvertRz(bool v) { setSmInvert(resintinker::core::kAxisRz, v); }
     void setSmSensitivity(double v);
     void setSmTranslationSpeed(double v);
     void setSmRotationSpeed(double v);
@@ -255,28 +255,28 @@ signals:
 
 private:
     void setSmInvert(std::size_t axis, bool v);
-    void updateSpaceMouse(resinforge::core::SpaceMouseSettings next);
-    void updateMouse(resinforge::core::MouseSettings next);
-    void updateNavigation(resinforge::core::NavigationSettings next);
-    void updateModels(resinforge::core::ModelSettings next);
-    void updateUnits(resinforge::core::UnitSettings next);
-    void updateProject(resinforge::core::ProjectSettings next);
-    void updateView(resinforge::core::ViewSettings next);
+    void updateSpaceMouse(resintinker::core::SpaceMouseSettings next);
+    void updateMouse(resintinker::core::MouseSettings next);
+    void updateNavigation(resintinker::core::NavigationSettings next);
+    void updateModels(resintinker::core::ModelSettings next);
+    void updateUnits(resintinker::core::UnitSettings next);
+    void updateProject(resintinker::core::ProjectSettings next);
+    void updateView(resintinker::core::ViewSettings next);
 
-    std::unique_ptr<resinforge::settings::SettingsStore> m_store;
-    resinforge::core::SpaceMouseSettings m_sm;
-    resinforge::core::MouseSettings m_mouse;
-    resinforge::core::SpaceMouseSettings m_appliedSm;
-    resinforge::core::MouseSettings m_appliedMouse;
-    resinforge::core::ModelSettings m_models;
-    resinforge::core::ModelSettings m_appliedModels;
-    resinforge::core::UnitSettings m_units;
-    resinforge::core::UnitSettings m_appliedUnits;
-    resinforge::core::NavigationSettings m_nav;
-    resinforge::core::NavigationSettings m_appliedNav;
-    resinforge::core::ProjectSettings m_project;
-    resinforge::core::ProjectSettings m_appliedProject;
-    resinforge::core::ViewSettings m_view;
+    std::unique_ptr<resintinker::settings::SettingsStore> m_store;
+    resintinker::core::SpaceMouseSettings m_sm;
+    resintinker::core::MouseSettings m_mouse;
+    resintinker::core::SpaceMouseSettings m_appliedSm;
+    resintinker::core::MouseSettings m_appliedMouse;
+    resintinker::core::ModelSettings m_models;
+    resintinker::core::ModelSettings m_appliedModels;
+    resintinker::core::UnitSettings m_units;
+    resintinker::core::UnitSettings m_appliedUnits;
+    resintinker::core::NavigationSettings m_nav;
+    resintinker::core::NavigationSettings m_appliedNav;
+    resintinker::core::ProjectSettings m_project;
+    resintinker::core::ProjectSettings m_appliedProject;
+    resintinker::core::ViewSettings m_view;
     QString m_uvtoolsPath;
     QString m_appliedUvtoolsPath;
 };

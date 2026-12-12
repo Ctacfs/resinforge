@@ -1,9 +1,9 @@
-#include "resinforge/core/layerimage.hpp"
+#include "resintinker/core/layerimage.hpp"
 
 #include <algorithm>
 #include <cstring>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 void LayerImage::push(std::uint8_t value, std::uint32_t length)
 {
@@ -163,4 +163,4 @@ std::uint8_t LayerImage::pixel(int x, int y) const
     return 0;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

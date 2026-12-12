@@ -8,9 +8,9 @@
 #include <spnav.h>
 #include <sys/socket.h>
 
-Q_LOGGING_CATEGORY(lcSpnav, "resinforge.input.spnav")
+Q_LOGGING_CATEGORY(lcSpnav, "resintinker.input.spnav")
 
-namespace resinforge::input {
+namespace resintinker::input {
 namespace {
 constexpr int kReconnectIntervalMs = 3000;
 // Full deflection reported by spacenavd for 3Dconnexion devices is roughly +-350.
@@ -50,7 +50,7 @@ void SpnavSpaceMouse::tryConnect()
         return;
     }
     m_reconnectTimer.stop();
-    spnav_client_name("ResinForge");
+    spnav_client_name("ResinTinker");
     m_notifier = new QSocketNotifier(spnav_fd(), QSocketNotifier::Read, this);
     connect(m_notifier, &QSocketNotifier::activated, this, &SpnavSpaceMouse::readEvents);
     m_connected = true;
@@ -109,4 +109,4 @@ void SpnavSpaceMouse::readEvents()
     }
 }
 
-} // namespace resinforge::input
+} // namespace resintinker::input

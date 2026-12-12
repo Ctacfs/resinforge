@@ -1,14 +1,14 @@
 #include "mesh_generators.hpp"
 
-#include "resinforge/core/layout.hpp"
-#include "resinforge/core/scene.hpp"
+#include "resintinker/core/layout.hpp"
+#include "resintinker/core/scene.hpp"
 
 #include <gtest/gtest.h>
 
 #include <chrono>
 #include <cstdio>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 

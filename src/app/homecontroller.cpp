@@ -2,8 +2,8 @@
 
 #include "previews.h"
 #include "projectcontroller.h"
-#include "resinforge/core/stl.hpp"
-#include "resinforge/project/project.hpp"
+#include "resintinker/core/stl.hpp"
+#include "resintinker/project/project.hpp"
 #include "scenecontroller.h"
 
 #include <QCryptographicHash>
@@ -22,8 +22,8 @@
 
 #include <set>
 
-namespace core = resinforge::core;
-namespace project = resinforge::project;
+namespace core = resintinker::core;
+namespace project = resintinker::project;
 
 namespace {
 HomeController* s_instance = nullptr;

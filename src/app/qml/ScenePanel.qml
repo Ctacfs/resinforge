@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Left panel (all modes): the View block (display categories, view commands, SpaceMouse status) and the
 // Plates block (the plate with its models). Both blocks collapse; the state persists.

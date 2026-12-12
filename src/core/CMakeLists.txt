@@ -1,4 +1,4 @@
-add_library(resinforge_core STATIC
+add_library(resintinker_core STATIC
     src/mesh.cpp
     src/stl.cpp
     src/camera.cpp
@@ -25,11 +25,11 @@ add_library(resinforge_core STATIC
     src/formats/registry.cpp
     src/prusa_ini.cpp
 )
-add_library(resinforge::core ALIAS resinforge_core)
+add_library(resintinker::core ALIAS resintinker_core)
 
-target_include_directories(resinforge_core PUBLIC include)
-target_link_libraries(resinforge_core PRIVATE resinforge::settings)
-target_compile_features(resinforge_core PUBLIC cxx_std_20)
+target_include_directories(resintinker_core PUBLIC include)
+target_link_libraries(resintinker_core PRIVATE resintinker::settings)
+target_compile_features(resintinker_core PUBLIC cxx_std_20)
 
 # Apple's libc++ only provides std::from_chars for floating point on very recent macOS versions.
 include(CheckCXXSourceCompiles)
@@ -37,11 +37,11 @@ set(CMAKE_REQUIRED_FLAGS "${CMAKE_CXX20_STANDARD_COMPILE_OPTION}")
 check_cxx_source_compiles([[
     #include <charconv>
     int main() { float f; const char s[] = "1.5"; return std::from_chars(s, s + 3, f).ec == std::errc{} ? 0 : 1; }
-]] RESINFORGE_HAVE_FLOAT_FROM_CHARS)
+]] RESINTINKER_HAVE_FLOAT_FROM_CHARS)
 unset(CMAKE_REQUIRED_FLAGS)
-if(RESINFORGE_HAVE_FLOAT_FROM_CHARS)
-    target_compile_definitions(resinforge_core PRIVATE RESINFORGE_HAVE_FLOAT_FROM_CHARS=1)
+if(RESINTINKER_HAVE_FLOAT_FROM_CHARS)
+    target_compile_definitions(resintinker_core PRIVATE RESINTINKER_HAVE_FLOAT_FROM_CHARS=1)
 endif()
 
 find_package(Threads REQUIRED)
-target_link_libraries(resinforge_core PUBLIC Threads::Threads)
+target_link_libraries(resintinker_core PUBLIC Threads::Threads)

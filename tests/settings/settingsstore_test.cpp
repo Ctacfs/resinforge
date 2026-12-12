@@ -1,11 +1,11 @@
-#include "resinforge/settings/settingsstore.hpp"
+#include "resintinker/settings/settingsstore.hpp"
 
 #include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
-using namespace resinforge;
+using namespace resintinker;
 using settings::SettingsStore;
 
 namespace {
@@ -230,13 +230,13 @@ TEST(SettingsStoreTools, UvtoolsPathRoundTripAndEmptyRemoves)
     QTemporaryDir tmp;
     const QString file = tmp.path() + "/rf.conf";
     {
-        resinforge::settings::SettingsStore s(file);
+        resintinker::settings::SettingsStore s(file);
         EXPECT_TRUE(s.loadUvtoolsPath().isEmpty());
         s.saveUvtoolsPath("  /opt/UVtools.AppImage ");
         s.sync();
     }
     {
-        resinforge::settings::SettingsStore s(file);
+        resintinker::settings::SettingsStore s(file);
         EXPECT_EQ(s.loadUvtoolsPath(), "/opt/UVtools.AppImage");
         s.saveUvtoolsPath("");
         s.sync();

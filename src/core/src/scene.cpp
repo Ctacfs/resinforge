@@ -1,8 +1,8 @@
-#include "resinforge/core/scene.hpp"
+#include "resintinker/core/scene.hpp"
 
 #include <algorithm>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 const Boundsd& BoundsCache::linearBounds(const SceneObject& object)
 {
@@ -459,4 +459,4 @@ void Scene::selectAll()
     }
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

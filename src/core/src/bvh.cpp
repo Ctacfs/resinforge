@@ -1,11 +1,11 @@
-#include "resinforge/core/bvh.hpp"
+#include "resintinker/core/bvh.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 
 constexpr int kBins = 16;
@@ -399,4 +399,4 @@ std::optional<Vec3> Bvh::closestPoint(Vec3 p, float maxDist) const
     return best;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

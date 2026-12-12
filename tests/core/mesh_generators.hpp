@@ -2,7 +2,7 @@
 
 // Test helpers: synthetic meshes and STL text, so no large binaries live in git.
 
-#include "resinforge/core/mesh.hpp"
+#include "resintinker/core/mesh.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +12,7 @@
 #include <tuple>
 #include <vector>
 
-namespace resinforge::test {
+namespace resintinker::test {
 
 // UV sphere with at least `minTriangles` triangles (exact count is 2 * rings * segments).
 inline core::Mesh makeSphere(std::size_t minTriangles, float radius = 20.0f)
@@ -112,4 +112,4 @@ inline std::string toAsciiStl(const core::Mesh& mesh, const std::string& eol = "
     return out.str();
 }
 
-} // namespace resinforge::test
+} // namespace resintinker::test

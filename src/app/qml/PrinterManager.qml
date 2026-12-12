@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Printer profile manager: list on the left, the selected profile's fields on the right.
 // Edits stay in the window until Save; built-in profiles are read-only (Duplicate to customize).
@@ -10,7 +10,7 @@ ApplicationWindow {
     id: root
 
     objectName: "printerManager"
-    title: qsTr("Printers — ResinForge")
+    title: qsTr("Printers — ResinTinker")
     width: 820
     height: 640
     minimumWidth: 640

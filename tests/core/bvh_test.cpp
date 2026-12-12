@@ -1,12 +1,12 @@
 #include "mesh_generators.hpp"
-#include "resinforge/core/bvh.hpp"
+#include "resintinker/core/bvh.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <gtest/gtest.h>
 #include <random>
 
-using namespace resinforge;
+using namespace resintinker;
 using core::Vec3;
 
 namespace {

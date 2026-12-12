@@ -1,8 +1,8 @@
-#include "resinforge/settings/resinprofilestore.hpp"
+#include "resintinker/settings/resinprofilestore.hpp"
 
 #include <QJsonArray>
 
-namespace resinforge::settings {
+namespace resintinker::settings {
 
 std::vector<std::pair<QString, core::ResinProfile>> ResinTraits::builtins()
 {
@@ -68,4 +68,4 @@ void ResinTraits::read(const QJsonObject& o, core::ResinProfile& p)
         p, [&o](std::string_view key) { return o.value(QLatin1String(key.data(), qsizetype(key.size()))).isDouble(); });
 }
 
-} // namespace resinforge::settings
+} // namespace resintinker::settings

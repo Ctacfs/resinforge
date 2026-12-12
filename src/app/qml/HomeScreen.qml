@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Home screen: actions, recent projects and recent models side by side.
 Pane {
@@ -47,7 +47,7 @@ Pane {
             Layout.fillHeight: true
             Layout.margins: 16
             spacing: 8
-            Label { text: "ResinForge"; font.pixelSize: 22; font.bold: true }
+            Label { text: "ResinTinker"; font.pixelSize: 22; font.bold: true }
             Item { implicitHeight: 8 }
             Button { objectName: "homeBack"; Layout.fillWidth: true; visible: home.canGoBack; highlighted: true
                      text: qsTr("Back to the plate"); onClicked: home.backRequested() }

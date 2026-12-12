@@ -1,11 +1,11 @@
-#include "resinforge/settings/resinprofilestore.hpp"
-#include "resinforge/settings/settingsstore.hpp"
+#include "resintinker/settings/resinprofilestore.hpp"
+#include "resintinker/settings/settingsstore.hpp"
 
 #include <QFile>
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
-using namespace resinforge;
+using namespace resintinker;
 using settings::ResinProfileStore;
 
 TEST(ResinProfileStore, BuiltinSaveAsReloadAndUnknownKeys)

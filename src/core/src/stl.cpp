@@ -1,4 +1,4 @@
-#include "resinforge/core/stl.hpp"
+#include "resintinker/core/stl.hpp"
 
 #include <bit>
 #include <charconv>
@@ -12,7 +12,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 
 static_assert(std::endian::native == std::endian::little, "Big-endian hosts are not supported yet");
@@ -99,7 +99,7 @@ bool parseFloat(std::string_view token, float& out)
     if (!token.empty() && token.front() == '+') {
         token.remove_prefix(1);
     }
-#ifdef RESINFORGE_HAVE_FLOAT_FROM_CHARS
+#ifdef RESINTINKER_HAVE_FLOAT_FROM_CHARS
     const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), out);
     return ec == std::errc{} && ptr == token.data() + token.size() && std::isfinite(out);
 #else
@@ -201,7 +201,7 @@ std::vector<char> writeBinaryStl(const Mesh& mesh)
 {
     const auto count = static_cast<std::uint32_t>(mesh.triangleCount());
     std::vector<char> out(kBinaryPrefix + std::size_t{count} * kTriangleRecord, 0);
-    constexpr std::string_view kHeader = "binary STL written by ResinForge";
+    constexpr std::string_view kHeader = "binary STL written by ResinTinker";
     std::memcpy(out.data(), kHeader.data(), kHeader.size());
     std::memcpy(out.data() + kHeaderSize, &count, sizeof(count));
 
@@ -217,4 +217,4 @@ std::vector<char> writeBinaryStl(const Mesh& mesh)
     return out;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

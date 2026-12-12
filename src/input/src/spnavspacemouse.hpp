@@ -1,12 +1,12 @@
 #pragma once
 
-#include "resinforge/input/spacemouse.hpp"
+#include "resintinker/input/spacemouse.hpp"
 
 #include <QTimer>
 
 class QSocketNotifier;
 
-namespace resinforge::input {
+namespace resintinker::input {
 
 // Talks to spacenavd over its native AF_UNIX socket (works on Wayland and X11).
 // Reconnects automatically if the daemon is not running or restarts.
@@ -30,4 +30,4 @@ private:
     bool m_connected = false;
 };
 
-} // namespace resinforge::input
+} // namespace resintinker::input

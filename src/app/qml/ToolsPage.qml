@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
-// External programs ResinForge can hand files to.
+// External programs ResinTinker can hand files to.
 ScrollView {
     id: page
 

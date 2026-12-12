@@ -1,4 +1,4 @@
-#include "resinforge/core/placement.hpp"
+#include "resintinker/core/placement.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <thread>
 #include <vector>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 double unitFactor(ModelUnit unit)
 {
@@ -255,4 +255,4 @@ unsigned volumeViolations(const Boundsd& world, const BuildVolume& volume)
     return v;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

@@ -15,7 +15,7 @@
 #include <stop_token>
 #include <thread>
 
-namespace core = resinforge::core;
+namespace core = resintinker::core;
 
 namespace {
 IslandController* s_instance = nullptr;

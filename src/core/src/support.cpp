@@ -1,7 +1,7 @@
-#include "resinforge/core/support.hpp"
+#include "resintinker/core/support.hpp"
 
-#include "resinforge/core/bvh.hpp"
-#include "resinforge/core/scene.hpp"
+#include "resintinker/core/bvh.hpp"
+#include "resintinker/core/scene.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +11,7 @@
 #include <tuple>
 #include <unordered_map>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 
 constexpr int kStemSides = 12;
@@ -1050,4 +1050,4 @@ std::optional<SupportPick> pickSupport(const std::vector<BuiltSupport>& built, V
     return best;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

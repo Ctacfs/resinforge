@@ -1,15 +1,15 @@
 #pragma once
 
-#include "resinforge/core/camera.hpp"
-#include "resinforge/core/gizmo.hpp"
-#include "resinforge/core/mesh.hpp"
-#include "resinforge/core/navigation.hpp"
-#include "resinforge/core/placement.hpp"
-#include "resinforge/core/result.hpp"
-#include "resinforge/core/scene.hpp"
-#include "resinforge/core/support.hpp"
-#include "resinforge/core/viewsettings.hpp"
-#include "resinforge/input/spacemouse.hpp"
+#include "resintinker/core/camera.hpp"
+#include "resintinker/core/gizmo.hpp"
+#include "resintinker/core/mesh.hpp"
+#include "resintinker/core/navigation.hpp"
+#include "resintinker/core/placement.hpp"
+#include "resintinker/core/result.hpp"
+#include "resintinker/core/scene.hpp"
+#include "resintinker/core/support.hpp"
+#include "resintinker/core/viewsettings.hpp"
+#include "resintinker/input/spacemouse.hpp"
 
 #include <QElapsedTimer>
 #include <QMatrix4x4>
@@ -32,8 +32,8 @@ class SupportController;
 
 struct RenderItem
 {
-    resinforge::core::ObjectId id = 0;
-    std::shared_ptr<const resinforge::core::Mesh> mesh;
+    resintinker::core::ObjectId id = 0;
+    std::shared_ptr<const resintinker::core::Mesh> mesh;
     QMatrix4x4 model;
     bool selected = false;
     bool outOfVolume = false;
@@ -48,7 +48,7 @@ struct RenderItem
         SupportGhost
     } style = Model;
     // View block category; overlays (the ghost tip) ignore the view settings.
-    resinforge::core::ViewCategory category = resinforge::core::ViewCategory::Models;
+    resintinker::core::ViewCategory category = resintinker::core::ViewCategory::Models;
     bool overlay = false;
 };
 
@@ -118,24 +118,24 @@ public:
     QString graphicsApi() const { return m_graphicsApi; }
     bool spaceMouseConnected() const;
     // Current printer's plate (screen) size and build height.
-    resinforge::core::BuildVolume plateVolume() const { return m_plateVolume; }
+    resintinker::core::BuildVolume plateVolume() const { return m_plateVolume; }
     QVariantList spaceMouseAxes() const;
     bool gizmoEnabled() const { return m_gizmoEnabled; }
     void setGizmoEnabled(bool on);
     QString gizmoLabel() const { return m_gizmoLabel; }
     QPointF gizmoLabelPos() const { return m_gizmoLabelPos; }
     // For tests.
-    resinforge::core::GizmoMode gizmoShownMode() const { return m_gizmoShownMode; }
-    resinforge::core::Vec3 gizmoCenter() const { return m_gizmoCenter; }
-    resinforge::core::GizmoView gizmoView() const;
+    resintinker::core::GizmoMode gizmoShownMode() const { return m_gizmoShownMode; }
+    resintinker::core::Vec3 gizmoCenter() const { return m_gizmoCenter; }
+    resintinker::core::GizmoView gizmoView() const;
     // Slowest gizmo drag update and hit test so far (ms), for the self-test / perf notes.
     double gizmoMaxUpdateMs() const { return m_gizmoMaxUpdateMs; }
     double gizmoMaxHitMs() const { return m_gizmoMaxHitMs; }
-    bool gizmoDragging() const { return m_gizmoDrag.handle != resinforge::core::GizmoHandle::None; }
+    bool gizmoDragging() const { return m_gizmoDrag.handle != resintinker::core::GizmoHandle::None; }
     bool pivotVisible() const { return m_pivotVisible; }
     QPointF pivotPos() const { return m_pivotPos; }
     // For tests.
-    const resinforge::core::OrbitCamera& camera() const { return m_camera; }
+    const resintinker::core::OrbitCamera& camera() const { return m_camera; }
     // Number of model meshes handed to the renderer for upload (for tests: transforms must not upload).
     quint64 vertexUploads() const { return m_vertexUploads; }
 
@@ -148,7 +148,7 @@ public:
     Q_INVOKABLE void setClipLayers(int low, int high);
     Q_INVOKABLE void resetClip();
     // The view clip of the viewport (null: none), for CPU picking in the controllers.
-    static std::optional<resinforge::core::ZRange> viewClip();
+    static std::optional<resintinker::core::ZRange> viewClip();
     bool sectionVisible() const { return m_sectionVisible; }
     QString sectionText() const { return m_sectionText; }
     QPointF sectionPos() const { return m_sectionPos; }
@@ -210,14 +210,14 @@ private:
 
     float aspect() const;
     // World ray through an item position (Supports mode picking on the CPU).
-    resinforge::core::Ray rayAt(QPointF itemPos) const;
-    resinforge::core::Aabb sceneBounds() const;
-    resinforge::core::Aabb fitBounds() const;
+    resintinker::core::Ray rayAt(QPointF itemPos) const;
+    resintinker::core::Aabb sceneBounds() const;
+    resintinker::core::Aabb fitBounds() const;
     void applyPick(quint64 pickId, float distance, quint64 objectId);
     void requestPick(QPointF itemPos, PickPurpose purpose, Qt::KeyboardModifiers modifiers);
     void onSceneChanged();
     void onFrameSwapped();
-    void onSpaceMouseMotion(const resinforge::input::SpaceMouseState& state);
+    void onSpaceMouseMotion(const resintinker::input::SpaceMouseState& state);
     void onSpaceMouseButton(int index, bool pressed);
     void advanceSpaceMouse();
     void stopSpaceMouse();
@@ -226,8 +226,8 @@ private:
     void updatePivotPos();
     // Gizmo.
     void updateGizmoState();
-    void startGizmoDrag(resinforge::core::GizmoHandle handle, QPointF pos,
-                        resinforge::core::Vec3 grabPoint = {});
+    void startGizmoDrag(resintinker::core::GizmoHandle handle, QPointF pos,
+                        resintinker::core::Vec3 grabPoint = {});
     void updateGizmoDrag(QPointF pos, Qt::KeyboardModifiers modifiers);
     void finishGizmoDrag(bool cancel);
     void setGizmoLabel(const QString& text, QPointF pos);
@@ -237,10 +237,10 @@ private:
     void startSectionJob(int layer);
 
     // Scene (GUI thread; read by the renderer in synchronize()).
-    resinforge::core::OrbitCamera m_camera;
+    resintinker::core::OrbitCamera m_camera;
     std::vector<RenderItem> m_items;
     quint64 m_itemsGeneration = 0;
-    resinforge::core::Aabb m_worldBounds; // all models
+    resintinker::core::Aabb m_worldBounds; // all models
     quint64 m_vertexUploads = 0;          // written by the renderer in synchronize()
     bool m_idPickSupported = true;        // written by the renderer in synchronize()
 
@@ -257,7 +257,7 @@ private:
     QPointF m_pickNdc;
     PickPurpose m_pickPurpose = PickPurpose::Zoom;
     Qt::KeyboardModifiers m_pickModifiers;
-    resinforge::core::OrbitCamera m_pickCamera;
+    resintinker::core::OrbitCamera m_pickCamera;
     double m_pendingZoomSteps = 0.0;
 
     // Mouse.
@@ -267,34 +267,34 @@ private:
     Qt::MouseButton m_dragButton = Qt::NoButton;
 
     // SpaceMouse.
-    std::unique_ptr<resinforge::input::SpaceMouseSource> m_spaceMouse;
-    resinforge::input::SpaceMouseState m_smState;
+    std::unique_ptr<resintinker::input::SpaceMouseSource> m_spaceMouse;
+    resintinker::input::SpaceMouseState m_smState;
     bool m_smActive = false;
     QElapsedTimer m_smClock;
     std::array<float, 6> m_smRaw{};
 
     // Navigation settings (copied from Preferences on change).
-    resinforge::core::SpaceMouseSettings m_spaceMouseSettings;
-    resinforge::core::MouseSettings m_mouseSettings;
-    resinforge::core::NavigationSettings m_navSettings;
+    resintinker::core::SpaceMouseSettings m_spaceMouseSettings;
+    resintinker::core::MouseSettings m_mouseSettings;
+    resintinker::core::NavigationSettings m_navSettings;
     bool m_pivotVisible = false;
     QPointF m_pivotPos;
     QTimer m_pivotHideTimer;
     std::optional<QPointF> m_pendingPivotPick; // double-click while another pick was in flight
     // Gizmo state (read by the renderer in synchronize()).
     bool m_gizmoEnabled = false;
-    resinforge::core::GizmoMode m_gizmoShownMode = resinforge::core::GizmoMode::None;
-    resinforge::core::Vec3 m_gizmoCenter{};
-    resinforge::core::GizmoHandle m_gizmoHighlight = resinforge::core::GizmoHandle::None;
+    resintinker::core::GizmoMode m_gizmoShownMode = resintinker::core::GizmoMode::None;
+    resintinker::core::Vec3 m_gizmoCenter{};
+    resintinker::core::GizmoHandle m_gizmoHighlight = resintinker::core::GizmoHandle::None;
     bool m_gizmoZLocked = false;
     struct GizmoDrag
     {
-        resinforge::core::GizmoHandle handle = resinforge::core::GizmoHandle::None;
-        resinforge::core::Vec2f start;
-        resinforge::core::Vec3 center;   // gizmo center at drag start
-        resinforge::core::Vec3 grab;     // body drag: grabbed surface point
-        resinforge::core::Vec3 viewAxis; // view ring: axis towards the eye at drag start
-        resinforge::core::AngleUnwrapper angle;
+        resintinker::core::GizmoHandle handle = resintinker::core::GizmoHandle::None;
+        resintinker::core::Vec2f start;
+        resintinker::core::Vec3 center;   // gizmo center at drag start
+        resintinker::core::Vec3 grab;     // body drag: grabbed surface point
+        resintinker::core::Vec3 viewAxis; // view ring: axis towards the eye at drag start
+        resintinker::core::AngleUnwrapper angle;
         QPointF lastPos;
         Qt::KeyboardModifiers lastModifiers;
     } m_gizmoDrag;
@@ -302,17 +302,17 @@ private:
     bool m_bodyPickPending = false;
     bool m_bodyClickPending = false; // released before the pick came back: treat as a click
     QPointF m_bodyLatestPos;
-    resinforge::core::BuildVolume m_plateVolume{134.4, 84.0, 165.0};
+    resintinker::core::BuildVolume m_plateVolume{134.4, 84.0, 165.0};
     quint64 m_plateGeneration = 1;
-    resinforge::core::ViewSettings m_viewSettings; // copied to the renderer on every sync
+    resintinker::core::ViewSettings m_viewSettings; // copied to the renderer on every sync
     double m_gizmoMaxUpdateMs = 0.0;
     double m_gizmoMaxHitMs = 0.0;
     QString m_gizmoLabel;
     QPointF m_gizmoLabelPos;
     // Camera state at the last frame, to detect motion for the marker.
-    resinforge::core::Vec3 m_lastEye{};
-    resinforge::core::Quat m_lastOrientation{};
-    resinforge::core::Vec3 m_lastOrbitCenter{};
+    resintinker::core::Vec3 m_lastEye{};
+    resintinker::core::Quat m_lastOrientation{};
+    resintinker::core::Vec3 m_lastOrbitCenter{};
 
     // Frame statistics.
     QElapsedTimer m_frameClock;
@@ -332,11 +332,11 @@ private:
     // Layer range clip (world Z), read by the renderer in synchronize().
     double m_layerHeight = 0.05;
     double m_sceneTop = 0.0; // top of models and supports
-    std::optional<resinforge::core::ZRange> m_clip;
+    std::optional<resintinker::core::ZRange> m_clip;
     double m_clipLowMm = -1e30, m_clipHighMm = 1e30;
     void applyClip();
     // Section under the cursor: lines drawn by the renderer (on top), label.
-    std::vector<resinforge::core::GizmoVertex> m_sectionLines;
+    std::vector<resintinker::core::GizmoVertex> m_sectionLines;
     bool m_sectionVisible = false;
     QString m_sectionText;
     QPointF m_sectionPos;
@@ -349,7 +349,7 @@ private:
     // View cube turn animation.
     QTimer m_turnTimer;
     QElapsedTimer m_turnClock;
-    resinforge::core::Quat m_turnFrom, m_turnTo;
+    resintinker::core::Quat m_turnFrom, m_turnTo;
 
     QMetaObject::Connection m_frameSwappedConnection;
     QMetaObject::Connection m_afterAnimatingConnection;

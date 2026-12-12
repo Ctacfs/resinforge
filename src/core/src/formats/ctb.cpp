@@ -1,10 +1,10 @@
 // Chitu CTB writer/reader. Ported from UVtools (ChituboxFile.cs, CtbRleCodec.cs; AGPL-3.0-or-later,
 // (c) Tiago Conceição): table layout, field order and constants follow that implementation.
 
-#include "resinforge/core/formats/ctb.hpp"
+#include "resintinker/core/formats/ctb.hpp"
 
 #include "exportwalk.hpp"
-#include "resinforge/core/formats/anycubic.hpp" // makePreview
+#include "resintinker/core/formats/anycubic.hpp" // makePreview
 
 #include <algorithm>
 #include <atomic>
@@ -16,7 +16,7 @@
 #include <string_view>
 #include <thread>
 
-namespace resinforge::core::ctb {
+namespace resintinker::core::ctb {
 namespace {
 
 static_assert(std::numeric_limits<float>::is_iec559, "IEEE-754 floats required");
@@ -38,7 +38,7 @@ constexpr std::string_view kV4Disclaimer =
     "Technology (China) Inc..The Customer or User shall not in any manner reproduce, distribute, modify, decompile, "
     "disassemble, decrypt, extract, reverse engineer, lease, assign, or sublicense the said programs or codes.";
 
-constexpr double kMinutes = 60.0; // CTB speeds are mm/min, ResinForge's mm/s
+constexpr double kMinutes = 60.0; // CTB speeds are mm/min, ResinTinker's mm/s
 
 class Writer
 {
@@ -269,7 +269,7 @@ std::string machineName(const PrinterProfile& p)
     if (!p.model.empty()) {
         return p.vendor.empty() ? p.model : p.vendor + " " + p.model;
     }
-    return p.name.empty() ? std::string("ResinForge") : p.name;
+    return p.name.empty() ? std::string("ResinTinker") : p.name;
 }
 
 } // namespace
@@ -798,4 +798,4 @@ std::optional<std::vector<std::uint8_t>> decodeLayer(const File& file, const std
     return image;
 }
 
-} // namespace resinforge::core::ctb
+} // namespace resintinker::core::ctb

@@ -1,9 +1,9 @@
 #include "mesh_generators.hpp"
 #include "test_env.hpp"
-#include "resinforge/core/bvh.hpp"
-#include "resinforge/core/islands.hpp"
-#include "resinforge/core/scene.hpp"
-#include "resinforge/core/support.hpp"
+#include "resintinker/core/bvh.hpp"
+#include "resintinker/core/islands.hpp"
+#include "resintinker/core/scene.hpp"
+#include "resintinker/core/support.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -15,7 +15,7 @@
 #include <set>
 #include <tuple>
 
-using namespace resinforge;
+using namespace resintinker;
 using core::Vec3d;
 
 namespace {

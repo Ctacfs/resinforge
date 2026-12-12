@@ -1,10 +1,10 @@
-#include "resinforge/core/prusa_ini.hpp"
-#include "resinforge/core/resin.hpp"
+#include "resintinker/core/prusa_ini.hpp"
+#include "resintinker/core/resin.hpp"
 
 #include <algorithm>
 #include <gtest/gtest.h>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 bool contains(const std::vector<std::string>& v, const std::string& s)
@@ -152,4 +152,20 @@ TEST(PrusaIniResin, RoundTrip)
     expected.bestFor = {"Anycubic Photon Mono 4K", "My Mono"}; // quotes cannot travel in INI lists
     EXPECT_EQ(r.resins[0].profile, expected);
     EXPECT_TRUE(r.resins[0].defaulted.empty());
+}
+
+TEST(PrusaIniResin, ReadsResinForgeExtensionLines)
+{
+    ResinProfile p = genericMono4KResin();
+    p.name = "Old grey";
+    p.bestFor = {"Anycubic Photon Mono 4K"};
+    p.xyCompensationMm = -0.03;
+    std::string ini = exportPrusaResin(p);
+    for (std::size_t pos = 0; (pos = ini.find("; resintinker.", pos)) != std::string::npos; pos += 13) {
+        ini.replace(pos, 14, "; resinforge.");
+    }
+    ASSERT_EQ(ini.find("resintinker."), std::string::npos);
+    const ResinImport r = importPrusaResins(ini, "x");
+    ASSERT_EQ(r.resins.size(), 1u) << r.error;
+    EXPECT_EQ(r.resins[0].profile, p);
 }

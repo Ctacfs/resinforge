@@ -1,7 +1,7 @@
 #include "scenecontroller.h"
 
 #include "preferences.h"
-#include "resinforge/core/stl.hpp"
+#include "resintinker/core/stl.hpp"
 
 #include <QCryptographicHash>
 #include <QFileInfo>
@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <fstream>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 SceneController* s_instance = nullptr;

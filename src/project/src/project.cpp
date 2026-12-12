@@ -1,7 +1,7 @@
-#include "resinforge/project/project.hpp"
+#include "resintinker/project/project.hpp"
 
-#include "resinforge/settings/printerprofilestore.hpp"
-#include "resinforge/settings/resinprofilestore.hpp"
+#include "resintinker/settings/printerprofilestore.hpp"
+#include "resintinker/settings/resinprofilestore.hpp"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -11,10 +11,12 @@
 #include <cmath>
 #include <set>
 
-namespace resinforge::project {
+namespace resintinker::project {
 
 namespace {
-const QString kFormatName = QStringLiteral("resinforge-project");
+const QString kFormatName = QStringLiteral("resintinker-project");
+// Projects saved before the rename (ResinForge, up to 0.1.0-alpha.5): same format, other name.
+const QString kLegacyFormatName = QStringLiteral("resinforge-project");
 
 QJsonArray vec3(const core::Vec3d& v)
 {
@@ -450,8 +452,9 @@ bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error)
         return fail(QStringLiteral("project.json is not valid JSON (%1)").arg(parseError.errorString()));
     }
     const QJsonObject root = json.object();
-    if (root.value(QStringLiteral("format")).toString() != kFormatName) {
-        return fail(QStringLiteral("not a ResinForge project"));
+    const QString format = root.value(QStringLiteral("format")).toString();
+    if (format != kFormatName && format != kLegacyFormatName) {
+        return fail(QStringLiteral("not a ResinTinker project"));
     }
     const int version = root.value(QStringLiteral("version")).toInt(0);
     if (version < 1) {
@@ -459,7 +462,7 @@ bool fromJson(const QByteArray& data, ProjectDoc& doc, QString* error)
     }
     if (version > kFormatVersion) {
         return fail(
-            QStringLiteral("the project was saved by a newer ResinForge (format version %1; this version "
+            QStringLiteral("the project was saved by a newer ResinTinker (format version %1; this version "
                            "reads up to %2)")
                 .arg(version)
                 .arg(kFormatVersion));
@@ -707,4 +710,4 @@ std::vector<FieldDiff> resinDiff(const core::ResinProfile& a, const core::ResinP
     return out;
 }
 
-} // namespace resinforge::project
+} // namespace resintinker::project

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Hollow mode side panel: the selected model's Hollow switch, wall and infill, drain hole values (the active
 // hole's; changes apply to the selected holes at once), hints for placing holes and channels, and the closed cavity ("trapped resin") list.

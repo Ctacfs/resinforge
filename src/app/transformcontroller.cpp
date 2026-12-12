@@ -9,7 +9,7 @@
 #include <cmath>
 #include <limits>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 TransformController* s_instance = nullptr;

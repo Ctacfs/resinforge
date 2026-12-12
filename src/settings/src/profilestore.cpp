@@ -1,4 +1,4 @@
-#include "resinforge/settings/profilestore.hpp"
+#include "resintinker/settings/profilestore.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -9,7 +9,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
-namespace resinforge::settings {
+namespace resintinker::settings {
 
 namespace detail {
 
@@ -128,4 +128,4 @@ std::map<std::string, std::string> unknownKeys(const QJsonObject& o, const QStri
 
 } // namespace detail
 
-} // namespace resinforge::settings
+} // namespace resintinker::settings

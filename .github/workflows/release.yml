@@ -104,8 +104,8 @@ jobs:
           cache: true
       - name: Configure
         run: >
-          cmake --preset release -DCMAKE_BUILD_TYPE=Release -DRESINFORGE_WARNINGS_AS_ERRORS=ON
-          -DRESINFORGE_VERSION_SUFFIX="${{ needs.version.outputs.suffix }}"
+          cmake --preset release -DCMAKE_BUILD_TYPE=Release -DRESINTINKER_WARNINGS_AS_ERRORS=ON
+          -DRESINTINKER_VERSION_SUFFIX="${{ needs.version.outputs.suffix }}"
       - name: Build
         run: cmake --build --preset release
       - name: Unit tests
@@ -118,11 +118,11 @@ jobs:
           QT_QPA_PLATFORM: xcb
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
-          app="dist/ResinForge-$VERSION-x86_64.AppImage"
+          app="dist/ResinTinker-$VERSION-x86_64.AppImage"
           chmod +x "$app"
           "$app" --version | tee version.txt
-          grep -q "ResinForge $VERSION" version.txt
-          build/release/tools/genmesh/resinforge_genmesh 20000 smoke.stl
+          grep -q "ResinTinker $VERSION" version.txt
+          build/release/tools/genmesh/resintinker_genmesh 20000 smoke.stl
           mkdir -p smoke
           xvfb-run -a -s "-screen 0 1600x1000x24" "$app" --config smoke/settings.conf \
             --profiles-dir smoke/profiles --recovery-dir smoke/recovery --grab smoke/grab.png smoke.stl
@@ -170,19 +170,19 @@ jobs:
           work=/home/builder/pkg
           mkdir -p "$work"
           sed "s/^_tag=.*/_tag=$VERSION/" packaging/arch/PKGBUILD > "$work/PKGBUILD"
-          git archive --format=tar.gz --prefix="ResinForge-$VERSION/" -o "$work/resinforge-$VERSION.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="ResinTinker-$VERSION/" -o "$work/resintinker-$VERSION.tar.gz" HEAD
           chown -R builder: "$work"
           # CI=true keeps the speed budgets of the unit tests off on the shared runner (su resets the environment).
           su builder -c "cd $work && CI=true makepkg --noconfirm"
           mkdir -p dist
-          cp "$work"/resinforge-[0-9]*.pkg.tar.zst dist/
+          cp "$work"/resintinker-[0-9]*.pkg.tar.zst dist/
       - name: Check the package
         run: |
-          pacman -U --noconfirm dist/resinforge-[0-9]*.pkg.tar.zst
-          resinforge --version | tee version.txt
-          grep -q "ResinForge $VERSION" version.txt
-          desktop-file-validate /usr/share/applications/io.github.ResinForge.ResinForge.desktop
-          appstreamcli validate --no-net /usr/share/metainfo/io.github.ResinForge.ResinForge.metainfo.xml
+          pacman -U --noconfirm dist/resintinker-[0-9]*.pkg.tar.zst
+          resintinker --version | tee version.txt
+          grep -q "ResinTinker $VERSION" version.txt
+          desktop-file-validate /usr/share/applications/io.github.deepfoundry.ResinTinker.desktop
+          appstreamcli validate --no-net /usr/share/metainfo/io.github.deepfoundry.ResinTinker.metainfo.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: arch-package
@@ -217,7 +217,7 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
           if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
-          cmake --preset release -DCMAKE_BUILD_TYPE=Release -DRESINFORGE_WARNINGS_AS_ERRORS=ON "-DRESINFORGE_VERSION_SUFFIX=$env:SUFFIX"
+          cmake --preset release -DCMAKE_BUILD_TYPE=Release -DRESINTINKER_WARNINGS_AS_ERRORS=ON "-DRESINTINKER_VERSION_SUFFIX=$env:SUFFIX"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build --preset release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -226,7 +226,7 @@ jobs:
           cmake --install build/release --prefix deploy
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir src/app/qml --no-translations `
-              --no-compiler-runtime deploy\bin\resinforge.exe
+              --no-compiler-runtime deploy\bin\resintinker.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # The MSVC runtime next to the executable: no VC++ redistributable needed.
           $crt = Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT" | Select-Object -First 1
@@ -234,44 +234,44 @@ jobs:
       - name: Smoke test (deployed folder)
         shell: pwsh
         run: |
-          $p = Start-Process deploy\bin\resinforge.exe -ArgumentList "--version" -Wait -PassThru -NoNewWindow `
+          $p = Start-Process deploy\bin\resintinker.exe -ArgumentList "--version" -Wait -PassThru -NoNewWindow `
               -RedirectStandardOutput version.txt
           Get-Content version.txt
-          if ($p.ExitCode -ne 0) { throw "resinforge --version failed: $($p.ExitCode)" }
-          if (-not (Select-String -Path version.txt -SimpleMatch "ResinForge $env:VERSION")) { throw "wrong version" }
+          if ($p.ExitCode -ne 0) { throw "resintinker --version failed: $($p.ExitCode)" }
+          if (-not (Select-String -Path version.txt -SimpleMatch "ResinTinker $env:VERSION")) { throw "wrong version" }
       - name: Portable ZIP and installer
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force dist, staging | Out-Null
-          Copy-Item -Recurse deploy\bin "staging\ResinForge-$env:VERSION"
-          Compress-Archive -Path "staging\ResinForge-$env:VERSION" -DestinationPath "dist\ResinForge-$env:VERSION-windows-x64-portable.zip"
+          Copy-Item -Recurse deploy\bin "staging\ResinTinker-$env:VERSION"
+          Compress-Archive -Path "staging\ResinTinker-$env:VERSION" -DestinationPath "dist\ResinTinker-$env:VERSION-windows-x64-portable.zip"
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc "/DAppVersion=$env:VERSION" "/DNumericVersion=$env:NUMERIC" "/DSourceDir=$PWD\deploy\bin" `
-              "/DOutputDir=$PWD\dist" packaging\windows\resinforge.iss
+              "/DOutputDir=$PWD\dist" packaging\windows\resintinker.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Smoke test (silent install, start, uninstall)
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = "dist\ResinForge-$env:VERSION-windows-x64-setup.exe"
+          $setup = "dist\ResinTinker-$env:VERSION-windows-x64-setup.exe"
           $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
-          $dir = "$env:LOCALAPPDATA\Programs\ResinForge"
-          $p = Start-Process "$dir\resinforge.exe" -ArgumentList "--version" -Wait -PassThru -NoNewWindow `
+          $dir = "$env:LOCALAPPDATA\Programs\ResinTinker"
+          $p = Start-Process "$dir\resintinker.exe" -ArgumentList "--version" -Wait -PassThru -NoNewWindow `
               -RedirectStandardOutput installed.txt
           Get-Content installed.txt
-          if ($p.ExitCode -ne 0 -or -not (Select-String -Path installed.txt -SimpleMatch "ResinForge $env:VERSION")) {
-            throw "installed resinforge.exe --version failed"
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Path installed.txt -SimpleMatch "ResinTinker $env:VERSION")) {
+            throw "installed resintinker.exe --version failed"
           }
-          if ((Get-ItemProperty "HKCU:\Software\Classes\.rfproj")."(default)" -ne "ResinForge.Project") {
-            throw ".rfproj is not associated"
+          if ((Get-ItemProperty "HKCU:\Software\Classes\.rtproj")."(default)" -ne "ResinTinker.Project") {
+            throw ".rtproj is not associated"
           }
           $p = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstaller failed: $($p.ExitCode)" }
-          for ($i = 0; $i -lt 30 -and (Test-Path "$dir\resinforge.exe"); $i++) { Start-Sleep 1 }
-          if (Test-Path "$dir\resinforge.exe") { throw "uninstall left resinforge.exe" }
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir\resintinker.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\resintinker.exe") { throw "uninstall left resintinker.exe" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
@@ -314,10 +314,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<EOF
-          ResinForge $VERSION.
+          ResinTinker $VERSION.
 
           **Downloads**
-          - Linux: \`ResinForge-$VERSION-x86_64.AppImage\` — make it executable and run it (glibc 2.35+: Ubuntu 22.04,
+          - Linux: \`ResinTinker-$VERSION-x86_64.AppImage\` — make it executable and run it (glibc 2.35+: Ubuntu 22.04,
             Debian 12, Fedora 36 or newer). The SpaceMouse needs \`spacenavd\` running.
           - Windows 10/11 x64: \`…-setup.exe\` (installs for the current user without administrator rights) or the
             portable ZIP. The files are not signed yet: Windows SmartScreen asks once (More info → Run anyway).
@@ -325,4 +325,4 @@ jobs:
           EOF
           flags="--draft"
           [ "$PRERELEASE" = "true" ] && flags="$flags --prerelease"
-          gh release create "$TAG" $flags --title "ResinForge $VERSION" --notes-file notes.md dist/*
+          gh release create "$TAG" $flags --title "ResinTinker $VERSION" --notes-file notes.md dist/*

@@ -5,7 +5,8 @@
 #include "printercontroller.h"
 #include "projectcontroller.h"
 #include "resincontroller.h"
-#include "resinforge/settings/settingsstore.hpp"
+#include "resintinker/settings/legacy.hpp"
+#include "resintinker/settings/settingsstore.hpp"
 #include "scenecontroller.h"
 #include "selftest.h"
 #include "slicecontroller.h"
@@ -64,7 +65,7 @@ int main(int argc, char* argv[])
     // --version before the application object: it needs no display (packaging checks, ssh, containers).
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--version") == 0 || std::strcmp(argv[i], "-v") == 0) {
-            std::fputs("ResinForge " RESINFORGE_VERSION "\n", stdout);
+            std::fputs("ResinTinker " RESINTINKER_VERSION "\n", stdout);
             std::fflush(stdout);
             return EXIT_SUCCESS;
         }
@@ -72,13 +73,13 @@ int main(int argc, char* argv[])
     // QApplication (not QGuiApplication): desktop platform themes only provide their native file dialogs
     // (path entry, hidden files, bookmarks) to widget applications — KDE's dialog is widget-based.
     QApplication app(argc, argv);
-    QGuiApplication::setApplicationName(QStringLiteral("ResinForge"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("ResinForge"));
-    QGuiApplication::setOrganizationName(QStringLiteral("ResinForge"));
-    QGuiApplication::setApplicationVersion(QStringLiteral(RESINFORGE_VERSION));
+    QGuiApplication::setApplicationName(QStringLiteral("ResinTinker"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("ResinTinker"));
+    QGuiApplication::setOrganizationName(QStringLiteral("ResinTinker"));
+    QGuiApplication::setApplicationVersion(QStringLiteral(RESINTINKER_VERSION));
     // Wayland/X11 match windows to the desktop entry by this id (icon in the task bar and the dock).
-    QGuiApplication::setDesktopFileName(QStringLiteral("io.github.ResinForge.ResinForge"));
-    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/io.github.ResinForge.ResinForge-256.png")));
+    QGuiApplication::setDesktopFileName(QStringLiteral("io.github.deepfoundry.ResinTinker"));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/io.github.deepfoundry.ResinTinker-256.png")));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Slicer for MSLA resin 3D printers"));
@@ -237,23 +238,27 @@ int main(int argc, char* argv[])
         QStringLiteral("png"));
     parser.addOption(hollowTestOption);
     parser.addPositionalArgument(QStringLiteral("file"),
-                                 QStringLiteral("Model (STL) or project (.rfproj) to open."),
+                                 QStringLiteral("Model (STL) or project (.rtproj, .rfproj) to open."),
                                  QStringLiteral("[file]"));
     parser.process(app);
 
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
     QGuiApplication::setPalette(darkPalette());
-    qInfo("ResinForge %s, Qt %s, platform: %s", RESINFORGE_VERSION, qVersion(),
+    qInfo("ResinTinker %s, Qt %s, platform: %s", RESINTINKER_VERSION, qVersion(),
           qPrintable(QGuiApplication::platformName()));
 
+    // First start after the rename: copy ResinForge's settings, profiles and recovery copy (not in isolated runs).
+    if (!parser.isSet(configOption) && !parser.isSet(profilesDirOption) && !parser.isSet(recoveryDirOption)) {
+        resintinker::settings::migrateFromResinForge();
+    }
     auto store = parser.isSet(configOption)
-                     ? std::make_unique<resinforge::settings::SettingsStore>(parser.value(configOption))
-                     : std::make_unique<resinforge::settings::SettingsStore>();
+                     ? std::make_unique<resintinker::settings::SettingsStore>(parser.value(configOption))
+                     : std::make_unique<resintinker::settings::SettingsStore>();
     qInfo("settings: %s", qPrintable(store->fileName()));
     Preferences preferences(std::move(store));
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &preferences, &Preferences::sync);
-    using resinforge::settings::PrinterProfileStore;
-    using resinforge::settings::ResinProfileStore;
+    using resintinker::settings::PrinterProfileStore;
+    using resintinker::settings::ResinProfileStore;
     const QString profilesRoot = parser.value(profilesDirOption);
     PrinterController printers(parser.isSet(profilesDirOption)
                                    ? PrinterProfileStore::directoryIn(profilesRoot)
@@ -270,7 +275,7 @@ int main(int argc, char* argv[])
     QObject::connect(&printers, &PrinterController::printerChanged, &scene,
                      [&] { scene.setBuildVolume(printers.current().buildVolume()); });
     TransformController transform(&scene);
-    using resinforge::settings::SupportProfileStore;
+    using resintinker::settings::SupportProfileStore;
     SupportController supports(parser.isSet(profilesDirOption)
                                    ? SupportProfileStore::directoryIn(profilesRoot)
                                    : SupportProfileStore::defaultDirectory(),
@@ -296,9 +301,9 @@ int main(int argc, char* argv[])
     QFile notices(QStringLiteral(":/about/THIRD-PARTY-NOTICES.txt"));
     const QString noticesText =
         notices.open(QIODevice::ReadOnly) ? QString::fromUtf8(notices.readAll()) : QString();
-    const QVariantMap appInfo{{QStringLiteral("version"), QStringLiteral(RESINFORGE_VERSION)},
+    const QVariantMap appInfo{{QStringLiteral("version"), QStringLiteral(RESINTINKER_VERSION)},
                               {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
-                              {QStringLiteral("source"), QStringLiteral("https://github.com/ResinForge/ResinForge")},
+                              {QStringLiteral("source"), QStringLiteral("https://github.com/DeepFoundry/ResinTinker")},
                               {QStringLiteral("notices"), noticesText}};
     // Home screen on start: without a file, outside automated runs (self-tests, grab, bench) unless the Home
     // self-test asks for it.
@@ -315,7 +320,7 @@ int main(int argc, char* argv[])
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
-    engine.loadFromModule("ResinForge", "Main");
+    engine.loadFromModule("ResinTinker", "Main");
     // GPU timestamps for the performance overlay (a few microseconds per frame); set before the scene graph starts,
     // which happens on the first expose in the event loop.
     if (!engine.rootObjects().isEmpty()) {
@@ -368,7 +373,7 @@ int main(int argc, char* argv[])
         }
     }
     if (parser.isSet(zoomTestOption) && !engine.rootObjects().isEmpty()) {
-        QLoggingCategory::setFilterRules(QStringLiteral("resinforge.viewport.debug=true"));
+        QLoggingCategory::setFilterRules(QStringLiteral("resintinker.viewport.debug=true"));
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
         auto* viewport = window ? window->findChild<ViewportItem*>(QStringLiteral("viewport")) : nullptr;
         if (viewport) {

@@ -1,10 +1,10 @@
-#include "resinforge/core/gizmo.hpp"
-#include "resinforge/core/placement.hpp"
+#include "resintinker/core/gizmo.hpp"
+#include "resintinker/core/placement.hpp"
 
 #include <cmath>
 #include <gtest/gtest.h>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 
@@ -161,7 +161,7 @@ TEST(Placement, RotateAboutWorldAxisMatchesPlateAxis)
     }
 }
 
-#include "resinforge/core/history.hpp"
+#include "resintinker/core/history.hpp"
 
 TEST(History, GestureMergesAcrossPauses)
 {

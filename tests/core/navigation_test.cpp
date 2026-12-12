@@ -1,17 +1,17 @@
-#include "resinforge/core/navigation.hpp"
+#include "resintinker/core/navigation.hpp"
 
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <limits>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 constexpr float kDt = 1.0f / 60.0f;
 constexpr float kDistance = 120.0f;
 
-// The fixed mapping ResinForge used before preferences existed (viewport prototype).
+// The fixed mapping ResinTinker used before preferences existed (viewport prototype).
 CameraDelta legacyMapping(const Axes6& in)
 {
     auto shape = [](float v) {

@@ -1,10 +1,10 @@
-#include "resinforge/core/units.hpp"
+#include "resintinker/core/units.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iterator>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 double lengthToDisplay(double mm, LengthUnit u)
 {
@@ -70,4 +70,4 @@ double rulerStep(double pixelsPerUnit, double minPixels, LengthUnit u)
     return steps[std::size(steps) - 1];
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

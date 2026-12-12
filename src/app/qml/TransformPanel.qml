@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Transform mode side panel: Move, Rotate, Scale, then Apply / Reset and the build volume warning.
 Pane {

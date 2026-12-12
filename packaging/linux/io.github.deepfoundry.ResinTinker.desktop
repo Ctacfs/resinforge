@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ResinTinker
+GenericName=Resin 3D Printer Slicer
+Comment=Slice models for MSLA resin 3D printers
+Exec=resintinker %F
+Icon=io.github.deepfoundry.ResinTinker
+Terminal=false
+Categories=Graphics;3DGraphics;Engineering;
+MimeType=application/x-resintinker-project;model/stl;
+Keywords=slicer;resin;MSLA;SLA;3D printing;STL;
+StartupWMClass=resintinker

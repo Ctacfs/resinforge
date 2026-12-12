@@ -1,9 +1,9 @@
 #include "printercontroller.h"
 
-#include "resinforge/core/formats/registry.hpp"
+#include "resintinker/core/formats/registry.hpp"
 
-#include "resinforge/core/prusa_ini.hpp"
-#include "resinforge/core/resin.hpp"
+#include "resintinker/core/prusa_ini.hpp"
+#include "resintinker/core/resin.hpp"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -14,7 +14,7 @@
 #include <QSaveFile>
 #include <algorithm>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 PrinterController* s_instance = nullptr;

@@ -1,9 +1,9 @@
 #pragma once
 
-// Previews for the Home screen: the core CPU renderer (resinforge/core/thumbnail.hpp) to a QImage / PNG.
+// Previews for the Home screen: the core CPU renderer (resintinker/core/thumbnail.hpp) to a QImage / PNG.
 
-#include "resinforge/core/mesh.hpp"
-#include "resinforge/core/placement.hpp"
+#include "resintinker/core/mesh.hpp"
+#include "resintinker/core/placement.hpp"
 
 #include <QByteArray>
 #include <QImage>
@@ -19,14 +19,14 @@ inline constexpr int kHeight = 392;
 
 struct PlacedMesh
 {
-    const resinforge::core::Mesh* mesh = nullptr;
-    resinforge::core::Placement placement;
+    const resintinker::core::Mesh* mesh = nullptr;
+    resintinker::core::Placement placement;
 };
 
 // Renders the meshes as placed; a null image for an empty input. Call from a worker thread.
 QImage render(std::span<const PlacedMesh> meshes);
 // Renders one mesh as it is in its file.
-QImage render(const resinforge::core::Mesh& mesh);
+QImage render(const resintinker::core::Mesh& mesh);
 QByteArray toPng(const QImage& image);
 
 } // namespace Previews

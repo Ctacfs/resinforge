@@ -2,7 +2,7 @@
 
 #include "preferences.h"
 #include "printercontroller.h"
-#include "resinforge/core/prusa_ini.hpp"
+#include "resintinker/core/prusa_ini.hpp"
 
 #include <QFile>
 #include <QFileInfo>
@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 ResinController* s_instance = nullptr;

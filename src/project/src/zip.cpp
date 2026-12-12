@@ -1,10 +1,10 @@
-#include "resinforge/project/zip.hpp"
+#include "resintinker/project/zip.hpp"
 
 #include <QIODevice>
 #include <cstring>
 #include <miniz.h>
 
-namespace resinforge::project {
+namespace resintinker::project {
 
 namespace {
 QString zipError(mz_zip_archive& zip)
@@ -162,4 +162,4 @@ std::optional<std::vector<char>> ZipReader::read(const QString& name, QString* e
     return out;
 }
 
-} // namespace resinforge::project
+} // namespace resintinker::project

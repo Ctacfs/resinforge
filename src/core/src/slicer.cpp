@@ -1,6 +1,6 @@
-#include "resinforge/core/slicer.hpp"
+#include "resintinker/core/slicer.hpp"
 
-#include "resinforge/core/hollow.hpp"
+#include "resintinker/core/hollow.hpp"
 
 #include <algorithm>
 #include <array>
@@ -10,7 +10,7 @@
 #include <numbers>
 #include <thread>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 
 // Oriented segment of a layer's cross-section in pixel space, y0 < y1; dir = winding contribution.
@@ -621,4 +621,4 @@ std::optional<SliceResult> slice(const SliceInput& in, SliceProgress* progress, 
     return result;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

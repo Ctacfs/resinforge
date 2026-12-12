@@ -1,13 +1,13 @@
 #include "mesh_generators.hpp"
 
-#include "resinforge/core/stl.hpp"
+#include "resintinker/core/stl.hpp"
 
 #include <gtest/gtest.h>
 
 #include <clocale>
 #include <string>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 Result<Mesh> parseText(const std::string& s)
@@ -18,8 +18,8 @@ Result<Mesh> parseText(const std::string& s)
 
 TEST(AsciiStl, MatchesBinaryGeometry)
 {
-    const Mesh src = resinforge::test::makeSphere(500);
-    const auto ascii = parseText(resinforge::test::toAsciiStl(src));
+    const Mesh src = resintinker::test::makeSphere(500);
+    const auto ascii = parseText(resintinker::test::toAsciiStl(src));
     const auto binary = parseStl(writeBinaryStl(src));
     ASSERT_TRUE(ascii.ok()) << ascii.error().message;
     ASSERT_TRUE(binary.ok());
@@ -33,7 +33,7 @@ TEST(AsciiStl, MatchesBinaryGeometry)
 
 TEST(AsciiStl, WindowsLineEndings)
 {
-    const auto r = parseText(resinforge::test::toAsciiStl(resinforge::test::makeTetrahedron(), "\r\n"));
+    const auto r = parseText(resintinker::test::toAsciiStl(resintinker::test::makeTetrahedron(), "\r\n"));
     ASSERT_TRUE(r.ok()) << r.error().message;
     EXPECT_EQ(r.value().triangleCount(), 4u);
 }
@@ -61,7 +61,7 @@ TEST(AsciiStl, InvalidNumberReportsLine)
 
 TEST(AsciiStl, MissingEndsolidIsRejected)
 {
-    std::string s = resinforge::test::toAsciiStl(resinforge::test::makeTetrahedron());
+    std::string s = resintinker::test::toAsciiStl(resintinker::test::makeTetrahedron());
     s.resize(s.find("endsolid"));
     EXPECT_FALSE(parseText(s).ok());
 }

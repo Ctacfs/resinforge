@@ -1,11 +1,11 @@
-#include "resinforge/core/resin.hpp"
+#include "resintinker/core/resin.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 
 std::string lower(std::string_view s)
@@ -168,4 +168,4 @@ ResinProfile genericMono4KResin()
     return r;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

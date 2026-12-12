@@ -1,6 +1,6 @@
 #include "mesh_generators.hpp"
 
-#include "resinforge/core/stl.hpp"
+#include "resintinker/core/stl.hpp"
 
 #include <gtest/gtest.h>
 
@@ -9,18 +9,18 @@
 #include <filesystem>
 #include <fstream>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 std::vector<char> binaryTetra()
 {
-    return writeBinaryStl(resinforge::test::makeTetrahedron());
+    return writeBinaryStl(resintinker::test::makeTetrahedron());
 }
 } // namespace
 
 TEST(BinaryStl, RoundTrip)
 {
-    const Mesh src = resinforge::test::makeTetrahedron();
+    const Mesh src = resintinker::test::makeTetrahedron();
     const auto r = parseStl(writeBinaryStl(src));
     ASSERT_TRUE(r.ok()) << r.error().message;
     EXPECT_EQ(r.value().triangleCount(), 4u);
@@ -78,7 +78,7 @@ TEST(Stl, TooSmallOrGarbageIsRejected)
 
 TEST(Stl, ReadFromFileAndMissingFile)
 {
-    const auto path = std::filesystem::temp_directory_path() / "resinforge_test_tetra.stl";
+    const auto path = std::filesystem::temp_directory_path() / "resintinker_test_tetra.stl";
     {
         const auto data = binaryTetra();
         std::ofstream(path, std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size()));

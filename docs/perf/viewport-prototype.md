@@ -7,8 +7,8 @@ Date: 2026-12-05. Change: `add-viewport-prototype`.
 - Reference machine: Ryzen 5 7500F (6C/12T), 32 GB RAM, RTX 3080 (NVIDIA 620.70), KDE Plasma on Wayland, 60 Hz display.
 - Qt 6.12.0, native Wayland platform plugin, `RelWithDebInfo` build, MSAA 4x.
 - Window ~1680×1080 physical pixels.
-- Models: synthetic UV spheres from `resinforge_genmesh`; a real sculpted model (`leaf_mug.stl`, 8,295,424 triangles, 415 MB, not in the repo).
-- Measured with `resinforge --bench-orbit 6 <model>` (continuous orbit, one step per frame).
+- Models: synthetic UV spheres from `resintinker_genmesh`; a real sculpted model (`leaf_mug.stl`, 8,295,424 triangles, 415 MB, not in the repo).
+- Measured with `resintinker --bench-orbit 6 <model>` (continuous orbit, one step per frame).
 
 ## Results
 

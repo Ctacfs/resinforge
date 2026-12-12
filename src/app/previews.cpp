@@ -1,6 +1,6 @@
 #include "previews.h"
 
-#include "resinforge/core/thumbnail.hpp"
+#include "resintinker/core/thumbnail.hpp"
 
 #include <QBuffer>
 
@@ -9,7 +9,7 @@
 namespace Previews {
 namespace {
 
-QImage toImage(const resinforge::core::RgbaImage& img)
+QImage toImage(const resintinker::core::RgbaImage& img)
 {
     QImage out(img.width, img.height, QImage::Format_RGBA8888);
     for (int y = 0; y < img.height; ++y) {
@@ -19,9 +19,9 @@ QImage toImage(const resinforge::core::RgbaImage& img)
     return out;
 }
 
-resinforge::core::ThumbnailOptions options()
+resintinker::core::ThumbnailOptions options()
 {
-    resinforge::core::ThumbnailOptions o;
+    resintinker::core::ThumbnailOptions o;
     o.width = kWidth;
     o.height = kHeight;
     return o;
@@ -31,13 +31,13 @@ resinforge::core::ThumbnailOptions options()
 
 QImage render(std::span<const PlacedMesh> meshes)
 {
-    std::vector<resinforge::core::ThumbnailPart> parts;
+    std::vector<resintinker::core::ThumbnailPart> parts;
     for (const PlacedMesh& m : meshes) {
         if (!m.mesh || m.mesh->empty()) {
             continue;
         }
-        const auto world = resinforge::core::solvePlacement(m.placement, m.mesh->positions());
-        resinforge::core::ThumbnailPart part{m.mesh->positions()};
+        const auto world = resintinker::core::solvePlacement(m.placement, m.mesh->positions());
+        resintinker::core::ThumbnailPart part{m.mesh->positions()};
         for (int r = 0; r < 3; ++r) {
             for (int c = 0; c < 3; ++c) {
                 part.transform[std::size_t(r * 4 + c)] = float(world.linear.m[std::size_t(r)][std::size_t(c)]);
@@ -51,16 +51,16 @@ QImage render(std::span<const PlacedMesh> meshes)
     if (parts.empty()) {
         return {};
     }
-    return toImage(resinforge::core::renderThumbnail(parts, options()));
+    return toImage(resintinker::core::renderThumbnail(parts, options()));
 }
 
-QImage render(const resinforge::core::Mesh& mesh)
+QImage render(const resintinker::core::Mesh& mesh)
 {
     if (mesh.empty()) {
         return {};
     }
-    const resinforge::core::ThumbnailPart part{mesh.positions()};
-    return toImage(resinforge::core::renderThumbnail({&part, 1}, options()));
+    const resintinker::core::ThumbnailPart part{mesh.positions()};
+    return toImage(resintinker::core::renderThumbnail({&part, 1}, options()));
 }
 
 QByteArray toPng(const QImage& image)

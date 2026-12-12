@@ -68,11 +68,11 @@ The application SHALL start and work normally when no SpaceMouse, driver or daem
 - **THEN** SpaceMouse navigation becomes available within a few seconds without restarting the application
 
 ### Requirement: Focus handling
-SpaceMouse input SHALL only affect the ResinForge window while it is focused.
+SpaceMouse input SHALL only affect the ResinTinker window while it is focused.
 
 #### Scenario: Window not focused
 - **WHEN** another application has focus and the user moves the SpaceMouse
-- **THEN** the ResinForge view does not move
+- **THEN** the ResinTinker view does not move
 
 ### Requirement: Live input indicator
 The SpaceMouse section of the Preferences window SHALL show the current raw deflection of all six axes and mark the dead-zone band, as a permanent feature for tuning and testing devices.

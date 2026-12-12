@@ -1,9 +1,9 @@
 #pragma once
 
-#include "resinforge/core/mesh.hpp"
-#include "resinforge/core/result.hpp"
-#include "resinforge/core/scene.hpp"
-#include "resinforge/project/project.hpp"
+#include "resintinker/core/mesh.hpp"
+#include "resintinker/core/result.hpp"
+#include "resintinker/core/scene.hpp"
+#include "resintinker/project/project.hpp"
 
 #include <QAbstractListModel>
 #include <QElapsedTimer>
@@ -17,7 +17,7 @@ class QQmlEngine;
 class QJSEngine;
 class SceneController;
 
-QMatrix4x4 toQMatrix(const resinforge::core::WorldTransform& w);
+QMatrix4x4 toQMatrix(const resintinker::core::WorldTransform& w);
 
 // Rows of the model list (left panel).
 class ModelListModel : public QAbstractListModel
@@ -59,17 +59,17 @@ private:
 struct MissingModel
 {
     QString name;
-    resinforge::core::Placement placement;
-    resinforge::project::SourceRecord source;
-    std::shared_ptr<const resinforge::core::SupportSet> supports;
-    std::shared_ptr<const resinforge::core::HollowState> hollow;
+    resintinker::core::Placement placement;
+    resintinker::project::SourceRecord source;
+    std::shared_ptr<const resintinker::core::SupportSet> supports;
+    std::shared_ptr<const resintinker::core::HollowState> hollow;
 };
 
 // A loaded model file: the mesh (vertices centered once) and where it came from.
 struct LoadedModel
 {
-    resinforge::core::Result<resinforge::core::Mesh> mesh = resinforge::core::Error{"not loaded"};
-    std::shared_ptr<const resinforge::core::ModelSource> source;
+    resintinker::core::Result<resintinker::core::Mesh> mesh = resintinker::core::Error{"not loaded"};
+    std::shared_ptr<const resintinker::core::ModelSource> source;
 };
 // Reads, hashes and parses a model file (any thread). `embeddedBytes` keeps the bytes in the source.
 LoadedModel loadModelFile(const QString& path, bool embed);
@@ -96,16 +96,16 @@ class SceneController : public QObject
     Q_PROPERTY(QString inchHintText READ inchHintText NOTIFY inchHintChanged)
 
 public:
-    explicit SceneController(resinforge::core::BuildVolume volume, QObject* parent = nullptr);
+    explicit SceneController(resintinker::core::BuildVolume volume, QObject* parent = nullptr);
     // The current printer changed: re-evaluates the volume check (models stay where they are).
-    void setBuildVolume(resinforge::core::BuildVolume volume);
+    void setBuildVolume(resintinker::core::BuildVolume volume);
     ~SceneController() override;
 
     static SceneController* instance();
     static SceneController* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
-    resinforge::core::Scene& scene() { return m_scene; }
-    const resinforge::core::Scene& scene() const { return m_scene; }
+    resintinker::core::Scene& scene() { return m_scene; }
+    const resintinker::core::Scene& scene() const { return m_scene; }
 
     int count() const { return static_cast<int>(m_scene.objects().size() + m_missing.size()); }
     int loadingCount() const { return m_loadingCount; }
@@ -118,17 +118,17 @@ public:
     QString inchHintText() const;
 
     // The single selected object, or 0.
-    resinforge::core::ObjectId singleSelection() const;
+    resintinker::core::ObjectId singleSelection() const;
     // World transform of an object (bounds cached).
-    resinforge::core::WorldTransform worldTransform(const resinforge::core::SceneObject& object);
-    unsigned violations(const resinforge::core::SceneObject& object);
+    resintinker::core::WorldTransform worldTransform(const resintinker::core::SceneObject& object);
+    unsigned violations(const resintinker::core::SceneObject& object);
     // Union of the world bounds of the given objects (all objects when `ids` is empty).
-    resinforge::core::Boundsd boundsOf(const std::vector<resinforge::core::ObjectId>& ids);
+    resintinker::core::Boundsd boundsOf(const std::vector<resintinker::core::ObjectId>& ids);
     // Placement change from the Transform panel (one history step, merged by key).
-    void setPlacement(resinforge::core::ObjectId id, const resinforge::core::Placement& placement,
+    void setPlacement(resintinker::core::ObjectId id, const resintinker::core::Placement& placement,
                       const std::string& mergeKey, bool gesture = false);
-    void endGesture(resinforge::core::ObjectId id, const std::string& key);
-    void cancelGesture(resinforge::core::ObjectId id, const std::string& key);
+    void endGesture(resintinker::core::ObjectId id, const std::string& key);
+    void cancelGesture(resintinker::core::ObjectId id, const std::string& key);
 
     // Files are loaded in parallel in the background and added as they finish.
     Q_INVOKABLE void addFiles(const QList<QUrl>& urls);
@@ -141,7 +141,7 @@ public:
     // modifiers: Qt::KeyboardModifiers (Ctrl toggles, Shift selects a range in the list).
     Q_INVOKABLE void selectRow(int row, int modifiers);
     // From the viewport: 0 means empty space.
-    void selectObject(resinforge::core::ObjectId id, Qt::KeyboardModifiers modifiers);
+    void selectObject(resintinker::core::ObjectId id, Qt::KeyboardModifiers modifiers);
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void undo();
@@ -149,19 +149,19 @@ public:
     Q_INVOKABLE void acceptInchHint();
     // Rows of the model list.
     bool isMissingRow(int row) const;
-    const resinforge::core::SceneObject* objectAtRow(int row) const;
+    const resintinker::core::SceneObject* objectAtRow(int row) const;
 
     // Project support.
     const std::vector<MissingModel>& missing() const { return m_missing; }
     // Replaces everything (project opened / new project).
-    void replaceAll(std::vector<resinforge::core::SceneObject> objects, std::vector<MissingModel> missing,
-                    std::set<const resinforge::core::ModelSource*> changed,
-                    resinforge::core::SupportPlate plate = {});
-    bool isChanged(const resinforge::core::ModelSource* source) const { return m_changed.contains(source); }
+    void replaceAll(std::vector<resintinker::core::SceneObject> objects, std::vector<MissingModel> missing,
+                    std::set<const resintinker::core::ModelSource*> changed,
+                    resintinker::core::SupportPlate plate = {});
+    bool isChanged(const resintinker::core::ModelSource* source) const { return m_changed.contains(source); }
     // Turns a missing row into a model loaded from `model` (keeps its placement).
     void resolveMissing(int row, LoadedModel model);
-    void replaceSource(const resinforge::core::ModelSource* from,
-                       std::shared_ptr<const resinforge::core::ModelSource> to);
+    void replaceSource(const resintinker::core::ModelSource* from,
+                       std::shared_ptr<const resintinker::core::ModelSource> to);
     // Supports changed the scene through scene() (SupportController): refresh the list and notify.
     void supportsEdited() { sceneChanged(false); }
 signals:
@@ -187,16 +187,16 @@ signals:
 private:
     void onLoaded(const QString& path, LoadedModel result, qint64 startNs);
     void sceneChanged(bool structure);
-    void setInchHint(resinforge::core::ObjectId id);
+    void setInchHint(resintinker::core::ObjectId id);
     double spacing() const;
 
-    resinforge::core::Scene m_scene;
+    resintinker::core::Scene m_scene;
     std::vector<MissingModel> m_missing;
-    std::set<const resinforge::core::ModelSource*> m_changed;
+    std::set<const resintinker::core::ModelSource*> m_changed;
     ModelListModel m_list;
     int m_loadingCount = 0;
     QElapsedTimer m_clock;
     int m_anchorRow = -1;
-    resinforge::core::ObjectId m_inchHintId = 0;
-    resinforge::core::Placement m_inchHintPlacement;
+    resintinker::core::ObjectId m_inchHintId = 0;
+    resintinker::core::Placement m_inchHintPlacement;
 };

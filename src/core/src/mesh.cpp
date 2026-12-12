@@ -1,9 +1,9 @@
-#include "resinforge/core/mesh.hpp"
+#include "resintinker/core/mesh.hpp"
 
 #include <algorithm>
 #include <utility>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 void Aabb::extend(Vec3 p)
 {
@@ -60,4 +60,4 @@ void Mesh::placeOnPlate()
     translate({-c.x, -c.y, -m_bounds.min.z});
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

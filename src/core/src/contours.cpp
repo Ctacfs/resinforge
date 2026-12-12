@@ -1,6 +1,6 @@
-#include "resinforge/core/contours.hpp"
+#include "resintinker/core/contours.hpp"
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 void sliceContours(const Mesh& mesh, const Mat3d& L, const Vec3d& t, double z, std::vector<ContourSegment>& out)
 {
@@ -59,4 +59,4 @@ double contourArea(const std::vector<ContourSegment>& segments)
     return 0.5 * sum;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

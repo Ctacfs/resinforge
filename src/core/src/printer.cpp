@@ -1,12 +1,12 @@
-#include "resinforge/core/printer.hpp"
+#include "resintinker/core/printer.hpp"
 
-#include "resinforge/core/formats/registry.hpp"
+#include "resintinker/core/formats/registry.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 double PrinterProfile::pixelWidthUm() const
 {
@@ -43,7 +43,7 @@ std::vector<FieldError> PrinterProfile::validate() const
     if (outputFormat.empty()) {
         errors.push_back({"outputFormat", "must not be empty"});
     } else if (formatVersion != 0) {
-        // An unregistered format is not an error (the profile may be for a newer ResinForge): export refuses it.
+        // An unregistered format is not an error (the profile may be for a newer ResinTinker): export refuses it.
         if (const formats::FormatInfo* f = formats::findFormat(outputFormat);
             f && !formats::supportsVersion(*f, formatVersion)) {
             std::string list;
@@ -170,4 +170,4 @@ const std::vector<BuiltinPrinter>& builtinPrinters()
     return list;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

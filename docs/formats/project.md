@@ -1,4 +1,4 @@
-# ResinForge project files (`.rfproj`)
+# ResinTinker project files (`.rtproj`)
 
 A ZIP archive (written with miniz, ZIP64 when needed) containing:
 
@@ -11,10 +11,10 @@ A ZIP archive (written with miniz, ZIP64 when needed) containing:
 
 ```json
 {
-  "format": "resinforge-project",
+  "format": "resintinker-project",
   "version": 1,
   "checksumVersion": 1,
-  "app": "ResinForge 0.1.0",
+  "app": "ResinTinker 0.1.0",
   "sources": {
     "m1": { "kind": "linked", "relative": "../models/mug.stl", "absolute": "/home/me/models/mug.stl",
             "sha256": "…", "size": 1234, "extension": "stl" },

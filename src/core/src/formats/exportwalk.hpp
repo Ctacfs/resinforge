@@ -5,14 +5,14 @@
 // Image convention (as PrusaSlicer's SLA rasters): the file image is the plate seen from above with row 0 at the
 // maximum Y; printer "mirror X/Y" flips it further. Sliced layers have row 0 at minimum Y.
 
-#include "resinforge/core/layerimage.hpp"
-#include "resinforge/core/printer.hpp"
+#include "resintinker/core/layerimage.hpp"
+#include "resintinker/core/printer.hpp"
 
 #include <cstdint>
 #include <utility>
 #include <vector>
 
-namespace resinforge::core::formats::detail {
+namespace resintinker::core::formats::detail {
 
 struct ExportTransform
 {
@@ -103,4 +103,4 @@ void walkLayer(const LayerImage& layer, const ExportTransform& t, Feed&& feed)
     }
 }
 
-} // namespace resinforge::core::formats::detail
+} // namespace resintinker::core::formats::detail

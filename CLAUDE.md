@@ -1,4 +1,4 @@
-# ResinForge
+# ResinTinker
 
 Open-source (AGPL-3.0-or-later) MSLA resin slicer. C++20 / Qt 6 / CMake.
 Product principles, scope and stack live in `openspec/config.yaml` — read it before planning work.
@@ -29,13 +29,13 @@ optional libspnav for the SpaceMouse.
 ```sh
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev           # Debug + ASan/UBSan
 cmake --preset release && cmake --build --preset release && ctest --preset release
-build/release/src/app/resinforge [model.stl]
+build/release/src/app/resintinker [model.stl]
 ```
 
 - Qt logs go to journald when not attached to a terminal; use `QT_FORCE_STDERR_LOGGING=1`.
 - Running the ASan build of the GUI: `ASAN_OPTIONS=detect_leaks=0` (Qt/driver leak noise).
 - Compare graphics backends with `QSG_RHI_BACKEND=vulkan|opengl`.
-- Synthetic test meshes: `build/release/tools/genmesh/resinforge_genmesh [--handle] <triangles> out.stl` (`--handle`: asymmetric sphere with a box).
+- Synthetic test meshes: `build/release/tools/genmesh/resintinker_genmesh [--handle] <triangles> out.stl` (`--handle`: asymmetric sphere with a box).
 - Put large local models in `test_models/` (git-ignored).
 
 Development options of the app (also usable for automated checks):
@@ -99,7 +99,7 @@ Development options of the app (also usable for automated checks):
 - `--profiles-dir <dir>`: profiles root with `printers/`, `resins/` and `supports/` (GUI tests always pass an isolated one).
 - `--recovery-dir <dir>`: crash-recovery copies and the session lock (GUI tests always pass an isolated one).
 - `--copies <n>`: duplicate the first loaded model to n copies and arrange them (use with `--bench-orbit`).
-- `--config <file>`: use this settings file instead of `~/.config/ResinForge/ResinForge.conf`
+- `--config <file>`: use this settings file instead of `~/.config/ResinTinker/ResinTinker.conf`
   (GUI tests always pass an isolated one; use it for manual experiments too).
 
 ## CI
@@ -115,8 +115,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 
 - Releases: `.github/workflows/release.yml` (AppImage, Arch PKGBUILD check, Windows installer + portable ZIP; draft
   release on a `v*` tag, dry run by hand or on PRs touching `packaging/`); see `docs/releasing.md`.
-- CI builds with `-DRESINFORGE_WARNINGS_AS_ERRORS=ON`.
-- Check for CI with `resinforge::test::onCi()` (`tests/core/test_env.hpp`) or `onCi()` in self-tests, never
+- CI builds with `-DRESINTINKER_WARNINGS_AS_ERRORS=ON`.
+- Check for CI with `resintinker::test::onCi()` (`tests/core/test_env.hpp`) or `onCi()` in self-tests, never
   `std::getenv` (MSVC C4996 is an error with warnings as errors).
 - Speed budgets are not enforced on CI (`CI` is set by GitHub Actions): self-tests only log timings and wait 10×
   longer. Run both suites locally before pushing; that is where performance is checked.
@@ -124,7 +124,7 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   public, remove the `if:` on `windows` and run `macos` on every PR.
 - GUI smoke tests locally (they open windows unless run headless):
   ```sh
-  cmake --preset release -DRESINFORGE_GUI_TESTS=ON && cmake --build --preset release
+  cmake --preset release -DRESINTINKER_GUI_TESTS=ON && cmake --build --preset release
   env -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 \
       xvfb-run -a -s "-screen 0 1600x1000x24" ctest --preset release -L gui
   ```
@@ -133,7 +133,7 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
 
 - `src/core` — geometry, mesh, STL I/O, camera math. No Qt. Unit-tested in `tests/core`.
 - `src/input` — SpaceMouse abstraction (libspnav backend on Linux). Qt Core only.
-- `src/project` — project files (`.rfproj`): ZIP via miniz (fetched, pinned by hash), `project.json`, linked
+- `src/project` — project files (`.rtproj`): ZIP via miniz (fetched, pinned by hash), `project.json`, linked
   path resolution, profile checksums/diffs. Qt Core only. Tests in `tests/project`. App: `ProjectController`
   (QML `Project`: save/open/bundle workers, modified state, recent, profile warnings, recovery). Scene objects
   carry a `ModelSource` (path, SHA-256, embedded bytes); missing project models live in `SceneController`.
@@ -141,6 +141,9 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   Display units: `src/core/units.hpp` (mm/inch, mm/s/mm/min, steps); `Preferences` converts for QML and
   `NumberField.unitKind` ("length"/"speed") shows and takes the display unit — values stay mm and mm/s everywhere.
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
+  The project was called ResinForge up to 0.1.0-alpha.5: `settings/legacy.hpp` copies its settings, profiles and
+  recovery copy on the first start; `.rfproj`, the `resinforge-project` format and `resinforge.` INI lines are
+  still read. Keep these until 1.0.
 - `src/core/scene.hpp` — models on the plate (ids, shared meshes, selection, snapshot undo/redo, bounds cache);
   `layout.hpp` — free-spot search and row arrangement.
 - `src/core/printer.hpp` — printer profile (screen, build height, output format, unsupported resin options with the
@@ -222,8 +225,8 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   model. QML singletons are created in `main()` and must not be default-constructible (QML would otherwise
   construct its own instance instead of calling `create()`). Common panel (right): `qml/ScenePanel.qml`; side panels collapse via `qml/SidePanel.qml`; mode panels (left):
   `qml/*Panel.qml`.
-- `tests/app` — GUI smoke tests (CTest, opt-in via `RESINFORGE_GUI_TESTS`).
+- `tests/app` — GUI smoke tests (CTest, opt-in via `RESINTINKER_GUI_TESTS`).
 - `packaging/` — desktop entry, AppStream metainfo, MIME type, icons (`icons/render.sh`), third-party notices,
-  `linux/build-appimage.sh`, `arch/PKGBUILD`, `windows/resinforge.iss` + `.rc.in`; install rules in
-  `cmake/Install.cmake`; version suffix `RESINFORGE_VERSION_SUFFIX` (`-dev` by default). Help → About:
+  `linux/build-appimage.sh`, `arch/PKGBUILD`, `windows/resintinker.iss` + `.rc.in`; install rules in
+  `cmake/Install.cmake`; version suffix `RESINTINKER_VERSION_SUFFIX` (`-dev` by default). Help → About:
   `qml/AboutDialog.qml`.

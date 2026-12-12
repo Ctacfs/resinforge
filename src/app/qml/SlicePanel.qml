@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Slice mode side panel: the current resin profile. Edits apply to the session at once (marked fields,
 // "modified"); Save / Save as… / Reset resolve them. Works without models on the plate.
