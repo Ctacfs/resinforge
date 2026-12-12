@@ -181,9 +181,11 @@ signals:
     void firstModelAdded();
     // A file finished loading and was added; `ms` is the time since the load was requested.
     void modelLoaded(double ms);
+    // A model file from disk was added to the plate (Open, drop, Home, command line; not through a project).
+    void fileAdded(const QString& path);
 
 private:
-    void onLoaded(const QString& fileName, LoadedModel result, qint64 startNs);
+    void onLoaded(const QString& path, LoadedModel result, qint64 startNs);
     void sceneChanged(bool structure);
     void setInchHint(resinforge::core::ObjectId id);
     double spacing() const;

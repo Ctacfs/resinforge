@@ -35,6 +35,8 @@ qt_add_qml_module(resinforge
         qml/ModelsPage.qml
         qml/ProjectPage.qml
         qml/UnitsPage.qml
+        qml/HomeScreen.qml
+        qml/HomeCard.qml
         qml/FactorSlider.qml
         qml/AxisIndicator.qml
         qml/NumberField.qml
@@ -59,6 +61,9 @@ qt_add_qml_module(resinforge
         printercontroller.h printercontroller.cpp
         resincontroller.h resincontroller.cpp
         slicecontroller.h slicecontroller.cpp
+        previews.h previews.cpp
+        recentlist.h recentlist.cpp
+        homecontroller.h homecontroller.cpp
         projectcontroller.h projectcontroller.cpp
         supportcontroller.h supportcontroller.cpp
         islandcontroller.h islandcontroller.cpp

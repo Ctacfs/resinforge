@@ -1,8 +1,10 @@
 #include "projectcontroller.h"
 
 #include "preferences.h"
+#include "previews.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
+#include "slicecontroller.h"
 #include "resinforge/core/stl.hpp"
 #include "viewportitem.h"
 
@@ -26,7 +28,8 @@ namespace {
 ProjectController* s_instance = nullptr;
 const QString kRecoveryName = QStringLiteral("recovery.rfproj");
 const QString kRecentKey = QStringLiteral("recentProjects");
-constexpr int kMaxRecent = 10;
+constexpr int kMaxRecent = 30;     // kept (Home screen)
+constexpr int kMenuRecent = 10;    // shown in File → Open Recent
 
 QString localPath(const QUrl& url)
 {
@@ -71,6 +74,7 @@ struct ProjectController::SaveSnapshot
     core::SupportPlate plate;
     QJsonObject camera;
     QString originalPath;
+    project::ProjectSummary summary;
 };
 
 struct ProjectController::SaveResult
@@ -100,13 +104,13 @@ struct ProjectController::OpenResult
 
 ProjectController::ProjectController(SceneController* scene, PrinterController* printers,
                                      ResinController* resins, const QString& recoveryDir, QObject* parent)
-    : QObject(parent), m_scene(scene), m_printers(printers), m_resins(resins), m_recoveryDir(recoveryDir)
+    : QObject(parent), m_scene(scene), m_printers(printers), m_resins(resins), m_recent(kRecentKey, kMaxRecent),
+      m_recoveryDir(recoveryDir)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
+    m_recent.load();
     if (Preferences* prefs = Preferences::instance()) {
-        const QString recent = prefs->loadState(kRecentKey);
-        m_recent = recent.isEmpty() ? QStringList{} : recent.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
         connect(prefs, &Preferences::projectChanged, this, &ProjectController::restartAutosave);
     }
     auto changed = [this] {
@@ -257,16 +261,15 @@ void ProjectController::setFilePath(const QString& path)
 
 void ProjectController::addRecent(const QString& path)
 {
-    const QString abs = QFileInfo(path).absoluteFilePath();
-    m_recent.removeAll(abs);
-    m_recent.prepend(abs);
-    while (m_recent.size() > kMaxRecent) {
-        m_recent.removeLast();
-    }
-    if (Preferences* prefs = Preferences::instance()) {
-        prefs->saveState(kRecentKey, m_recent.join(QLatin1Char('\n')));
-    }
+    m_recent.add(path);
     emit recentChanged();
+}
+
+void ProjectController::removeRecent(const QString& path)
+{
+    if (m_recent.remove(path)) {
+        emit recentChanged();
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -371,6 +374,13 @@ std::shared_ptr<ProjectController::SaveSnapshot> ProjectController::snapshot(con
     if (kind == Kind::Recovery) {
         s->originalPath = m_filePath;
     }
+    s->summary.models = int(s->objects.size() + s->missing.size());
+    s->summary.printer = s->printer.name;
+    s->summary.resin = s->resin.name;
+    if (m_slicing && m_slicing->hasResult() && !m_slicing->outdated() && !m_slicing->busy()) {
+        s->summary.printSeconds = m_slicing->stats().value(QStringLiteral("printSeconds")).toDouble();
+        s->summary.layers = m_slicing->layerCount();
+    }
     return s;
 }
 
@@ -415,7 +425,20 @@ void ProjectController::startSave(const QString& path, Kind kind)
         doc.resinStoredChecksum = snap->resinStored;
         doc.camera = snap->camera;
         doc.originalPath = snap->originalPath;
+        doc.summary = snap->summary;
         std::vector<project::EmbeddedFile> files;
+        if (snap->kind != Kind::Recovery) {
+            // Home screen preview: the models as placed (recovery copies are not shown there).
+            std::vector<Previews::PlacedMesh> placed;
+            for (const auto& o : snap->objects) {
+                placed.push_back({o.mesh.get(), o.placement});
+            }
+            const QByteArray png = Previews::toPng(Previews::render(placed));
+            if (!png.isEmpty()) {
+                files.push_back({QString::fromLatin1(project::kThumbnailEntry),
+                                 std::make_shared<const std::vector<char>>(png.begin(), png.end())});
+            }
+        }
         std::map<const void*, QString> keys; // source (or mesh) -> key
         int next = 1;
         auto embed = [&](project::SourceRecord& rec, std::shared_ptr<const std::vector<char>> bytes,
@@ -1037,4 +1060,9 @@ void ProjectController::locate(int row, const QUrl& file)
     if (m_scene->missing().empty()) {
         clearMessage();
     }
+}
+
+QStringList ProjectController::recentProjects() const
+{
+    return m_recent.paths(kMenuRecent);
 }

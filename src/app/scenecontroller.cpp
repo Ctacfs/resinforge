@@ -338,16 +338,17 @@ void SceneController::addFiles(const QList<QUrl>& urls)
         emit loadingCountChanged();
         const qint64 startNs = m_clock.nsecsElapsed();
         auto* watcher = new QFutureWatcher<LoadedModel>(this);
-        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, fileName, startNs] {
-            onLoaded(fileName, watcher->future().takeResult(), startNs);
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, path, startNs] {
+            onLoaded(path, watcher->future().takeResult(), startNs);
             watcher->deleteLater();
         });
         watcher->setFuture(QtConcurrent::run([path]() { return loadModelFile(path, false); }));
     }
 }
 
-void SceneController::onLoaded(const QString& fileName, LoadedModel loaded, qint64 startNs)
+void SceneController::onLoaded(const QString& path, LoadedModel loaded, qint64 startNs)
 {
+    const QString fileName = QFileInfo(path).fileName();
     --m_loadingCount;
     emit loadingCountChanged();
     core::Result<core::Mesh>& result = loaded.mesh;
@@ -372,6 +373,7 @@ void SceneController::onLoaded(const QString& fileName, LoadedModel loaded, qint
         emit firstModelAdded();
     }
     emit modelLoaded(static_cast<double>(m_clock.nsecsElapsed() - startNs) / 1e6);
+    emit fileAdded(QFileInfo(path).absoluteFilePath());
 }
 
 bool SceneController::isMissingRow(int row) const
