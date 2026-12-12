@@ -224,3 +224,23 @@ TEST_F(SettingsStoreTest, View)
     EXPECT_DOUBLE_EQ(c.overhangAngle, 80.0);
     EXPECT_EQ(c.islandMinPixels, 1);
 }
+
+TEST(SettingsStoreTools, UvtoolsPathRoundTripAndEmptyRemoves)
+{
+    QTemporaryDir tmp;
+    const QString file = tmp.path() + "/rf.conf";
+    {
+        resinforge::settings::SettingsStore s(file);
+        EXPECT_TRUE(s.loadUvtoolsPath().isEmpty());
+        s.saveUvtoolsPath("  /opt/UVtools.AppImage ");
+        s.sync();
+    }
+    {
+        resinforge::settings::SettingsStore s(file);
+        EXPECT_EQ(s.loadUvtoolsPath(), "/opt/UVtools.AppImage");
+        s.saveUvtoolsPath("");
+        s.sync();
+    }
+    QSettings raw(file, QSettings::IniFormat);
+    EXPECT_FALSE(raw.contains("tools/uvtoolsPath"));
+}

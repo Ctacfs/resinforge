@@ -1,5 +1,6 @@
 #include "slicecontroller.h"
 
+#include "externaltools.h"
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
@@ -8,11 +9,14 @@
 #include "supportcontroller.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QPointer>
 #include <QQmlEngine>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -737,12 +741,19 @@ void SliceController::exportFile(const QUrl& file)
         emit exportFinished(false, {});
         return;
     }
-    std::erase_if(m_retiredExports, [](const std::shared_ptr<ExportJob>& j) { return j->done.load(); });
     QString path = file.isLocalFile() ? file.toLocalFile() : file.toString();
     const QString suffix = QLatin1Char('.') + outputExtension();
     if (!path.endsWith(suffix, Qt::CaseInsensitive)) {
         path += suffix;
     }
+    startExport(path, false);
+}
+
+void SliceController::startExport(const QString& path, bool forUvtools)
+{
+    std::erase_if(m_retiredExports, [](const std::shared_ptr<ExportJob>& j) { return j->done.load(); });
+    m_exportForUvtools = forUvtools;
+    m_uvtoolsMissing = false;
     const core::formats::FormatInfo* format = core::formats::findFormat(outputExtension().toStdString());
     core::formats::ExportRequest in;
     in.softwareVersion = QCoreApplication::applicationVersion().toStdString();
@@ -811,10 +822,114 @@ void SliceController::finishExport(ExportJob* job, const QString& error, qint64 
         ok ? tr("Saved %1 (%2 MB)").arg(QFileInfo(path).fileName()).arg(double(bytes) / 1e6, 0, 'f', 1)
            : (error == QLatin1String("cancelled") ? tr("Export cancelled.") : error);
     m_exportProgress = ok ? 1.0 : 0.0;
+    if (ok && m_result) {
+        m_lastWrite = LastWrite{m_result, m_resins->effective(), m_printers->current(), path};
+    }
+    const bool forUvtools = m_exportForUvtools;
+    m_exportForUvtools = false;
     emit exportProgressChanged();
     emit exportChanged();
     emit exportFinished(ok, ok ? path : QString());
     std::erase_if(m_retiredExports, [](const std::shared_ptr<ExportJob>& j) { return j->done.load(); });
+    if (ok && forUvtools) {
+        pruneUvtoolsCache(path);
+        launchUvtools(path);
+    }
+}
+
+bool SliceController::lastWriteIsCurrent() const
+{
+    return m_lastWrite && m_result && m_lastWrite->result.lock() == m_result &&
+           m_lastWrite->resin == m_resins->effective() && m_lastWrite->printer == m_printers->current() &&
+           QFileInfo::exists(m_lastWrite->path);
+}
+
+QString SliceController::uvtoolsCacheDir() const
+{
+    return m_uvtoolsCacheDir.isEmpty()
+               ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/uvtools")
+               : m_uvtoolsCacheDir;
+}
+
+QString SliceController::uvtoolsCachePath() const
+{
+    const QDir dir(uvtoolsCacheDir());
+    dir.mkpath(QStringLiteral("."));
+    const QFileInfo name(suggestedFileName());
+    QString base = name.completeBaseName();
+    for (QChar& ch : base) {
+        if (ch == QLatin1Char('/') || ch == QLatin1Char('\\') || ch == QLatin1Char(':')) {
+            ch = QLatin1Char('_');
+        }
+    }
+    const QString ext = name.suffix();
+    QString path = dir.filePath(base + QLatin1Char('.') + ext);
+    for (int n = 2; QFileInfo::exists(path); ++n) {
+        path = dir.filePath(QStringLiteral("%1-%2.%3").arg(base).arg(n).arg(ext));
+    }
+    return path;
+}
+
+void SliceController::pruneUvtoolsCache(const QString& keep) const
+{
+    const QString cacheDir = uvtoolsCacheDir();
+    if (QFileInfo(keep).absolutePath() != QFileInfo(cacheDir).absoluteFilePath()) {
+        return; // a file the user exported elsewhere
+    }
+    QStringList known;
+    for (const auto& f : core::formats::outputFormats()) {
+        known.append(QStringLiteral("*.") + QString::fromStdString(f.id));
+    }
+    const QFileInfoList files = QDir(cacheDir).entryInfoList(known, QDir::Files, QDir::Time); // newest first
+    for (qsizetype i = kUvtoolsCacheFiles; i < files.size(); ++i) {
+        if (files[i].absoluteFilePath() != QFileInfo(keep).absoluteFilePath()) {
+            QFile::remove(files[i].absoluteFilePath());
+        }
+    }
+}
+
+void SliceController::launchUvtools(const QString& file)
+{
+    const QString program = Preferences::instance() ? Preferences::instance()->uvtoolsFound() : QString();
+    if (program.isEmpty()) {
+        m_uvtoolsMissing = true;
+        m_exportError = true;
+        m_exportMessage = tr("UVtools was not found. Set its location in Preferences → External tools.");
+        emit exportChanged();
+        return;
+    }
+    const QString error = ExternalTools::startDetached(program, {QDir::toNativeSeparators(file)});
+    if (!error.isEmpty()) {
+        m_exportError = true;
+        m_exportMessage = tr("Could not start UVtools: %1").arg(error);
+        emit exportChanged();
+        return;
+    }
+    m_exportError = false;
+    m_exportMessage = tr("Opened %1 in UVtools.").arg(QFileInfo(file).fileName());
+    emit exportChanged();
+    emit uvtoolsStarted(program, file);
+}
+
+void SliceController::openInUvtools()
+{
+    const QString blocker = exportBlocker();
+    if (!blocker.isEmpty() || m_export) {
+        m_exportMessage = blocker.isEmpty() ? tr("An export is already running.") : blocker;
+        m_exportError = true;
+        emit exportChanged();
+        return;
+    }
+    if (!Preferences::instance() || Preferences::instance()->uvtoolsFound().isEmpty()) {
+        launchUvtools({}); // reports "not found", writes nothing
+        return;
+    }
+    m_uvtoolsMissing = false;
+    if (lastWriteIsCurrent()) {
+        launchUvtools(m_lastWrite->path);
+        return;
+    }
+    startExport(uvtoolsCachePath(), true);
 }
 
 void SliceController::cancelExport()

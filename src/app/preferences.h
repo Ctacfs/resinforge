@@ -5,6 +5,7 @@
 #include "resinforge/settings/settingsstore.hpp"
 
 #include <QObject>
+#include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
@@ -57,6 +58,9 @@ class Preferences : public QObject
     Q_PROPERTY(QString areaLabel READ areaLabel NOTIFY unitsChanged)
     Q_PROPERTY(QString speedLabel READ speedLabel NOTIFY unitsChanged)
     Q_PROPERTY(double maxModelSpacing READ maxModelSpacing CONSTANT)
+    // External tools: the UVtools executable set by the user ("" = automatic) and the one that will be used.
+    Q_PROPERTY(QString uvtoolsPath READ uvtoolsPath WRITE setUvtoolsPath NOTIFY toolsChanged)
+    Q_PROPERTY(QString uvtoolsFound READ uvtoolsFound NOTIFY toolsChanged)
     Q_PROPERTY(bool projectAutosave READ projectAutosave WRITE setProjectAutosave NOTIFY projectChanged)
     Q_PROPERTY(int projectAutosaveMinutes READ projectAutosaveMinutes WRITE setProjectAutosaveMinutes NOTIFY
                    projectChanged)
@@ -195,8 +199,17 @@ public:
     bool dirty() const
     {
         return m_sm != m_appliedSm || m_mouse != m_appliedMouse || m_models != m_appliedModels ||
-               m_nav != m_appliedNav || m_project != m_appliedProject || m_units != m_appliedUnits;
+               m_nav != m_appliedNav || m_project != m_appliedProject || m_units != m_appliedUnits ||
+               m_uvtoolsPath != m_appliedUvtoolsPath;
     }
+    QString uvtoolsPath() const { return m_uvtoolsPath; }
+    void setUvtoolsPath(const QString& path);
+    // The UVtools executable to start ("" when not found); found again on each call.
+    QString uvtoolsFound() const;
+    // Starts UVtools without a file; returns "" or the reason it could not start.
+    Q_INVOKABLE QString testUvtools() const;
+    // Sets the UVtools path from a file dialog's URL.
+    Q_INVOKABLE void setUvtoolsUrl(const QUrl& url) { setUvtoolsPath(url.toLocalFile()); }
 
     void setSmCameraMode(bool v);
     void setSmRoll(bool v);
@@ -217,7 +230,7 @@ public:
     void setImportDefaultUnit(int v);
     void setModelSpacing(double v);
 
-    // section: "navigation", "spacemouse", "mouse", "models", "units" or "project". Like any edit, it needs apply() to
+    // section: "navigation", "spacemouse", "mouse", "models", "units", "project" or "tools". Like any edit, it needs apply() to
     // be saved.
     Q_INVOKABLE void restoreDefaults(const QString& section);
     // Saves the current values.
@@ -238,6 +251,7 @@ signals:
     void projectChanged();
     void viewChanged();
     void dirtyChanged();
+    void toolsChanged();
 
 private:
     void setSmInvert(std::size_t axis, bool v);
@@ -263,4 +277,6 @@ private:
     resinforge::core::ProjectSettings m_project;
     resinforge::core::ProjectSettings m_appliedProject;
     resinforge::core::ViewSettings m_view;
+    QString m_uvtoolsPath;
+    QString m_appliedUvtoolsPath;
 };

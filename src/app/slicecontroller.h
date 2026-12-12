@@ -11,6 +11,7 @@
 #include <QVector3D>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -48,6 +49,8 @@ class SliceController : public QObject
     Q_PROPERTY(QString outputFormatLabel READ outputFormatLabel NOTIFY exportChanged)
     Q_PROPERTY(bool outputExperimental READ outputExperimental NOTIFY exportChanged)
     Q_PROPERTY(QString suggestedFileName READ suggestedFileName NOTIFY exportChanged)
+    // The last "Open in UVtools" failed because UVtools was not found (the panel offers the releases link).
+    Q_PROPERTY(bool uvtoolsMissing READ uvtoolsMissing NOTIFY exportChanged)
     // Automatic slicing (bound to "the Slice mode is shown"): slices when there is no current result, debounced.
     Q_PROPERTY(bool autoSlice READ autoSlice WRITE setAutoSlice NOTIFY autoChanged)
     // Automatic slicing paused after a user cancel or a failure, until the next relevant change or slice().
@@ -102,6 +105,14 @@ public:
     // Writes the current result to `file` in the printer's format, in the background.
     Q_INVOKABLE void exportFile(const QUrl& file);
     Q_INVOKABLE void cancelExport();
+    // Writes the current result (to the cache folder, unless it was already written and is current) and starts
+    // UVtools with it.
+    Q_INVOKABLE void openInUvtools();
+    bool uvtoolsMissing() const { return m_uvtoolsMissing; }
+    // Folder for files opened in UVtools (default: the user cache folder's "uvtools"); tests use their own.
+    void setUvtoolsCacheDir(const QString& dir) { m_uvtoolsCacheDir = dir; }
+    QString uvtoolsCacheDir() const;
+    static constexpr int kUvtoolsCacheFiles = 10;
 
     Q_INVOKABLE void slice();
     Q_INVOKABLE void cancel();
@@ -140,6 +151,8 @@ signals:
     void exportProgressChanged();
     // Emitted (for tests) when an export ends.
     void exportFinished(bool ok, const QString& path);
+    // Emitted (for tests) when UVtools was started with a file.
+    void uvtoolsStarted(const QString& program, const QString& file);
     void autoChanged();
     void checksChanged();
     void focusRequested(QVector3D point);
@@ -152,6 +165,20 @@ private:
     void detectIslands(); // re-runs detection on the current result (minimum size changed)
     int wantedMinPixels() const;
     void finishExport(ExportJob* job, const QString& error, qint64 bytes, const QString& path);
+    // Starts writing the current result to `path` (export already allowed); `forUvtools`: open it when written.
+    void startExport(const QString& path, bool forUvtools);
+    void launchUvtools(const QString& file);
+    QString uvtoolsCachePath() const;
+    void pruneUvtoolsCache(const QString& keep) const;
+    // The last file written from the current result, with what it was written for.
+    struct LastWrite
+    {
+        std::weak_ptr<const resinforge::core::SliceResult> result;
+        resinforge::core::ResinProfile resin;
+        resinforge::core::PrinterProfile printer;
+        QString path;
+    };
+    bool lastWriteIsCurrent() const;
     void checkOutdated();
     void updateStats();
     void finish(Job* job, std::shared_ptr<resinforge::core::SliceResult> result,
@@ -184,6 +211,10 @@ private:
     double m_exportProgress = 0;
     QString m_exportMessage;
     bool m_exportError = false;
+    bool m_exportForUvtools = false;
+    bool m_uvtoolsMissing = false;
+    QString m_uvtoolsCacheDir;
+    std::optional<LastWrite> m_lastWrite;
     bool m_previewActive = false;
     int m_currentLayer = 0;
     bool m_auto = false;

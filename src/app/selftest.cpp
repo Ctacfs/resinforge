@@ -19,6 +19,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -1454,6 +1455,117 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
             });
         slicing->exportFile(QUrl::fromLocalFile(path));
     });
+#ifndef Q_OS_WIN
+    // Open in UVtools with a fake "UVtools" (a script recording its argument) and an isolated cache folder.
+    auto uvDir = std::make_shared<QString>(QFileInfo(screenshot).absolutePath() + QStringLiteral("/uvtools-test"));
+    steps->push_back([=] {
+        QDir(*uvDir).removeRecursively();
+        QDir().mkpath(*uvDir + QStringLiteral("/cache"));
+        slicing->setUvtoolsCacheDir(*uvDir + QStringLiteral("/cache"));
+        Preferences* prefs = Preferences::instance();
+        prefs->setUvtoolsPath(*uvDir + QStringLiteral("/missing-uvtools"));
+        c->expect(prefs->uvtoolsFound().isEmpty(), QStringLiteral("a missing path is not found"));
+        slicing->openInUvtools();
+        c->expect(slicing->uvtoolsMissing() && !slicing->exporting() &&
+                      slicing->exportMessage().startsWith(QStringLiteral("UVtools was not found")),
+                  QStringLiteral("not found message: %1").arg(slicing->exportMessage()));
+        c->expect(QDir(*uvDir + QStringLiteral("/cache")).isEmpty(), QStringLiteral("nothing written when not found"));
+        const QString script = *uvDir + QStringLiteral("/fake-uvtools");
+        QFile f(script);
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(QStringLiteral("#!/bin/sh\necho \"$1\" >> '%1/args.log'\n").arg(*uvDir).toUtf8());
+            f.close();
+        }
+        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        prefs->setUvtoolsPath(script);
+        c->expect(prefs->uvtoolsFound() == QFileInfo(script).absoluteFilePath(),
+                  QStringLiteral("configured UVtools found: %1").arg(prefs->uvtoolsFound()));
+        later(10);
+    });
+    auto uvFile = std::make_shared<QString>();
+    // A new result: written to the cache folder, then UVtools is started with it.
+    steps->push_back([=] {
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(slicing, &SliceController::uvtoolsStarted, window,
+                                 [=](const QString&, const QString& file) {
+                                     QObject::disconnect(*conn);
+                                     *uvFile = file;
+                                     later(10);
+                                 });
+        slicing->openInUvtools();
+        c->expect(slicing->exporting(), QStringLiteral("Open in UVtools writes a new result"));
+    });
+    steps->push_back([=] {
+        c->expect(QFileInfo(*uvFile).absolutePath() == QFileInfo(*uvDir + QStringLiteral("/cache")).absoluteFilePath() &&
+                      uvFile->endsWith(QStringLiteral(".pwma")) && QFileInfo::exists(*uvFile),
+                  QStringLiteral("file written to the cache folder: %1").arg(*uvFile));
+        c->expect(!slicing->uvtoolsMissing() && slicing->exportMessage().startsWith(QStringLiteral("Opened ")),
+                  QStringLiteral("opened message: %1").arg(slicing->exportMessage()));
+        // The detached script writes its argument; wait for it.
+        auto timer = std::make_shared<QElapsedTimer>();
+        timer->start();
+        auto poll = std::make_shared<std::function<void()>>();
+        *poll = [=] {
+            QFile log(*uvDir + QStringLiteral("/args.log"));
+            if (log.open(QIODevice::ReadOnly) && QString::fromUtf8(log.readAll()).contains(*uvFile)) {
+                later(10);
+                return;
+            }
+            if (timer->elapsed() > waitMs(5000)) {
+                c->expect(false, QStringLiteral("UVtools received the file as its argument"));
+                later(10);
+                return;
+            }
+            QTimer::singleShot(50, window, [poll] { (*poll)(); });
+        };
+        (*poll)();
+    });
+    // The same result again: the file is reused, nothing is written.
+    steps->push_back([=] {
+        QString started;
+        auto conn = QObject::connect(slicing, &SliceController::uvtoolsStarted, window,
+                                     [&started](const QString&, const QString& file) { started = file; });
+        slicing->openInUvtools();
+        QObject::disconnect(conn);
+        c->expect(started == *uvFile && !slicing->exporting(),
+                  QStringLiteral("current file reused without writing: %1").arg(started));
+        // Cache limit: 11 old files, then a resin edit (same layers, other file contents) writes a new one.
+        const QDateTime old = QDateTime::currentDateTime().addDays(-1);
+        for (int i = 0; i < 11; ++i) {
+            QFile d(*uvDir + QStringLiteral("/cache/old-%1.pwma").arg(i));
+            if (d.open(QIODevice::WriteOnly)) {
+                d.write("x");
+                d.close();
+            }
+            if (d.open(QIODevice::ReadWrite)) { // after closing: closing a written file updates its time
+                d.setFileTime(old.addSecs(i), QFileDevice::FileModificationTime);
+                d.close();
+            }
+        }
+        resins->setField(QStringLiteral("normalExposureS"), resins->effective().normalExposureS + 0.5);
+        auto conn2 = std::make_shared<QMetaObject::Connection>();
+        *conn2 = QObject::connect(slicing, &SliceController::uvtoolsStarted, window,
+                                  [=](const QString&, const QString& file) {
+                                      QObject::disconnect(*conn2);
+                                      const QStringList left =
+                                          QDir(*uvDir + QStringLiteral("/cache")).entryList(QDir::Files);
+                                      c->expect(file != *uvFile && left.size() == SliceController::kUvtoolsCacheFiles &&
+                                                    left.contains(QFileInfo(file).fileName()) &&
+                                                    left.contains(QFileInfo(*uvFile).fileName()) &&
+                                                    !left.contains(QStringLiteral("old-0.pwma")),
+                                                QStringLiteral("cache keeps the newest %1: %2")
+                                                    .arg(SliceController::kUvtoolsCacheFiles)
+                                                    .arg(left.join(QLatin1Char(' '))));
+                                      resins->resetField(QStringLiteral("normalExposureS"));
+                                      Preferences::instance()->setUvtoolsPath({});
+                                      Preferences::instance()->apply();
+                                      slicing->setUvtoolsCacheDir({});
+                                      later(10);
+                                  });
+        slicing->openInUvtools();
+        c->expect(slicing->exporting(), QStringLiteral("a resin edit writes a new file"));
+    });
+#endif
     steps->push_back([=] {
         transform->setPosition(0, 5.0);
         c->expect(slicing->outdated(), QStringLiteral("moving the model makes the result outdated"));
