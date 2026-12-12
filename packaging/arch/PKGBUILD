@@ -1,4 +1,4 @@
-# Maintainer: ResinTinker contributors <https://github.com/deepfoundry/ResinTinker>
+# Maintainer: ResinTinker contributors <https://github.com/DeepFoundry/ResinTinker>
 # Arch Linux package of a ResinTinker release (for the AUR). The release workflow builds it from the tagged source.
 # Update _tag (and pkgver, with "-" replaced by "_") and sha256sums for a new release.
 
@@ -9,11 +9,13 @@ _srcname=ResinTinker-$_tag # top directory of GitHub's source archive
 pkgrel=1
 pkgdesc="Fast, no-nonsense open-source slicer for MSLA resin 3D printers"
 arch=('x86_64')
-url="https://github.com/deepfoundry/ResinTinker"
+url="https://github.com/DeepFoundry/ResinTinker"
 license=('AGPL-3.0-or-later')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'libspnav' 'hicolor-icon-theme' 'gcc-libs' 'glibc')
 makedepends=('cmake' 'ninja' 'qt6-shadertools' 'gtest')
 optdepends=('spacenavd: SpaceMouse support')
+replaces=('resinforge') # the former name, up to 0.1.0-alpha.5
+conflicts=('resinforge')
 source=("$pkgname-$_tag.tar.gz::$url/archive/refs/tags/v$_tag.tar.gz")
 sha256sums=('SKIP')
 

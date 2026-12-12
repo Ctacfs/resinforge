@@ -11,6 +11,8 @@ add_library(resintinker_settingsstore STATIC
     src/resinprofilestore.cpp
     include/resintinker/settings/supportprofilestore.hpp
     src/supportprofilestore.cpp
+    include/resintinker/settings/legacy.hpp
+    src/legacy.cpp
 )
 add_library(resintinker::settings_store ALIAS resintinker_settingsstore)
 

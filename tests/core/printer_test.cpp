@@ -248,3 +248,40 @@ TEST(PrusaIni, ExportUsesPrusaArchiveFormatWhenKnown)
     p.outputFormat = "pwmx";
     EXPECT_NE(exportPrusaPrinter(p).find("sla_archive_format = pwmx\n"), std::string::npos);
 }
+
+namespace {
+std::string replaceAll(std::string s, const std::string& from, const std::string& to)
+{
+    for (std::size_t pos = 0; (pos = s.find(from, pos)) != std::string::npos; pos += to.size()) {
+        s.replace(pos, from.size(), to);
+    }
+    return s;
+}
+} // namespace
+
+TEST(PrusaIni, ReadsResinForgeExtensionLines)
+{
+    // Files exported before the rename carry "; resinforge.<key>" lines.
+    PrinterProfile p = photonMono4K();
+    p.outputFormat = "pwmb";
+    p.formatVersion = 517;
+    p.mirrorY = true;
+    const std::string legacy = replaceAll(exportPrusaPrinter(p), "; resintinker.", "; resinforge.");
+    ASSERT_EQ(legacy.find("resintinker."), std::string::npos);
+    const PrinterImport r = importPrusaPrinters(legacy, "x");
+    ASSERT_EQ(r.printers.size(), 1u);
+    EXPECT_EQ(r.printers[0].profile, p);
+}
+
+TEST(PrusaIni, CurrentExtensionLineWinsOverLegacy)
+{
+    PrinterProfile p = photonMono4K();
+    p.outputFormat = "pwmb";
+    p.formatVersion = 517;
+    std::string ini = exportPrusaPrinter(p);
+    // A stale legacy line after the current one does not override it.
+    ini += "; resinforge.format_version = 516\n";
+    const PrinterImport r = importPrusaPrinters(ini, "x");
+    ASSERT_EQ(r.printers.size(), 1u);
+    EXPECT_EQ(r.printers[0].profile.formatVersion, 517);
+}

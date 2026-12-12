@@ -5,6 +5,7 @@
 #include "printercontroller.h"
 #include "projectcontroller.h"
 #include "resincontroller.h"
+#include "resintinker/settings/legacy.hpp"
 #include "resintinker/settings/settingsstore.hpp"
 #include "scenecontroller.h"
 #include "selftest.h"
@@ -237,7 +238,7 @@ int main(int argc, char* argv[])
         QStringLiteral("png"));
     parser.addOption(hollowTestOption);
     parser.addPositionalArgument(QStringLiteral("file"),
-                                 QStringLiteral("Model (STL) or project (.rtproj) to open."),
+                                 QStringLiteral("Model (STL) or project (.rtproj, .rfproj) to open."),
                                  QStringLiteral("[file]"));
     parser.process(app);
 
@@ -246,6 +247,10 @@ int main(int argc, char* argv[])
     qInfo("ResinTinker %s, Qt %s, platform: %s", RESINTINKER_VERSION, qVersion(),
           qPrintable(QGuiApplication::platformName()));
 
+    // First start after the rename: copy ResinForge's settings, profiles and recovery copy (not in isolated runs).
+    if (!parser.isSet(configOption) && !parser.isSet(profilesDirOption) && !parser.isSet(recoveryDirOption)) {
+        resintinker::settings::migrateFromResinForge();
+    }
     auto store = parser.isSet(configOption)
                      ? std::make_unique<resintinker::settings::SettingsStore>(parser.value(configOption))
                      : std::make_unique<resintinker::settings::SettingsStore>();
@@ -298,7 +303,7 @@ int main(int argc, char* argv[])
         notices.open(QIODevice::ReadOnly) ? QString::fromUtf8(notices.readAll()) : QString();
     const QVariantMap appInfo{{QStringLiteral("version"), QStringLiteral(RESINTINKER_VERSION)},
                               {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
-                              {QStringLiteral("source"), QStringLiteral("https://github.com/deepfoundry/ResinTinker")},
+                              {QStringLiteral("source"), QStringLiteral("https://github.com/DeepFoundry/ResinTinker")},
                               {QStringLiteral("notices"), noticesText}};
     // Home screen on start: without a file, outside automated runs (self-tests, grab, bench) unless the Home
     // self-test asks for it.

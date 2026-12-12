@@ -385,8 +385,8 @@ ApplicationWindow {
     FileDialog {
         id: fileDialog
         title: qsTr("Open model or project")
-        nameFilters: [qsTr("Models and projects (*.stl *.STL *.rtproj)"), qsTr("STL files (*.stl *.STL)"),
-                      qsTr("ResinTinker projects (*.rtproj)"), qsTr("All files (*)")]
+        nameFilters: [qsTr("Models and projects (*.stl *.STL *.rtproj *.rfproj)"), qsTr("STL files (*.stl *.STL)"),
+                      qsTr("ResinTinker projects (*.rtproj *.rfproj)"), qsTr("All files (*)")]
         fileMode: FileDialog.OpenFiles
         onAccepted: window.openFiles(selectedFiles)
     }

@@ -1,8 +1,11 @@
 # ResinTinker
 
-[![CI](https://github.com/deepfoundry/ResinTinker/actions/workflows/ci.yml/badge.svg)](https://github.com/deepfoundry/ResinTinker/actions/workflows/ci.yml)
+[![CI](https://github.com/DeepFoundry/ResinTinker/actions/workflows/ci.yml/badge.svg)](https://github.com/DeepFoundry/ResinTinker/actions/workflows/ci.yml)
 
 A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
+
+Formerly **ResinForge** (up to 0.1.0-alpha.5): its settings, profiles and `.rfproj` projects are taken over on the
+first start.
 
 > Status: early development. Not usable yet.
 
@@ -26,7 +29,7 @@ more output formats will follow.
 
 ## Download
 
-Pre-release builds are on the [Releases](https://github.com/deepfoundry/ResinTinker/releases) page:
+Pre-release builds are on the [Releases](https://github.com/DeepFoundry/ResinTinker/releases) page:
 
 - **Linux (x86_64):** `ResinTinker-<version>-x86_64.AppImage` — make it executable (`chmod +x`) and run it. Needs
   glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or newer, current Arch); runs natively on Wayland and on

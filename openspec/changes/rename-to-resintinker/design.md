@@ -46,11 +46,11 @@
    `ResinTinker`. Registry: `.rtproj` and `.rfproj` → `ResinTinker.Project`; the old `ResinForge.Project` key is
    deleted on install so the association does not point to a stale ProgID.
 8. **Arch PKGBUILD**: `pkgname=resintinker`, `replaces=(resinforge)`, `conflicts=(resinforge)`.
-9. **Repository move** (user's step): create the `deepfoundry` org, transfer `ResinForge/ResinForge` to it, rename to
+9. **Repository move** (user's step): create the `DeepFoundry` org, transfer `ResinForge/ResinForge` to it, rename to
    `ResinTinker`. The app id follows the GitHub pattern `io.github.<org>.<app>`, hence
    `io.github.deepfoundry.ResinTinker`. Keep the empty `ResinForge` org: transferred-repository redirects stay valid as long as the old path
    is not reused, and holding the org prevents anyone else from taking it. Links in the code (About, metainfo,
-   README) point to `github.com/deepfoundry/ResinTinker`.
+   README) point to `github.com/DeepFoundry/ResinTinker`.
 10. **Version**: the next tag is `v0.1.0-alpha.6`; its metainfo release entry says "Renamed from ResinForge".
 
 ## Risks

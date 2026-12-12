@@ -222,15 +222,24 @@ QString ProjectController::displayName() const
     return m_filePath.isEmpty() ? tr("Untitled") : QFileInfo(m_filePath).completeBaseName();
 }
 
+namespace {
+// .rtproj, or .rfproj from ResinForge (before the rename).
+bool hasProjectExtension(const QString& path)
+{
+    return path.endsWith(QStringLiteral(".rtproj"), Qt::CaseInsensitive) ||
+           path.endsWith(QStringLiteral(".rfproj"), Qt::CaseInsensitive);
+}
+} // namespace
+
 bool ProjectController::isProjectFile(const QUrl& url)
 {
-    return localPath(url).endsWith(QStringLiteral(".rtproj"), Qt::CaseInsensitive);
+    return hasProjectExtension(localPath(url));
 }
 
 QString ProjectController::suggestedFileName() const
 {
     if (!m_filePath.isEmpty()) {
-        return QFileInfo(m_filePath).fileName();
+        return QFileInfo(m_filePath).completeBaseName() + QStringLiteral(".rtproj"); // .rfproj files are saved as .rtproj
     }
     const auto& objs = m_scene->scene().objects();
     const QString base = objs.empty()
@@ -591,7 +600,7 @@ bool ProjectController::save()
 void ProjectController::saveAs(const QUrl& url)
 {
     QString path = localPath(url);
-    if (!path.endsWith(QStringLiteral(".rtproj"), Qt::CaseInsensitive)) {
+    if (!hasProjectExtension(path)) {
         path += QStringLiteral(".rtproj");
     }
     startSave(path, Kind::Save);
@@ -600,7 +609,7 @@ void ProjectController::saveAs(const QUrl& url)
 void ProjectController::saveBundle(const QUrl& url)
 {
     QString path = localPath(url);
-    if (!path.endsWith(QStringLiteral(".rtproj"), Qt::CaseInsensitive)) {
+    if (!hasProjectExtension(path)) {
         path += QStringLiteral(".rtproj");
     }
     startSave(path, Kind::Bundle);

@@ -141,6 +141,9 @@ GitHub Actions, `.github/workflows/ci.yml`. All actions are pinned by commit SHA
   Display units: `src/core/units.hpp` (mm/inch, mm/s/mm/min, steps); `Preferences` converts for QML and
   `NumberField.unitKind` ("length"/"speed") shows and takes the display unit — values stay mm and mm/s everywhere.
   Navigation settings structs and the input → camera mapping live in `src/core` (`navigation.hpp`).
+  The project was called ResinForge up to 0.1.0-alpha.5: `settings/legacy.hpp` copies its settings, profiles and
+  recovery copy on the first start; `.rfproj`, the `resinforge-project` format and `resinforge.` INI lines are
+  still read. Keep these until 1.0.
 - `src/core/scene.hpp` — models on the plate (ids, shared meshes, selection, snapshot undo/redo, bounds cache);
   `layout.hpp` — free-spot search and row arrangement.
 - `src/core/printer.hpp` — printer profile (screen, build height, output format, unsupported resin options with the

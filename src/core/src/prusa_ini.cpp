@@ -15,11 +15,13 @@ namespace resintinker::core {
 namespace {
 
 constexpr std::string_view kExtPrefix = "resintinker.";
+constexpr std::string_view kLegacyExtPrefix = "resinforge."; // files exported before the rename (ResinForge)
 
 struct Section
 {
     std::map<std::string, std::string> keys;
-    std::map<std::string, std::string> ext; // resintinker.* without the prefix
+    std::map<std::string, std::string> ext; // resintinker.* (or legacy resinforge.*) without the prefix
+    std::set<std::string> extCurrent;       // keys set by a resintinker.* line
     std::vector<std::string> order;         // key order, for reporting
 };
 
@@ -167,11 +169,18 @@ Parsed parse(std::string_view text)
         }
         if (line.front() == ';' || line.front() == '#') {
             std::string_view body = trim(line.substr(1));
-            if (body.substr(0, kExtPrefix.size()) == kExtPrefix) {
-                const auto eq = body.find('=');
-                if (eq != std::string_view::npos) {
-                    current->ext[std::string(trim(body.substr(kExtPrefix.size(), eq - kExtPrefix.size())))] =
-                        unescape(trim(body.substr(eq + 1)));
+            const bool isCurrent = body.substr(0, kExtPrefix.size()) == kExtPrefix;
+            const bool legacy = body.substr(0, kLegacyExtPrefix.size()) == kLegacyExtPrefix;
+            const auto eq = body.find('=');
+            if ((isCurrent || legacy) && eq != std::string_view::npos) {
+                const std::size_t n = isCurrent ? kExtPrefix.size() : kLegacyExtPrefix.size();
+                const std::string key(trim(body.substr(n, eq - n)));
+                // A current line wins over a legacy one, whatever their order.
+                if (isCurrent || !current->extCurrent.contains(key)) {
+                    current->ext[key] = unescape(trim(body.substr(eq + 1)));
+                }
+                if (isCurrent) {
+                    current->extCurrent.insert(key);
                 }
             }
             continue;

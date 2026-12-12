@@ -24,8 +24,8 @@ AppVersion={#AppVersion}
 AppVerName=ResinTinker {#AppVersion}
 VersionInfoVersion={#NumericVersion}
 AppPublisher=ResinTinker contributors
-AppPublisherURL=https://github.com/deepfoundry/ResinTinker
-AppSupportURL=https://github.com/deepfoundry/ResinTinker/issues
+AppPublisherURL=https://github.com/DeepFoundry/ResinTinker
+AppSupportURL=https://github.com/DeepFoundry/ResinTinker/issues
 DefaultDirName={autopf}\ResinTinker
 DefaultGroupName=ResinTinker
 DisableProgramGroupPage=yes
@@ -49,6 +49,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; Upgrading a ResinForge installation (same AppId, same folder): remove the old executable and shortcuts.
+Type: files; Name: "{app}\resinforge.exe"
+Type: files; Name: "{autoprograms}\ResinForge.lnk"
+Type: files; Name: "{autodesktop}\ResinForge.lnk"
+
 [Icons]
 Name: "{autoprograms}\ResinTinker"; Filename: "{app}\resintinker.exe"
 Name: "{autodesktop}\ResinTinker"; Filename: "{app}\resintinker.exe"; Tasks: desktopicon
@@ -60,6 +66,11 @@ Root: HKA; Subkey: "Software\Classes\ResinTinker.Project"; ValueType: string; Va
 Root: HKA; Subkey: "Software\Classes\ResinTinker.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\resintinker.exe,0"
 Root: HKA; Subkey: "Software\Classes\ResinTinker.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\resintinker.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\Applications\resintinker.exe\SupportedTypes"; ValueType: string; ValueName: ".rtproj"; ValueData: ""; Flags: uninsdeletekey
+; Projects saved by ResinForge (the name up to 0.1.0-alpha.5) open in ResinTinker too; its old registration goes.
+Root: HKA; Subkey: "Software\Classes\.rfproj"; ValueType: string; ValueName: ""; ValueData: "ResinTinker.Project"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Applications\resintinker.exe\SupportedTypes"; ValueType: string; ValueName: ".rfproj"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\ResinForge.Project"; ValueType: none; Flags: deletekey
+Root: HKA; Subkey: "Software\Classes\Applications\resinforge.exe"; ValueType: none; Flags: deletekey
 Root: HKA; Subkey: "Software\Classes\Applications\resintinker.exe\SupportedTypes"; ValueType: string; ValueName: ".stl"; ValueData: ""
 
 [Run]

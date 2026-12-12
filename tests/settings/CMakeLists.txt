@@ -1,3 +1,3 @@
-add_executable(resintinker_settings_tests settingsstore_test.cpp printerprofilestore_test.cpp resinprofilestore_test.cpp supportprofilestore_test.cpp)
+add_executable(resintinker_settings_tests settingsstore_test.cpp printerprofilestore_test.cpp resinprofilestore_test.cpp supportprofilestore_test.cpp legacy_test.cpp)
 target_link_libraries(resintinker_settings_tests PRIVATE resintinker::settings_store resintinker::settings GTest::gtest_main)
 gtest_discover_tests(resintinker_settings_tests DISCOVERY_MODE PRE_TEST)

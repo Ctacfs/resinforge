@@ -9,17 +9,18 @@
 
 ## 2. Compatibility
 
-- [ ] 2.1 Project open accepts `.rfproj` and `resinforge-project`; Save keeps an `.rfproj` path; Save As and new
+- [x] 2.1 Project open accepts `.rfproj` and `resinforge-project`; Save keeps an `.rfproj` path; Save As and new
       projects use `.rtproj`; recovery offers a copied `recovery.rfproj`; file filters list both; tests.
-- [ ] 2.2 INI import reads `resinforge.` and `resintinker.` lines (new wins); tests for printers and resins.
-- [ ] 2.3 `migrateFromResinForge` (settings keys, profiles, recovery; once; skipped with `--config`/`--profiles-dir`);
+- [x] 2.2 INI import reads `resinforge.` and `resintinker.` lines (new wins); tests for printers and resins.
+- [x] 2.3 `migrateFromResinForge` (settings keys, profiles, recovery; once; skipped with `--config`/`--profiles-dir`);
       unit tests; called from `main()`.
-- [ ] 2.4 Packaging: metainfo `<replaces>` and the alpha.6 release entry, MIME globs for both extensions, Windows
-      associations and removal of the old ProgID, PKGBUILD `replaces`/`conflicts`; release workflow dry run.
+- [x] 2.4 Packaging: metainfo `<replaces>`, MIME globs for both extensions, Windows
+      associations, removal of the old ProgID and executable, PKGBUILD `replaces`/`conflicts`; release workflow
+      dry run (the alpha.6 release entry comes with the version bump).
 
 ## 3. Verify
 
 - [ ] 3.1 Both full suites; GUI self-tests pass under the new names.
 - [ ] 3.2 Manual check: first start with the user's ResinForge settings and profiles (copied, ResinForge untouched),
       open `leaf.rfproj`, save, Save As suggests `.rtproj`.
-- [ ] 3.3 User: create the `deepfoundry` organization and transfer/rename the repository after the merge.
+- [x] 3.3 User: create the `DeepFoundry` organization and transfer/rename the repository after the merge.

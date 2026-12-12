@@ -24,7 +24,7 @@ free everywhere we checked: GitHub organization, `.com/.org/.io/.app` domains, s
   `resinforge`.
 - **Code**: C++ namespace and include directory `resintinker`, CMake project, targets and options `RESINTINKER_*`,
   QML module `ResinTinker`, test and tool names, CI and release workflows.
-- **Repository**: the user creates the `deepfoundry` GitHub organization (home for this and coming DIY projects in
+- **Repository**: the user creates the `DeepFoundry` GitHub organization (home for this and coming DIY projects in
   the same dwarven theme) and transfers the repository there under the name `ResinTinker`; the `ResinForge`
   organization is kept empty so that nobody can take the name and GitHub's redirects of old links keep working.
 - Next release after the merge: `0.1.0-alpha.6`.
@@ -60,5 +60,5 @@ No networking is added or changed.
 - Almost every file mentions the name (≈170 files); the change is mechanical apart from the compatibility parts.
 - Users of 0.1.0-alpha.5 and earlier: settings and profiles are carried over; old project files open; the Arch
   package and the Windows installer upgrade cleanly; the AppImage is a new file name.
-- The user's own steps: create the `deepfoundry` organization and transfer and rename the repository (after the PR
+- The user's own steps: create the `DeepFoundry` organization and transfer and rename the repository (after the PR
   is merged, before tagging the next release).

@@ -141,6 +141,21 @@ TEST(Project, RefusesNewerFormatAndOtherFiles)
     EXPECT_FALSE(fromJson(QByteArray("[1,2"), doc, &error));
 }
 
+TEST(Project, OpensResinForgeProjects)
+{
+    // Projects saved before the rename name their format "resinforge-project".
+    QJsonObject o = QJsonDocument::fromJson(toJson(sampleDoc())).object();
+    EXPECT_EQ(o.value(QStringLiteral("format")).toString(), QStringLiteral("resintinker-project"));
+    o.insert(QStringLiteral("format"), QStringLiteral("resinforge-project"));
+    ProjectDoc doc;
+    QString error;
+    ASSERT_TRUE(fromJson(QJsonDocument(o).toJson(), doc, &error)) << error.toStdString();
+    EXPECT_EQ(doc.models.size(), sampleDoc().models.size());
+    // Saved again, it is a ResinTinker project.
+    EXPECT_EQ(QJsonDocument::fromJson(toJson(doc)).object().value(QStringLiteral("format")).toString(),
+              QStringLiteral("resintinker-project"));
+}
+
 TEST(Project, UnknownKeysAreIgnored)
 {
     QJsonObject o = QJsonDocument::fromJson(toJson(sampleDoc())).object();

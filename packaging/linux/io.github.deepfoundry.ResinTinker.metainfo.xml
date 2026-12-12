@@ -13,12 +13,16 @@
     </p>
   </description>
   <launchable type="desktop-id">io.github.deepfoundry.ResinTinker.desktop</launchable>
-  <url type="homepage">https://github.com/deepfoundry/ResinTinker</url>
-  <url type="bugtracker">https://github.com/deepfoundry/ResinTinker/issues</url>
-  <developer id="io.github.resintinker">
+  <url type="homepage">https://github.com/DeepFoundry/ResinTinker</url>
+  <url type="bugtracker">https://github.com/DeepFoundry/ResinTinker/issues</url>
+  <developer id="io.github.deepfoundry">
     <name>ResinTinker contributors</name>
   </developer>
   <content_rating type="oars-1.1"/>
+  <!-- The application was called ResinForge up to 0.1.0-alpha.5. -->
+  <replaces>
+    <id>io.github.ResinForge.ResinForge</id>
+  </replaces>
   <provides>
     <binary>resintinker</binary>
     <mediatype>application/x-resintinker-project</mediatype>

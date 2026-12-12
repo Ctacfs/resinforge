@@ -4,6 +4,7 @@
     <comment>ResinTinker project</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.rtproj"/>
+    <glob pattern="*.rfproj"/> <!-- projects saved by ResinForge, the former name -->
     <icon name="io.github.deepfoundry.ResinTinker"/>
   </mime-type>
 </mime-info>
