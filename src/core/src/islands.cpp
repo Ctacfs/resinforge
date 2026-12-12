@@ -1,11 +1,11 @@
-#include "resinforge/core/islands.hpp"
+#include "resintinker/core/islands.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <numeric>
 #include <thread>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 namespace {
 
@@ -217,4 +217,4 @@ std::vector<Island> findIslands(const SliceResult& slice, const IslandOptions& o
     return out;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

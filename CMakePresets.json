@@ -14,7 +14,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "RESINFORGE_SANITIZERS": "ON"
+        "RESINTINKER_SANITIZERS": "ON"
       }
     },
     {

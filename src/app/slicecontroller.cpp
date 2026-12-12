@@ -4,7 +4,7 @@
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
-#include "resinforge/core/formats/registry.hpp"
+#include "resintinker/core/formats/registry.hpp"
 #include "scenecontroller.h"
 #include "supportcontroller.h"
 
@@ -21,7 +21,7 @@
 #include <chrono>
 #include <cmath>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 SliceController* s_instance = nullptr;

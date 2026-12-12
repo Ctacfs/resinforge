@@ -1,12 +1,12 @@
-#include "resinforge/core/formats/registry.hpp"
+#include "resintinker/core/formats/registry.hpp"
 
-#include "resinforge/core/formats/anycubic.hpp"
-#include "resinforge/core/formats/ctb.hpp"
+#include "resintinker/core/formats/anycubic.hpp"
+#include "resintinker/core/formats/ctb.hpp"
 
 #include <algorithm>
 #include <cctype>
 
-namespace resinforge::core::formats {
+namespace resintinker::core::formats {
 namespace {
 
 class AnycubicWriter final : public FormatWriter
@@ -137,4 +137,4 @@ PrinterProfile effectivePrinter(const PrinterProfile& printer)
     return p;
 }
 
-} // namespace resinforge::core::formats
+} // namespace resintinker::core::formats

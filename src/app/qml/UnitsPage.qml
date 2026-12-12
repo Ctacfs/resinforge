@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Display units. Profiles, projects and exported files always keep millimeters and mm/s.
 ScrollView {

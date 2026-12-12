@@ -3,8 +3,8 @@
 #include "backgroundwork.h"
 #include "preferences.h"
 #include "printercontroller.h"
-#include "resinforge/core/slicer.hpp"
-#include "resinforge/core/support.hpp"
+#include "resintinker/core/slicer.hpp"
+#include "resintinker/core/support.hpp"
 #include "resultmarkers.h"
 #include "scenecontroller.h"
 #include "viewportitem.h"
@@ -19,7 +19,7 @@
 #include <stop_token>
 #include <thread>
 
-namespace core = resinforge::core;
+namespace core = resintinker::core;
 
 namespace {
 HollowController* s_instance = nullptr;

@@ -3,7 +3,7 @@
 
 #include "mesh_generators.hpp"
 
-#include "resinforge/core/stl.hpp"
+#include "resintinker/core/stl.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,13 +12,13 @@
 #include <filesystem>
 #include <fstream>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 TEST(StlPerf, ReadOneMillionTriangleBinary)
 {
-    const Mesh src = resinforge::test::makeSphere(1'000'000);
+    const Mesh src = resintinker::test::makeSphere(1'000'000);
     ASSERT_GE(src.triangleCount(), 1'000'000u);
-    const auto path = std::filesystem::temp_directory_path() / "resinforge_perf_1m.stl";
+    const auto path = std::filesystem::temp_directory_path() / "resintinker_perf_1m.stl";
     {
         const auto data = writeBinaryStl(src);
         std::ofstream(path, std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size()));

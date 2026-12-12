@@ -14,7 +14,7 @@
 #include <rhi/qshader.h>
 #include <vector>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 
@@ -577,7 +577,7 @@ void ViewportRenderer::render(QRhiCommandBuffer* cb)
     rub->updateDynamicBuffer(m_flatUbuf.get(), 0, 64, vp.constData());
     const float flatParams[4] = {1.0f, 0.0f, 0.0f, 0.0f};
     rub->updateDynamicBuffer(m_flatUbuf.get(), 64, 16, flatParams);
-    const float plateAlpha = m_viewSettings.alpha(resinforge::core::ViewCategory::Plate);
+    const float plateAlpha = m_viewSettings.alpha(resintinker::core::ViewCategory::Plate);
     rub->updateDynamicBuffer(m_plateUbuf.get(), 0, 64, vp.constData());
     const float plateParams[4] = {plateAlpha, 0.0f, 0.0f, 0.0f};
     rub->updateDynamicBuffer(m_plateUbuf.get(), 64, 16, plateParams);

@@ -1,8 +1,8 @@
-#include "resinforge/core/printstats.hpp"
+#include "resintinker/core/printstats.hpp"
 
 #include <algorithm>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 double layerExposure(const ResinProfile& r, int layer)
 {
@@ -86,4 +86,4 @@ PrintStats computeStats(const ResinProfile& r, const std::vector<double>& areas,
     return s;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

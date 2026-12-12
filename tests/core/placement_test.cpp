@@ -1,6 +1,6 @@
 #include "mesh_generators.hpp"
-#include "resinforge/core/history.hpp"
-#include "resinforge/core/placement.hpp"
+#include "resintinker/core/history.hpp"
+#include "resintinker/core/placement.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -11,19 +11,19 @@
 #include <random>
 #include <vector>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
-#define RESINFORGE_HAS_ASAN 1
+#define RESINTINKER_HAS_ASAN 1
 #endif
 #endif
-#ifndef RESINFORGE_HAS_ASAN
-#define RESINFORGE_HAS_ASAN 0
+#ifndef RESINTINKER_HAS_ASAN
+#define RESINTINKER_HAS_ASAN 0
 #endif
 
 namespace {
-using resinforge::test::onCi;
+using resintinker::test::onCi;
 } // namespace
 
 namespace {
@@ -213,7 +213,7 @@ TEST(Placement, ClampLimitsValues)
 
 TEST(Bounds, MatchesNaiveReferenceOnLargeMesh)
 {
-    const Mesh mesh = resinforge::test::makeSphere(300'000, 25.0f);
+    const Mesh mesh = resintinker::test::makeSphere(300'000, 25.0f);
     const auto& pos = mesh.positions();
     const Mat3d l = Mat3d::scale({1.2, 0.7, 2.0}) * rotationFromEuler({33, -12, 71});
     const Boundsd fast = transformedBounds(pos, l);
@@ -252,7 +252,7 @@ TEST(Volume, Violations)
 
 TEST(BoundsPerf, TwoMillionTriangles)
 {
-    const Mesh mesh = resinforge::test::makeSphere(2'000'000);
+    const Mesh mesh = resintinker::test::makeSphere(2'000'000);
     const Mat3d l = rotationFromEuler({30, 40, 50});
     (void)transformedBounds(mesh.positions(), l); // warm up
     double best = 1e9;
@@ -266,7 +266,7 @@ TEST(BoundsPerf, TwoMillionTriangles)
     std::printf("[ perf ] transformedBounds: %zu triangles in %.2f ms (best of 5)\n", mesh.triangleCount(),
                 best);
     RecordProperty("bounds_ms", std::to_string(best));
-#if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__) && !RESINFORGE_HAS_ASAN
+#if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__) && !RESINTINKER_HAS_ASAN
     if (!onCi()) {             // speed budgets are checked locally, not on shared CI runners
         EXPECT_LT(best, 50.0); // budget is 5 ms on the reference machine
     }

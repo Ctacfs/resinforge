@@ -1,9 +1,9 @@
-#include "resinforge/settings/supportprofilestore.hpp"
+#include "resintinker/settings/supportprofilestore.hpp"
 
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
-using namespace resinforge;
+using namespace resintinker;
 using settings::SupportProfileStore;
 
 TEST(SupportProfileStore, BuiltinsExportImportAndValidation)

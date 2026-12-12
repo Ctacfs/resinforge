@@ -1,9 +1,9 @@
-#include "resinforge/core/navigation.hpp"
+#include "resintinker/core/navigation.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 float clampFactor(float v, float lo, float hi, float fallback)
 {
@@ -95,4 +95,4 @@ MouseAction mouseActionFor(MouseButton button, bool shift, const MouseSettings& 
     return MouseAction::None;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

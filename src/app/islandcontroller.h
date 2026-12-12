@@ -4,8 +4,8 @@
 // printer or resin change, slices everything in a worker and finds islands. Runs only in the Supports mode
 // while the View setting is on. Created in main(); not default-constructible so QML uses this instance.
 
-#include "resinforge/core/islands.hpp"
-#include "resinforge/core/markers.hpp"
+#include "resintinker/core/islands.hpp"
+#include "resintinker/core/markers.hpp"
 #include "slicecontroller.h"
 
 #include <QObject>
@@ -49,10 +49,10 @@ public:
     int slicesReused() const { return m_slicesReused; }
     bool stale() const { return !m_checked && !m_islands.empty(); }
     // Marker positions with the models' current transforms (markers of removed models are dropped).
-    std::vector<resinforge::core::Vec3d> markerPositions() const;
+    std::vector<resintinker::core::Vec3d> markerPositions() const;
     int count() const { return static_cast<int>(m_islands.size()); }
     QVariantList islandList() const;
-    const std::vector<resinforge::core::Island>& islands() const { return m_islands; }
+    const std::vector<resintinker::core::Island>& islands() const { return m_islands; }
 
     // Centers the view on island `index` (the viewport handles focusRequested).
     Q_INVOKABLE void focus(int index);
@@ -71,8 +71,8 @@ private:
     struct Job;
     void schedule();
     void start();
-    void finish(Job* job, std::vector<resinforge::core::Island> islands,
-                std::shared_ptr<const resinforge::core::SliceResult> slice);
+    void finish(Job* job, std::vector<resintinker::core::Island> islands,
+                std::shared_ptr<const resintinker::core::SliceResult> slice);
     void cancel();
     void clear();
 
@@ -84,11 +84,11 @@ private:
     std::vector<std::shared_ptr<Job>> m_retired;
     SliceController::Fingerprint m_resultFingerprint;
     // The last slice of the scene: a min size change (or Islands off/on) re-runs only the detection.
-    std::shared_ptr<const resinforge::core::SliceResult> m_slice;
+    std::shared_ptr<const resintinker::core::SliceResult> m_slice;
     SliceController::Fingerprint m_sliceFingerprint;
     int m_resultMinPixels = -1;
     bool m_checked = false;
-    std::vector<resinforge::core::Island> m_islands;
-    std::vector<resinforge::core::AnchoredMarker> m_anchors; // per island
+    std::vector<resintinker::core::Island> m_islands;
+    std::vector<resintinker::core::AnchoredMarker> m_anchors; // per island
     int m_slicesReused = 0;
 };

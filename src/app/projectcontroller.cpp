@@ -5,7 +5,7 @@
 #include "printercontroller.h"
 #include "resincontroller.h"
 #include "slicecontroller.h"
-#include "resinforge/core/stl.hpp"
+#include "resintinker/core/stl.hpp"
 #include "viewportitem.h"
 
 #include <QCoreApplication>
@@ -22,11 +22,11 @@
 #include <future>
 #include <map>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 ProjectController* s_instance = nullptr;
-const QString kRecoveryName = QStringLiteral("recovery.rfproj");
+const QString kRecoveryName = QStringLiteral("recovery.rtproj");
 const QString kRecentKey = QStringLiteral("recentProjects");
 constexpr int kMaxRecent = 30;     // kept (Home screen)
 constexpr int kMenuRecent = 10;    // shown in File → Open Recent
@@ -159,7 +159,7 @@ ProjectController::ProjectController(SceneController* scene, PrinterController* 
                 }
             }
         } else {
-            qInfo("recovery: another ResinForge instance holds %s; recovery copies are disabled for this one",
+            qInfo("recovery: another ResinTinker instance holds %s; recovery copies are disabled for this one",
                   qPrintable(m_recoveryDir));
         }
     }
@@ -224,7 +224,7 @@ QString ProjectController::displayName() const
 
 bool ProjectController::isProjectFile(const QUrl& url)
 {
-    return localPath(url).endsWith(QStringLiteral(".rfproj"), Qt::CaseInsensitive);
+    return localPath(url).endsWith(QStringLiteral(".rtproj"), Qt::CaseInsensitive);
 }
 
 QString ProjectController::suggestedFileName() const
@@ -236,7 +236,7 @@ QString ProjectController::suggestedFileName() const
     const QString base = objs.empty()
                              ? QStringLiteral("project")
                              : QFileInfo(QString::fromStdString(objs.front().name)).completeBaseName();
-    return base + QStringLiteral(".rfproj");
+    return base + QStringLiteral(".rtproj");
 }
 
 void ProjectController::setMessage(const QString& text, bool error)
@@ -419,7 +419,7 @@ void ProjectController::startSave(const QString& path, Kind kind)
         const QString dir = QFileInfo(snap->path).absolutePath();
         const bool bundle = snap->kind == Kind::Bundle;
         project::ProjectDoc doc;
-        doc.appVersion = QStringLiteral("ResinForge " RESINFORGE_VERSION);
+        doc.appVersion = QStringLiteral("ResinTinker " RESINTINKER_VERSION);
         doc.printer = snap->printer;
         doc.resin = snap->resin;
         doc.resinStoredChecksum = snap->resinStored;
@@ -591,8 +591,8 @@ bool ProjectController::save()
 void ProjectController::saveAs(const QUrl& url)
 {
     QString path = localPath(url);
-    if (!path.endsWith(QStringLiteral(".rfproj"), Qt::CaseInsensitive)) {
-        path += QStringLiteral(".rfproj");
+    if (!path.endsWith(QStringLiteral(".rtproj"), Qt::CaseInsensitive)) {
+        path += QStringLiteral(".rtproj");
     }
     startSave(path, Kind::Save);
 }
@@ -600,8 +600,8 @@ void ProjectController::saveAs(const QUrl& url)
 void ProjectController::saveBundle(const QUrl& url)
 {
     QString path = localPath(url);
-    if (!path.endsWith(QStringLiteral(".rfproj"), Qt::CaseInsensitive)) {
-        path += QStringLiteral(".rfproj");
+    if (!path.endsWith(QStringLiteral(".rtproj"), Qt::CaseInsensitive)) {
+        path += QStringLiteral(".rtproj");
     }
     startSave(path, Kind::Bundle);
 }

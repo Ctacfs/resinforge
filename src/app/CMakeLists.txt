@@ -12,12 +12,12 @@ if(QT_KNOWN_POLICY_QTP0004)
     qt_policy(SET QTP0004 NEW)
 endif()
 
-qt_add_executable(resinforge
+qt_add_executable(resintinker
     main.cpp
 )
 
-qt_add_qml_module(resinforge
-    URI ResinForge
+qt_add_qml_module(resintinker
+    URI ResinTinker
     VERSION 1.0
     QML_FILES
         qml/Main.qml
@@ -76,7 +76,7 @@ qt_add_qml_module(resinforge
         selftest.h selftest.cpp
 )
 
-qt_add_shaders(resinforge "resinforge_shaders"
+qt_add_shaders(resintinker "resintinker_shaders"
     PREFIX "/shaders"
     BASE shaders
     FILES
@@ -87,42 +87,42 @@ qt_add_shaders(resinforge "resinforge_shaders"
         shaders/flat.frag
 )
 
-target_link_libraries(resinforge PRIVATE
+target_link_libraries(resintinker PRIVATE
     Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent
-    resinforge::core resinforge::input resinforge::settings_store resinforge::project resinforge::settings)
+    resintinker::core resintinker::input resintinker::settings_store resintinker::project resintinker::settings)
 if(WIN32)
-    target_link_libraries(resinforge PRIVATE psapi)
+    target_link_libraries(resintinker PRIVATE psapi)
 endif()
 
-set_target_properties(resinforge PROPERTIES
+set_target_properties(resintinker PROPERTIES
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
-    OUTPUT_NAME resinforge)
+    OUTPUT_NAME resintinker)
 
-target_compile_definitions(resinforge PRIVATE RESINFORGE_VERSION="${RESINFORGE_FULL_VERSION}")
+target_compile_definitions(resintinker PRIVATE RESINTINKER_VERSION="${RESINTINKER_FULL_VERSION}")
 
 # Window icon (all platforms) and, on Windows, the executable's icon and version information.
-qt_add_resources(resinforge "app_icon"
+qt_add_resources(resintinker "app_icon"
     PREFIX "/icons"
     BASE "${PROJECT_SOURCE_DIR}/packaging/icons"
-    FILES "${PROJECT_SOURCE_DIR}/packaging/icons/${RESINFORGE_APP_ID}-256.png")
-qt_add_resources(resinforge "about"
+    FILES "${PROJECT_SOURCE_DIR}/packaging/icons/${RESINTINKER_APP_ID}-256.png")
+qt_add_resources(resintinker "about"
     PREFIX "/about"
     BASE "${PROJECT_SOURCE_DIR}/packaging"
     FILES "${PROJECT_SOURCE_DIR}/packaging/THIRD-PARTY-NOTICES.txt")
 if(WIN32)
-    set(RESINFORGE_ICO "${PROJECT_SOURCE_DIR}/packaging/icons/resinforge.ico")
-    configure_file("${PROJECT_SOURCE_DIR}/packaging/windows/resinforge.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/resinforge.rc"
+    set(RESINTINKER_ICO "${PROJECT_SOURCE_DIR}/packaging/icons/resintinker.ico")
+    configure_file("${PROJECT_SOURCE_DIR}/packaging/windows/resintinker.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/resintinker.rc"
                    @ONLY)
-    target_sources(resinforge PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/resinforge.rc")
+    target_sources(resintinker PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/resintinker.rc")
 endif()
 
-install(TARGETS resinforge
+install(TARGETS resintinker
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     BUNDLE DESTINATION .)
 
 if(MSVC)
     # C4702 (unreachable code) is reported inside Qt headers (qmetatype.h, qvariant.h) when compiling the
     # C++ that qmlcachegen generates; /external:W0 does not cover this back-end warning.
-    target_compile_options(resinforge PRIVATE /wd4702)
+    target_compile_options(resintinker PRIVATE /wd4702)
 endif()

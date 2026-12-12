@@ -1,10 +1,10 @@
-#include "resinforge/settings/printerprofilestore.hpp"
+#include "resintinker/settings/printerprofilestore.hpp"
 
 #include <QJsonArray>
 
 #include <algorithm>
 
-namespace resinforge::settings {
+namespace resintinker::settings {
 
 namespace {
 std::string str(const QJsonObject& o, const char* key)
@@ -104,4 +104,4 @@ void PrinterTraits::read(const QJsonObject& o, core::PrinterProfile& p)
     }
 }
 
-} // namespace resinforge::settings
+} // namespace resintinker::settings

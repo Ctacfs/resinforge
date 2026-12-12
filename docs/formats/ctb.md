@@ -1,6 +1,6 @@
 # Chitu CTB (`.ctb`)
 
-Written by ChiTuBox for printers with a ChiTu board (Elegoo Mars, Phrozen, …). ResinForge writes versions 2–4 and reads
+Written by ChiTuBox for printers with a ChiTu board (Elegoo Mars, Phrozen, …). ResinTinker writes versions 2–4 and reads
 them back; the code is a port of UVtools' `ChituboxFile.cs` and `CtbRleCodec.cs` (AGPL-3.0-or-later, © Tiago Conceição).
 Little-endian, floats are IEEE-754 single precision, speeds in mm/min.
 
@@ -50,7 +50,7 @@ profile's mirroring is applied, as for the Anycubic files.
 
 ChiTuBox stores a non-zero key and XORs every layer's data with a keystream: `init = key * 0x2d83cdac + 0xd8a83423`,
 `k = (layer * 0x1e1530cd + 0xec3d47cd) * init`, each 32-bit little-endian word XOR `k`, then `k += init`; the trailing
-bytes take the low bytes of `k`. Key 0 means "not encrypted": ResinForge writes 0 and its reader undoes the keystream
+bytes take the low bytes of `k`. Key 0 means "not encrypted": ResinTinker writes 0 and its reader undoes the keystream
 when reading ChiTuBox files. Whether every firmware accepts key 0 is checked by printing (open question for the Mars 2
 Pro).
 

@@ -2,7 +2,7 @@
 
 Reference machine: Ryzen 5 7500F (6 cores / 12 threads), release build.
 
-Benchmark: `resinforge_core_tests --gtest_filter=SlicerPerf.*` — UV sphere with 1 M triangles, Ø 50 mm,
+Benchmark: `resintinker_core_tests --gtest_filter=SlicerPerf.*` — UV sphere with 1 M triangles, Ø 50 mm,
 0.05 mm layers (1000 layers), Anycubic Photon Mono 4K (3840 × 2400), anti-aliasing ×4.
 
 | Date | Time | Layer memory | Budget |

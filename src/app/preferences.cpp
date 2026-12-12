@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <QQmlEngine>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 Preferences* s_instance = nullptr;
@@ -496,11 +496,11 @@ QVariantList Preferences::viewModes() const
 
 void Preferences::setViewMode(int category, int mode)
 {
-    if (category < 0 || category >= resinforge::core::kViewCategoryCount || mode < 0 || mode > 2) {
+    if (category < 0 || category >= resintinker::core::kViewCategoryCount || mode < 0 || mode > 2) {
         return;
     }
     auto v = m_view;
-    v.modes[static_cast<std::size_t>(category)] = static_cast<resinforge::core::Visibility>(mode);
+    v.modes[static_cast<std::size_t>(category)] = static_cast<resintinker::core::Visibility>(mode);
     updateView(v);
 }
 
@@ -601,7 +601,7 @@ void Preferences::setViewIslandMinPixels(int value)
     updateView(v);
 }
 
-void Preferences::updateView(resinforge::core::ViewSettings next)
+void Preferences::updateView(resintinker::core::ViewSettings next)
 {
     next.clamp();
     if (next == m_view) {

@@ -2,7 +2,7 @@
 #include "viewportitem.h"
 
 #include "preferences.h"
-#include "resinforge/core/hollow.hpp"
+#include "resintinker/core/hollow.hpp"
 #include "scenecontroller.h"
 
 #include <QCoreApplication>
@@ -16,8 +16,8 @@
 #include <bit>
 #include <functional>
 
-namespace core = resinforge::core;
-using resinforge::settings::SupportProfileStore;
+namespace core = resintinker::core;
+using resintinker::settings::SupportProfileStore;
 
 namespace {
 SupportController* s_instance = nullptr;

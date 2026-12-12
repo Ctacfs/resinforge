@@ -1,10 +1,10 @@
-#include "resinforge/core/printer.hpp"
-#include "resinforge/core/prusa_ini.hpp"
+#include "resintinker/core/printer.hpp"
+#include "resintinker/core/prusa_ini.hpp"
 
 #include <algorithm>
 #include <gtest/gtest.h>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 bool contains(const std::vector<std::string>& v, const std::string& s)
@@ -118,7 +118,7 @@ TEST(PrusaIni, ImportsFlatSlaConfig)
     EXPECT_EQ(p.orientation, ImageOrientation::Portrait);
     EXPECT_EQ(p.model, "SL1");
     EXPECT_NE(p.notes.find("\nPRINTER_MODEL_SL1\n"), std::string::npos);
-    // SL1 archives are not a ResinForge output format: defaulted and reported.
+    // SL1 archives are not a ResinTinker output format: defaulted and reported.
     EXPECT_EQ(p.outputFormat, "pwma");
     EXPECT_EQ(imp.defaulted, std::vector<std::string>{"outputFormat"});
     EXPECT_TRUE(contains(imp.ignoredKeys, "exposure_time"));

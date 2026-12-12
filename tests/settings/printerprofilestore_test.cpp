@@ -1,12 +1,12 @@
-#include "resinforge/settings/printerprofilestore.hpp"
-#include "resinforge/settings/settingsstore.hpp"
+#include "resintinker/settings/printerprofilestore.hpp"
+#include "resintinker/settings/settingsstore.hpp"
 
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
-using namespace resinforge;
+using namespace resintinker;
 using settings::PrinterProfileStore;
 
 namespace {

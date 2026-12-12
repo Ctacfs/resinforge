@@ -1,7 +1,7 @@
 #pragma once
 
-#include "resinforge/core/resin.hpp"
-#include "resinforge/settings/resinprofilestore.hpp"
+#include "resintinker/core/resin.hpp"
+#include "resintinker/settings/resinprofilestore.hpp"
 
 #include <QObject>
 #include <QTimer>
@@ -43,7 +43,7 @@ public:
     static ResinController* create(QQmlEngine*, QJSEngine*);
 
     // What slicing uses.
-    const resinforge::core::ResinProfile& effective() const { return m_effective; }
+    const resintinker::core::ResinProfile& effective() const { return m_effective; }
 
     QVariantList profiles() const;
     QString currentId() const { return m_currentId; }
@@ -55,9 +55,9 @@ public:
     bool modified() const { return !m_pending.isEmpty(); }
     QVariantMap fieldErrors() const { return m_fieldErrors; }
     QStringList warnings() const { return m_store.warnings(); }
-    const resinforge::settings::ResinProfileStore& store() const { return m_store; }
+    const resintinker::settings::ResinProfileStore& store() const { return m_store; }
     // The stored values of the current resin (without pending edits).
-    const resinforge::core::ResinProfile& stored() const;
+    const resintinker::core::ResinProfile& stored() const;
 
     // Pending edits of the current resin are kept (in the settings file) when switching.
     Q_INVOKABLE void select(const QString& id);
@@ -83,15 +83,15 @@ private:
     void loadPending();
     void storePending() const;
     void recompute();
-    static bool apply(resinforge::core::ResinProfile& p, const QString& key, const QVariant& value);
-    static QVariant read(const resinforge::core::ResinProfile& p, const QString& key);
-    QVariantMap result(const resinforge::settings::StoreResult& r) const;
+    static bool apply(resintinker::core::ResinProfile& p, const QString& key, const QVariant& value);
+    static QVariant read(const resintinker::core::ResinProfile& p, const QString& key);
+    QVariantMap result(const resintinker::settings::StoreResult& r) const;
 
-    resinforge::settings::ResinProfileStore m_store;
+    resintinker::settings::ResinProfileStore m_store;
     PrinterController* m_printers;
     Preferences* m_prefs;
     QString m_currentId;
     QVariantMap m_pending; // key -> value
     QVariantMap m_fieldErrors;
-    resinforge::core::ResinProfile m_effective;
+    resintinker::core::ResinProfile m_effective;
 };

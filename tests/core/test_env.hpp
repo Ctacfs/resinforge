@@ -2,7 +2,7 @@
 
 #include <cstdlib>
 
-namespace resinforge::test {
+namespace resintinker::test {
 
 // True on CI runners (GitHub Actions sets CI): speed budgets are checked locally only. MSVC deprecates
 // std::getenv (C4996, an error with warnings as errors), so it uses getenv_s.
@@ -16,4 +16,4 @@ namespace resinforge::test {
 #endif
 }
 
-} // namespace resinforge::test
+} // namespace resintinker::test

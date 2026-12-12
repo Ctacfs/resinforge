@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 ApplicationWindow {
     id: window
@@ -27,7 +27,7 @@ ApplicationWindow {
     width: 1400
     height: 900
     visible: true
-    title: Project.displayName + (Project.modified ? " •" : "") + " — ResinForge " + (appInfo.version || "")
+    title: Project.displayName + (Project.modified ? " •" : "") + " — ResinTinker " + (appInfo.version || "")
 
     // Set once the user chose to close despite unsaved changes (or saved them).
     property bool forceClose: false
@@ -310,7 +310,7 @@ ApplicationWindow {
             title: qsTr("&Help")
             MenuItem {
                 objectName: "aboutMenuItem"
-                text: qsTr("&About ResinForge")
+                text: qsTr("&About ResinTinker")
                 onTriggered: aboutDialog.open()
             }
         }
@@ -385,8 +385,8 @@ ApplicationWindow {
     FileDialog {
         id: fileDialog
         title: qsTr("Open model or project")
-        nameFilters: [qsTr("Models and projects (*.stl *.STL *.rfproj)"), qsTr("STL files (*.stl *.STL)"),
-                      qsTr("ResinForge projects (*.rfproj)"), qsTr("All files (*)")]
+        nameFilters: [qsTr("Models and projects (*.stl *.STL *.rtproj)"), qsTr("STL files (*.stl *.STL)"),
+                      qsTr("ResinTinker projects (*.rtproj)"), qsTr("All files (*)")]
         fileMode: FileDialog.OpenFiles
         onAccepted: window.openFiles(selectedFiles)
     }
@@ -394,8 +394,8 @@ ApplicationWindow {
         id: saveProjectDialog
         title: qsTr("Save project")
         fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("ResinForge projects (*.rfproj)")]
-        defaultSuffix: "rfproj"
+        nameFilters: [qsTr("ResinTinker projects (*.rtproj)")]
+        defaultSuffix: "rtproj"
         onAccepted: Project.saveAs(selectedFile)
         onRejected: window.pendingAction = null
         onVisibleChanged: if (visible) selectedFile = "file:///" + Project.suggestedFileName()
@@ -404,10 +404,10 @@ ApplicationWindow {
         id: bundleDialog
         title: qsTr("Save self-contained bundle")
         fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("ResinForge projects (*.rfproj)")]
-        defaultSuffix: "rfproj"
+        nameFilters: [qsTr("ResinTinker projects (*.rtproj)")]
+        defaultSuffix: "rtproj"
         onAccepted: Project.saveBundle(selectedFile)
-        onVisibleChanged: if (visible) selectedFile = "file:///" + Project.displayName + "-bundle.rfproj"
+        onVisibleChanged: if (visible) selectedFile = "file:///" + Project.displayName + "-bundle.rtproj"
     }
     Connections {
         target: Project
@@ -618,7 +618,7 @@ ApplicationWindow {
                     objectName: "recoveryBanner"
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: Project.recoveryAvailable
-                    text: qsTr("ResinForge did not close normally. Restore the unsaved work (%1)?").arg(Project.recoveryInfo)
+                    text: qsTr("ResinTinker did not close normally. Restore the unsaved work (%1)?").arg(Project.recoveryInfo)
                     actionText: qsTr("Restore")
                     onActionTriggered: window.confirmUnsaved(() => Project.restoreRecovery())
                     onDismissed: Project.discardRecovery()

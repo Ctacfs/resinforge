@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // View block of the left panel: per-category visible / semi-transparent / hidden, the transparency of
 // semi-transparent categories, view commands and the SpaceMouse status. Display only (see openspec "view-panel").
@@ -15,7 +15,7 @@ ColumnLayout {
     spacing: 4
 
     Repeater {
-        // Order matches resinforge::core::ViewCategory.
+        // Order matches resintinker::core::ViewCategory.
         model: [
             { name: "models", label: qsTr("Models") },
             { name: "plate", label: qsTr("Plate") },

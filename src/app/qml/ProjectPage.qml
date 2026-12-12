@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 ScrollView {
     id: page
@@ -41,7 +41,7 @@ ScrollView {
                     Layout.columnSpan: 3
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: qsTr("After an unexpected exit, ResinForge offers to restore the last recovery copy at the next start. Copies are written in the background and removed on a normal exit.")
+                    text: qsTr("After an unexpected exit, ResinTinker offers to restore the last recovery copy at the next start. Copies are written in the background and removed on a normal exit.")
                     opacity: 0.7
                 }
             }

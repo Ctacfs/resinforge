@@ -1,4 +1,4 @@
-add_executable(resinforge_core_tests
+add_executable(resintinker_core_tests
     mesh_generators.hpp
     mesh_test.cpp
     units_test.cpp
@@ -23,6 +23,6 @@ add_executable(resinforge_core_tests
     ctb_test.cpp
     thumbnail_test.cpp
 )
-target_link_libraries(resinforge_core_tests PRIVATE resinforge::core resinforge::settings GTest::gtest_main)
+target_link_libraries(resintinker_core_tests PRIVATE resintinker::core resintinker::settings GTest::gtest_main)
 
-gtest_discover_tests(resinforge_core_tests DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(resintinker_core_tests DISCOVERY_MODE PRE_TEST)

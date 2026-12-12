@@ -1,15 +1,15 @@
 #include "mesh_generators.hpp"
 #include "test_env.hpp"
 
-#include "resinforge/core/thumbnail.hpp"
+#include "resintinker/core/thumbnail.hpp"
 
 #include <gtest/gtest.h>
 
 #include <chrono>
 #include <cstdio>
 
-namespace core = resinforge::core;
-namespace test = resinforge::test;
+namespace core = resintinker::core;
+namespace test = resintinker::test;
 
 namespace {
 

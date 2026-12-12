@@ -12,7 +12,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
-    title: qsTr("About ResinForge")
+    title: qsTr("About ResinTinker")
     width: Math.min(620, parent ? parent.width - 40 : 620)
     height: Math.min(560, parent ? parent.height - 40 : 560)
     standardButtons: Dialog.Close
@@ -23,7 +23,7 @@ Dialog {
         RowLayout {
             spacing: 14
             Image {
-                source: "qrc:/icons/io.github.ResinForge.ResinForge-256.png"
+                source: "qrc:/icons/io.github.deepfoundry.ResinTinker-256.png"
                 sourceSize: Qt.size(72, 72)
                 Layout.preferredWidth: 72
                 Layout.preferredHeight: 72
@@ -32,7 +32,7 @@ Dialog {
                 spacing: 2
                 Label {
                     objectName: "aboutVersion"
-                    text: qsTr("ResinForge %1").arg(root.info.version || "")
+                    text: qsTr("ResinTinker %1").arg(root.info.version || "")
                     font.pixelSize: 20
                     font.bold: true
                 }

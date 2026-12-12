@@ -1,18 +1,18 @@
 find_package(Qt6 6.10 REQUIRED COMPONENTS Core)
 
-add_library(resinforge_settingsstore STATIC
-    include/resinforge/settings/settingsstore.hpp
+add_library(resintinker_settingsstore STATIC
+    include/resintinker/settings/settingsstore.hpp
     src/settingsstore.cpp
-    include/resinforge/settings/profilestore.hpp
+    include/resintinker/settings/profilestore.hpp
     src/profilestore.cpp
-    include/resinforge/settings/printerprofilestore.hpp
+    include/resintinker/settings/printerprofilestore.hpp
     src/printerprofilestore.cpp
-    include/resinforge/settings/resinprofilestore.hpp
+    include/resintinker/settings/resinprofilestore.hpp
     src/resinprofilestore.cpp
-    include/resinforge/settings/supportprofilestore.hpp
+    include/resintinker/settings/supportprofilestore.hpp
     src/supportprofilestore.cpp
 )
-add_library(resinforge::settings_store ALIAS resinforge_settingsstore)
+add_library(resintinker::settings_store ALIAS resintinker_settingsstore)
 
-target_include_directories(resinforge_settingsstore PUBLIC include)
-target_link_libraries(resinforge_settingsstore PUBLIC Qt6::Core resinforge::core PRIVATE resinforge::settings)
+target_include_directories(resintinker_settingsstore PUBLIC include)
+target_link_libraries(resintinker_settingsstore PUBLIC Qt6::Core resintinker::core PRIVATE resintinker::settings)

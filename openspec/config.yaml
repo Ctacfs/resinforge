@@ -5,7 +5,7 @@ context: |
   All artifacts must be written in English.
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
 
-  Project: ResinForge — open-source (AGPL-3.0-or-later) slicer for MSLA resin
+  Project: ResinTinker — open-source (AGPL-3.0-or-later) slicer for MSLA resin
   3D printers, a lightweight alternative to ChituBox / Lychee.
 
   Product principles (apply to every change):

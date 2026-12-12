@@ -1,9 +1,9 @@
 // Generates synthetic binary STL files for manual and performance testing.
-// Usage: resinforge_genmesh [--handle] <min-triangles> <output.stl>
+// Usage: resintinker_genmesh [--handle] <min-triangles> <output.stl>
 //   --handle: add a box sticking out along +X (asymmetric model, e.g. for rotation tests)
 
 #include "mesh_generators.hpp"
-#include "resinforge/core/stl.hpp"
+#include "resintinker/core/stl.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -21,9 +21,9 @@ int main(int argc, char** argv)
         ++argv;
     }
     const auto count = std::strtoull(argv[1], nullptr, 10);
-    const auto mesh = handle ? resinforge::test::makeSphereWithHandle(count, 30.0f)
-                             : resinforge::test::makeSphere(count, 30.0f);
-    const auto data = resinforge::core::writeBinaryStl(mesh);
+    const auto mesh = handle ? resintinker::test::makeSphereWithHandle(count, 30.0f)
+                             : resintinker::test::makeSphere(count, 30.0f);
+    const auto data = resintinker::core::writeBinaryStl(mesh);
     std::ofstream out(argv[2], std::ios::binary);
     out.write(data.data(), static_cast<std::streamsize>(data.size()));
     if (!out) {

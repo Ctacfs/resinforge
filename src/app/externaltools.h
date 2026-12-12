@@ -18,7 +18,7 @@ QString findUvtools(const QString& configured);
 // Of AppImage file names in one folder ("UVtools_linux-x64_6.0.1.AppImage", …), the newest version.
 QString newestAppImage(QStringList names);
 
-// Starts `program` with `arguments` detached from ResinForge. Returns an empty string on success, else the reason.
+// Starts `program` with `arguments` detached from ResinTinker. Returns an empty string on success, else the reason.
 QString startDetached(const QString& program, const QStringList& arguments);
 
 } // namespace ExternalTools

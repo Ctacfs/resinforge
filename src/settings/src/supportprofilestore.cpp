@@ -1,6 +1,6 @@
-#include "resinforge/settings/supportprofilestore.hpp"
+#include "resintinker/settings/supportprofilestore.hpp"
 
-namespace resinforge::settings {
+namespace resintinker::settings {
 
 std::vector<std::pair<QString, core::SupportProfile>> SupportTraits::builtins()
 {
@@ -42,4 +42,4 @@ void SupportTraits::read(const QJsonObject& o, core::SupportProfile& p)
     }
 }
 
-} // namespace resinforge::settings
+} // namespace resintinker::settings

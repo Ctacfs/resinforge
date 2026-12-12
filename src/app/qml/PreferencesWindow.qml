@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Non-modal preferences window: section list on the left, page on the right.
 // Changes are previewed immediately; OK/Apply save them, Cancel (or closing the window) reverts.
@@ -11,7 +11,7 @@ ApplicationWindow {
     property var viewport
 
     objectName: "preferencesWindow"
-    title: qsTr("Preferences — ResinForge")
+    title: qsTr("Preferences — ResinTinker")
     width: 760
     height: 720
     minimumWidth: 600

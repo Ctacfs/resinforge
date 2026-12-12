@@ -1,6 +1,6 @@
-#include "resinforge/core/hollow.hpp"
+#include "resintinker/core/hollow.hpp"
 
-#include "resinforge/core/bvh.hpp"
+#include "resintinker/core/bvh.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -14,7 +14,7 @@
 #include <numeric>
 #include <thread>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 const DrainHole* HollowState::find(HoleId id) const
 {
@@ -1179,4 +1179,4 @@ std::optional<HollowLayerResult> hollowLayers(std::vector<LayerImage>& layers, c
     return result;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

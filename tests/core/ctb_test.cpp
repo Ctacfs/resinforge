@@ -1,9 +1,9 @@
 #include "mesh_generators.hpp"
 
-#include "resinforge/core/formats/ctb.hpp"
-#include "resinforge/core/formats/registry.hpp"
-#include "resinforge/core/printstats.hpp"
-#include "resinforge/core/slicer.hpp"
+#include "resintinker/core/formats/ctb.hpp"
+#include "resintinker/core/formats/registry.hpp"
+#include "resintinker/core/printstats.hpp"
+#include "resintinker/core/slicer.hpp"
 
 #include <cmath>
 #include <stdexcept>
@@ -11,7 +11,7 @@
 
 #include <gtest/gtest.h>
 
-using namespace resinforge;
+using namespace resintinker;
 namespace ctb = core::ctb;
 
 namespace {

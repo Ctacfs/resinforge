@@ -1,9 +1,9 @@
 #pragma once
 
 #include "recentlist.h"
-#include "resinforge/core/printer.hpp"
-#include "resinforge/core/resin.hpp"
-#include "resinforge/project/project.hpp"
+#include "resintinker/core/printer.hpp"
+#include "resintinker/core/resin.hpp"
+#include "resintinker/project/project.hpp"
 #include "scenecontroller.h"
 
 #include <QJsonObject>
@@ -144,8 +144,8 @@ private:
     void setBusy(std::shared_ptr<Job> job);
     void markSaved();
     void updateModified();
-    void restoreProfiles(const resinforge::project::ProjectDoc& doc);
-    void applyResinValues(const resinforge::core::ResinProfile& values);
+    void restoreProfiles(const resintinker::project::ProjectDoc& doc);
+    void applyResinValues(const resintinker::core::ResinProfile& values);
     void setMessage(const QString& text, bool error);
     void addRecent(const QString& path);
     void restartAutosave();
@@ -161,7 +161,7 @@ private:
     QString m_filePath;
     bool m_modified = false;
     bool m_forceModified = false; // restored from a recovery copy
-    resinforge::core::SceneState m_savedState;
+    resintinker::core::SceneState m_savedState;
     std::size_t m_savedMissing = 0;
     QString m_savedPrinter;
     QString m_savedResin; // checksum of the effective values
@@ -176,9 +176,9 @@ private:
 
     // Profile snapshot waiting for the user's choice.
     QVariantList m_profileWarnings;
-    std::optional<resinforge::core::PrinterProfile> m_projectPrinter;
+    std::optional<resintinker::core::PrinterProfile> m_projectPrinter;
     QString m_projectPrinterId;
-    std::optional<resinforge::core::ResinProfile> m_projectResin;
+    std::optional<resintinker::core::ResinProfile> m_projectResin;
     QString m_projectResinId;
 
     // Crash recovery.

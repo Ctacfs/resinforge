@@ -1,5 +1,5 @@
-#include "resinforge/project/project.hpp"
-#include "resinforge/project/zip.hpp"
+#include "resintinker/project/project.hpp"
+#include "resintinker/project/zip.hpp"
 
 #include <QBuffer>
 #include <QDir>
@@ -10,8 +10,8 @@
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
-using namespace resinforge;
-using namespace resinforge::project;
+using namespace resintinker;
+using namespace resintinker::project;
 
 namespace {
 std::vector<char> bytesOf(const std::string& s)

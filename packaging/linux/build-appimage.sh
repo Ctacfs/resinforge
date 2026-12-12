@@ -1,8 +1,8 @@
 #!/bin/sh
-# Builds the ResinForge AppImage from a configured and built CMake build directory.
+# Builds the ResinTinker AppImage from a configured and built CMake build directory.
 #   packaging/linux/build-appimage.sh <build-dir> <version> [output-dir]
 # Uses linuxdeploy + linuxdeploy-plugin-qt (pinned below, checked by SHA-256). Qt is taken from QMAKE (or qmake6 /
-# qmake on PATH). RESINFORGE_TOOLS_DIR caches the downloaded tools between runs.
+# qmake on PATH). RESINTINKER_TOOLS_DIR caches the downloaded tools between runs.
 set -eu
 
 build=$(cd "$1" && pwd)
@@ -10,7 +10,7 @@ version=$2
 out=$(mkdir -p "${3:-.}" && cd "${3:-.}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-app_id=io.github.ResinForge.ResinForge
+app_id=io.github.deepfoundry.ResinTinker
 
 LINUXDEPLOY_URL=https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
 LINUXDEPLOY_SHA256=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
@@ -19,7 +19,7 @@ QT_PLUGIN_SHA256=15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c9272
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-tools=${RESINFORGE_TOOLS_DIR:-$work/tools}
+tools=${RESINTINKER_TOOLS_DIR:-$work/tools}
 mkdir -p "$tools"
 
 fetch() { # url sha256 file
@@ -59,7 +59,7 @@ for d in wayland-shell-integration wayland-decoration-client wayland-graphics-in
     fi
 done
 export APPIMAGE_EXTRACT_AND_RUN=1 # no FUSE needed (CI containers)
-export OUTPUT="$out/ResinForge-$version-x86_64.AppImage"
+export OUTPUT="$out/ResinTinker-$version-x86_64.AppImage"
 export PATH="$tools:$PATH"
 
 # shellcheck disable=SC2086 # deps_only is a list of options

@@ -1,8 +1,8 @@
-#include "resinforge/core/markers.hpp"
+#include "resintinker/core/markers.hpp"
 
 #include <gtest/gtest.h>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 

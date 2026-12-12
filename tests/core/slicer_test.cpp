@@ -1,6 +1,6 @@
 #include "mesh_generators.hpp"
-#include "resinforge/core/layerimage.hpp"
-#include "resinforge/core/slicer.hpp"
+#include "resintinker/core/layerimage.hpp"
+#include "resintinker/core/slicer.hpp"
 #include "test_env.hpp"
 
 #include <algorithm>
@@ -10,7 +10,7 @@
 #include <numbers>
 #include <thread>
 
-using namespace resinforge;
+using namespace resintinker;
 using core::Mat3d;
 using core::SliceInput;
 using core::Vec3d;
@@ -249,7 +249,7 @@ TEST(Slicer, Cancel)
     RecordProperty("cancel_total_ms", int(ms));
 }
 
-#include "resinforge/core/printstats.hpp"
+#include "resintinker/core/printstats.hpp"
 
 TEST(PrintStats, TimeEstimateMatchesSpecExample)
 {
@@ -446,7 +446,7 @@ TEST(SlicerPerf, OneMillionTrianglesWithCompensation)
     const double ratio = comp->seconds / plain->seconds;
     std::printf("[ perf ] slice with size compensation: %.2f s vs %.2f s without (×%.2f)\n", comp->seconds,
                 plain->seconds, ratio);
-    if (!resinforge::test::onCi()) {
+    if (!resintinker::test::onCi()) {
         EXPECT_LE(ratio, 2.5);
     }
 }

@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import ResinForge
+import ResinTinker
 
 // Frame, slicing and process statistics for checking the performance targets (toggle with F12). The process numbers
 // are sampled once per second, only while the overlay is shown.

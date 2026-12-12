@@ -1,6 +1,6 @@
 # Export performance
 
-Reference machine: Ryzen 5 7500F, release build. Benchmark: `resinforge_core_tests --gtest_filter=AnycubicPerf.*`
+Reference machine: Ryzen 5 7500F, release build. Benchmark: `resintinker_core_tests --gtest_filter=AnycubicPerf.*`
 (1 M-triangle sphere Ø 50 mm, 1000 layers, Mono 4K, AA ×4, `.pwma` v516, including the preview).
 
 | Date | Time | File size | Budget |

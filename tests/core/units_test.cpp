@@ -1,8 +1,8 @@
-#include "resinforge/core/units.hpp"
+#include "resintinker/core/units.hpp"
 
 #include <gtest/gtest.h>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 TEST(Units, Conversions)
 {

@@ -5,14 +5,14 @@
 #include "preferences.h"
 #include "slicecontroller.h"
 #include "printercontroller.h"
-#include "resinforge/core/navigation.hpp"
-#include "resinforge/core/stl.hpp"
+#include "resintinker/core/navigation.hpp"
+#include "resintinker/core/stl.hpp"
 #include "scenecontroller.h"
 #include "supportcontroller.h"
 #include "transformcontroller.h"
 #include "viewportrenderer.h"
 
-#include "resinforge/core/contours.hpp"
+#include "resintinker/core/contours.hpp"
 
 #include <QKeyEvent>
 #include <QtConcurrent/QtConcurrentRun>
@@ -22,14 +22,14 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace resinforge;
+using namespace resintinker;
 
 namespace {
 ViewportItem* s_viewport = nullptr; // the (single) viewport, for viewClip()
 constexpr double kNoClip = 1e30;
 } // namespace
 
-Q_LOGGING_CATEGORY(lcViewport, "resinforge.viewport")
+Q_LOGGING_CATEGORY(lcViewport, "resintinker.viewport")
 
 namespace {
 core::MouseButton toCoreButton(Qt::MouseButton b)

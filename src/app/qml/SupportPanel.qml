@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Supports mode side panel: Place/Edit tools (Tab), column/bridge, "model only", the support profile (on-the-fly
 // edits, save, export/import) and the plate-wide raft/lift settings.

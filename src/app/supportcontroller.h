@@ -1,9 +1,9 @@
 #pragma once
 
-#include "resinforge/core/bvh.hpp"
-#include "resinforge/core/scene.hpp"
-#include "resinforge/core/support.hpp"
-#include "resinforge/settings/supportprofilestore.hpp"
+#include "resintinker/core/bvh.hpp"
+#include "resintinker/core/scene.hpp"
+#include "resintinker/core/support.hpp"
+#include "resintinker/settings/supportprofilestore.hpp"
 
 #include <QObject>
 #include <QUrl>
@@ -85,9 +85,9 @@ public:
     bool growing() const { return m_growing; }
     bool branchSelected() const { return m_branch.has_value(); }
     // The active support: the last one selected or placed (0 ids when none).
-    std::pair<resinforge::core::ObjectId, resinforge::core::SupportId> activeSupport() const
+    std::pair<resintinker::core::ObjectId, resintinker::core::SupportId> activeSupport() const
     {
-        return m_selection.empty() ? std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>{0, 0}
+        return m_selection.empty() ? std::pair<resintinker::core::ObjectId, resintinker::core::SupportId>{0, 0}
                                    : m_selection.back();
     }
     int changedModels() const;
@@ -100,7 +100,7 @@ public:
     QVariantMap values() const;
     QStringList modifiedFields() const;
     QVariantMap fieldErrors() const;
-    const resinforge::core::SupportParams& effective() const { return m_effective.params; }
+    const resintinker::core::SupportParams& effective() const { return m_effective.params; }
 
     bool raft() const;
     bool raftMerged() const;
@@ -122,7 +122,7 @@ public:
     Q_INVOKABLE void selectProfile(const QString& id);
     // Selects every invalid (or, with `steep`, every steep) support of all models; returns the contact point of
     // the first one, or nothing when there is none.
-    std::optional<resinforge::core::Vec3d> selectProblems(bool steep);
+    std::optional<resintinker::core::Vec3d> selectProblems(bool steep);
     Q_INVOKABLE bool setField(const QString& key, double value);
     Q_INVOKABLE void resetEdits();
     Q_INVOKABLE QVariantMap saveProfile();
@@ -146,20 +146,20 @@ public:
     // Part drags (one undo step each). Edit: a press on a tip of a selected support moves only that contact
     // point; on its trunk, the trunk (horizontally). Free edit: `handle` (index into handles()) moves a trunk
     // top or node along the trunk. Returns true when a drag started (otherwise the press navigates).
-    bool beginTipDrag(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir, int handle = -1);
-    void dragTip(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    bool beginTipDrag(resintinker::core::Vec3d origin, resintinker::core::Vec3d dir, int handle = -1);
+    void dragTip(resintinker::core::Vec3d origin, resintinker::core::Vec3d dir);
     void endTipDrag(bool cancel);
     bool tipDragging() const { return m_tipDrag.has_value(); }
 
     // Viewport (world rays, Supports mode).
-    void click(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir, bool ctrl);
-    void hover(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    void click(resintinker::core::Vec3d origin, resintinker::core::Vec3d dir, bool ctrl);
+    void hover(resintinker::core::Vec3d origin, resintinker::core::Vec3d dir);
     void leave();
 
     // Free edit handles (world): trunk tops and nodes of the selected supports.
     struct Handle
     {
-        resinforge::core::Vec3d world;
+        resintinker::core::Vec3d world;
         bool trunkTop = false;
         bool highlighted = false; // dragged, or the node of the selected branch
     };
@@ -167,19 +167,19 @@ public:
 
     struct DisplayItem
     {
-        resinforge::core::ObjectId owner = 0;
-        std::shared_ptr<const resinforge::core::Mesh> mesh;
+        resintinker::core::ObjectId owner = 0;
+        std::shared_ptr<const resintinker::core::Mesh> mesh;
         enum Style { Normal, Selected, Active, Steep, Invalid, Ghost } style = Normal;
         enum Part { Tips, Stems, Raft } part = Tips; // view category (the ghost ignores view settings)
     };
     // Support meshes to draw (empty while BVHs are being prepared).
     std::vector<DisplayItem> displayItems();
     // Valid supports and rafts of all models for slicing (builds missing BVHs synchronously).
-    std::vector<std::shared_ptr<const resinforge::core::Mesh>> sliceMeshes();
-    resinforge::core::BvhCache& bvhs() { return m_bvhs; }
+    std::vector<std::shared_ptr<const resintinker::core::Mesh>> sliceMeshes();
+    resintinker::core::BvhCache& bvhs() { return m_bvhs; }
     // Placed objects with BVHs; nullopt (and a background build started) while some BVH is missing.
-    std::optional<std::vector<resinforge::core::PlacedObject>> placed(bool block = false);
-    std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>> selection() const
+    std::optional<std::vector<resintinker::core::PlacedObject>> placed(bool block = false);
+    std::vector<std::pair<resintinker::core::ObjectId, resintinker::core::SupportId>> selection() const
     {
         return m_selection;
     }
@@ -206,41 +206,41 @@ private:
     static constexpr std::size_t kChunk = 64;
     struct Chunk
     {
-        std::vector<resinforge::core::Support> supports;
-        std::vector<resinforge::core::SupportId> selected;
-        resinforge::core::SupportId active = 0;
-        std::shared_ptr<const resinforge::core::Mesh> tips, stems, selectedTips, selectedStems, activeTips,
+        std::vector<resintinker::core::Support> supports;
+        std::vector<resintinker::core::SupportId> selected;
+        resintinker::core::SupportId active = 0;
+        std::shared_ptr<const resintinker::core::Mesh> tips, stems, selectedTips, selectedStems, activeTips,
             activeStems, steep, invalid;
-        std::vector<resinforge::core::BuiltSupport> built;
+        std::vector<resintinker::core::BuiltSupport> built;
         std::size_t invalidCount = 0, steepCount = 0;
     };
     struct Cache
     {
-        resinforge::core::Placement placement;
-        resinforge::core::SupportPlate plate;
+        resintinker::core::Placement placement;
+        resintinker::core::SupportPlate plate;
         std::size_t othersKey = 0;
         bool valid = false;
         std::vector<Chunk> chunks;
-        std::shared_ptr<const resinforge::core::Mesh> raft;
-        std::shared_ptr<const resinforge::core::Mesh> braces; // cross braces (depend on all chunks, like the raft)
-        std::vector<resinforge::core::BuiltSupport> built;    // all chunks (picking)
+        std::shared_ptr<const resintinker::core::Mesh> raft;
+        std::shared_ptr<const resintinker::core::Mesh> braces; // cross braces (depend on all chunks, like the raft)
+        std::vector<resintinker::core::BuiltSupport> built;    // all chunks (picking)
         std::size_t invalidCount = 0, steepCount = 0;
     };
     void prepare();
-    const Cache* geometry(const resinforge::core::SceneObject& o,
-                          const std::vector<resinforge::core::PlacedObject>& all, bool withSelection);
+    const Cache* geometry(const resintinker::core::SceneObject& o,
+                          const std::vector<resintinker::core::PlacedObject>& all, bool withSelection);
     std::size_t othersKey() const;
-    std::optional<std::pair<resinforge::core::ObjectId, resinforge::core::SupportPick>>
-    pickAny(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    std::optional<std::pair<resintinker::core::ObjectId, resintinker::core::SupportPick>>
+    pickAny(resintinker::core::Vec3d origin, resintinker::core::Vec3d dir);
     void onSceneChanged();
     void setMessage(const QString& text);
-    void setSelection(std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>> s);
+    void setSelection(std::vector<std::pair<resintinker::core::ObjectId, resintinker::core::SupportId>> s);
     void loadProfile(const QString& id);
     void refreshCounts();
 
     SceneController* m_scene;
-    resinforge::settings::SupportProfileStore m_store;
-    resinforge::core::BvhCache m_bvhs;
+    resintinker::settings::SupportProfileStore m_store;
+    resintinker::core::BvhCache m_bvhs;
     bool m_active = false;
     Tool m_tool = Tool::Place;
     bool m_growing = false;
@@ -250,58 +250,58 @@ private:
     QString m_message;
     struct Pending
     {
-        resinforge::core::ObjectId object = 0;
-        resinforge::core::SupportTip tip;
+        resintinker::core::ObjectId object = 0;
+        resintinker::core::SupportTip tip;
     };
     std::optional<Pending> m_pending;
     struct TipDrag
     {
         enum Kind { Tip, Trunk, Node, TrunkTop } kind = Tip;
-        resinforge::core::ObjectId object = 0;
-        resinforge::core::Support start;
+        resintinker::core::ObjectId object = 0;
+        resintinker::core::Support start;
         int which = -1; // Tip: -1 tip a, -2 bridge tip b, else branch; Node: branch index
-        resinforge::core::Vec3d startTrunkTop, startPoint; // world
+        resintinker::core::Vec3d startTrunkTop, startPoint; // world
     };
     struct BranchRef
     {
-        resinforge::core::ObjectId object = 0;
-        resinforge::core::SupportId support = 0;
+        resintinker::core::ObjectId object = 0;
+        resintinker::core::SupportId support = 0;
         int branch = 0;
     };
     std::optional<BranchRef> m_branch; // Free edit: selected branch (X removes it)
-    resinforge::core::BranchPlan planAt(const std::vector<resinforge::core::PlacedObject>& all,
-                                        const resinforge::core::SurfaceHit& surface,
-                                        resinforge::core::ObjectId* owner) const;
-    void addBranchAt(const std::vector<resinforge::core::PlacedObject>& all,
-                     const resinforge::core::SurfaceHit& surface);
-    void updateGrowGhost(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
+    resintinker::core::BranchPlan planAt(const std::vector<resintinker::core::PlacedObject>& all,
+                                        const resintinker::core::SurfaceHit& surface,
+                                        resintinker::core::ObjectId* owner) const;
+    void addBranchAt(const std::vector<resintinker::core::PlacedObject>& all,
+                     const resintinker::core::SurfaceHit& surface);
+    void updateGrowGhost(resintinker::core::Vec3d origin, resintinker::core::Vec3d dir);
     // Handles in the order of handles(): (object, support, -1 trunk top | branch index).
-    std::vector<std::tuple<resinforge::core::ObjectId, resinforge::core::SupportId, int>> handleRefs() const;
-    const resinforge::core::BuiltSupport* builtOf(resinforge::core::ObjectId object,
-                                                  resinforge::core::SupportId id) const;
+    std::vector<std::tuple<resintinker::core::ObjectId, resintinker::core::SupportId, int>> handleRefs() const;
+    const resintinker::core::BuiltSupport* builtOf(resintinker::core::ObjectId object,
+                                                  resintinker::core::SupportId id) const;
     std::optional<TipDrag> m_tipDrag;
     struct Move
     {
-        std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::Support>> start;
-        resinforge::core::Vec3d startPoint, planePoint, planeNormal;
+        std::vector<std::pair<resintinker::core::ObjectId, resintinker::core::Support>> start;
+        resintinker::core::Vec3d startPoint, planePoint, planeNormal;
         bool onSurface = false;
     };
     std::optional<Move> m_move;
-    resinforge::core::Vec3d m_hoverOrigin, m_hoverDir{0, 0, -1};
+    resintinker::core::Vec3d m_hoverOrigin, m_hoverDir{0, 0, -1};
     bool m_hasHover = false;
-    void updateMove(resinforge::core::Vec3d origin, resinforge::core::Vec3d dir);
-    std::optional<resinforge::core::Vec3d> movePoint(const std::vector<resinforge::core::PlacedObject>& all,
-                                                     resinforge::core::Vec3d origin,
-                                                     resinforge::core::Vec3d dir, bool onSurface,
-                                                     resinforge::core::Vec3d planePoint,
-                                                     resinforge::core::Vec3d planeNormal) const;
-    std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>> m_selection;
-    std::unordered_map<resinforge::core::ObjectId, Cache> m_display;
-    std::unordered_map<resinforge::core::ObjectId, Cache> m_slice;
-    std::shared_ptr<const resinforge::core::Mesh> m_ghost;
+    void updateMove(resintinker::core::Vec3d origin, resintinker::core::Vec3d dir);
+    std::optional<resintinker::core::Vec3d> movePoint(const std::vector<resintinker::core::PlacedObject>& all,
+                                                     resintinker::core::Vec3d origin,
+                                                     resintinker::core::Vec3d dir, bool onSurface,
+                                                     resintinker::core::Vec3d planePoint,
+                                                     resintinker::core::Vec3d planeNormal) const;
+    std::vector<std::pair<resintinker::core::ObjectId, resintinker::core::SupportId>> m_selection;
+    std::unordered_map<resintinker::core::ObjectId, Cache> m_display;
+    std::unordered_map<resintinker::core::ObjectId, Cache> m_slice;
+    std::shared_ptr<const resintinker::core::Mesh> m_ghost;
     std::size_t m_invalidCount = 0;
     std::size_t m_steepCount = 0;
     QString m_currentId;
-    resinforge::core::SupportProfile m_stored;
-    resinforge::core::SupportProfile m_effective;
+    resintinker::core::SupportProfile m_stored;
+    resintinker::core::SupportProfile m_effective;
 };

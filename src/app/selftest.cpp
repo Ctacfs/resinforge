@@ -5,15 +5,15 @@
 #include "preferences.h"
 #include "printercontroller.h"
 #include "resincontroller.h"
-#include "resinforge/core/formats/anycubic.hpp"
-#include "resinforge/core/formats/ctb.hpp"
-#include "resinforge/core/formats/registry.hpp"
-#include "resinforge/settings/settingsstore.hpp"
+#include "resintinker/core/formats/anycubic.hpp"
+#include "resintinker/core/formats/ctb.hpp"
+#include "resintinker/core/formats/registry.hpp"
+#include "resintinker/settings/settingsstore.hpp"
 #include "scenecontroller.h"
 #include "slicecontroller.h"
 #include "transformcontroller.h"
 #include "viewportitem.h"
-#include "resinforge/core/printstats.hpp"
+#include "resintinker/core/printstats.hpp"
 
 #include <qpa/qwindowsysteminterface.h>
 
@@ -94,7 +94,7 @@ struct Checker
     // them.
     void timing(bool ok, const QString& what)
     {
-#if defined(NDEBUG) && !defined(RESINFORGE_SANITIZERS_BUILD)
+#if defined(NDEBUG) && !defined(RESINTINKER_SANITIZERS_BUILD)
         if (!onCi()) {
             expect(ok, what);
         } else if (!ok) {
@@ -286,7 +286,7 @@ void clickAt(QQuickWindow* window, ViewportItem* viewport, QPointF itemPos)
 void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                       TransformController* t, const QUrl& file, const QString& screenshot)
 {
-    using resinforge::core::ObjectId;
+    using resintinker::core::ObjectId;
     auto c = std::make_shared<Checker>();
     auto finish = [=] {
         const bool saved = window->grabWindow().save(screenshot);
@@ -371,7 +371,7 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
                       .arg(scene->selectionCount()));
         // Double-click slightly off the center of model A: the orbit center moves onto its surface,
         // the camera does not move.
-        auto eyeBefore = std::make_shared<resinforge::core::Vec3>(viewport->camera().eye());
+        auto eyeBefore = std::make_shared<resintinker::core::Vec3>(viewport->camera().eye());
         auto pivotSignal = std::make_shared<int>(-1);
         QObject::connect(
             viewport, &ViewportItem::pivotPickApplied, viewport,
@@ -382,7 +382,7 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
             c->expect(*pivotSignal == 1,
                       QStringLiteral("double-click on the model hit it (%1)").arg(*pivotSignal));
             c->expect(cam.pivot().has_value(), QStringLiteral("double-click sets the orbit center"));
-            c->expect(resinforge::core::length(cam.eye() - *eyeBefore) < 1e-2f,
+            c->expect(resintinker::core::length(cam.eye() - *eyeBefore) < 1e-2f,
                       QStringLiteral("camera does not move when the orbit center is set"));
             if (cam.pivot()) {
                 // The pivot lies on model A's surface: inside its world bounds (slightly inflated).
@@ -399,11 +399,11 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
             doubleClickAt(window, viewport, {40, 40}, Qt::RightButton);
             const auto centerA = scene->worldTransform(*scene->scene().find((*ids)[0])).bounds.center();
             const auto* pv = &viewport->camera().pivot();
-            c->expect(pv->has_value() && resinforge::core::length(
-                                             **pv - resinforge::core::Vec3{float(centerA.x), float(centerA.y),
+            c->expect(pv->has_value() && resintinker::core::length(
+                                             **pv - resintinker::core::Vec3{float(centerA.x), float(centerA.y),
                                                                            float(centerA.z)}) < 1e-3f,
                       QStringLiteral("right double-click: orbit center at the selected model's center"));
-            c->expect(resinforge::core::length(viewport->camera().eye() - eye) < 1e-2f,
+            c->expect(resintinker::core::length(viewport->camera().eye() - eye) < 1e-2f,
                       QStringLiteral("right double-click does not move the camera"));
             clickAt(window, viewport, {4, 4}); // background in the top-left corner
             later(800);
@@ -413,7 +413,7 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
         // No selection: right double-click puts the orbit center on the plate center.
         doubleClickAt(window, viewport, {40, 40}, Qt::RightButton);
         const auto& pv = viewport->camera().pivot();
-        c->expect(pv.has_value() && resinforge::core::length(*pv) < 1e-3f,
+        c->expect(pv.has_value() && resintinker::core::length(*pv) < 1e-3f,
                   QStringLiteral("right double-click without selection: orbit center at the plate center"));
         later(0);
     });
@@ -482,7 +482,7 @@ void runSceneSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControl
 void runGizmoSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                       TransformController* t, const QString& screenshot)
 {
-    using namespace resinforge::core;
+    using namespace resintinker::core;
     auto c = std::make_shared<Checker>();
     auto steps = std::make_shared<std::vector<std::function<void()>>>();
     auto next = std::make_shared<std::function<void()>>();
@@ -735,7 +735,7 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
     };
     auto outOfVolume = [=] {
         const auto& objs = scene->scene().objects();
-        return !objs.empty() && scene->scene().violations(objs.front().id) != resinforge::core::kInsideVolume;
+        return !objs.empty() && scene->scene().violations(objs.front().id) != resintinker::core::kInsideVolume;
     };
 
     steps->push_back([=] {
@@ -757,14 +757,14 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
     });
     // 1. A small printer, created by duplicating the built-in one.
     steps->push_back([=] {
-        const auto builtins = qsizetype(resinforge::core::builtinPrinters().size());
+        const auto builtins = qsizetype(resintinker::core::builtinPrinters().size());
         c->expect(printers->profiles().size() == builtins, QStringLiteral("only the built-in profiles at start"));
         // Built-in Anycubic family: Mono 4K tested, the others experimental; formats with their printers.
         int experimental = 0;
         for (const QVariant& v : printers->profiles()) {
             const QVariantMap m = v.toMap();
             experimental += m.value("experimental").toBool() ? 1 : 0;
-            if (m.value("id").toString() == resinforge::settings::PrinterProfileStore::defaultId()) {
+            if (m.value("id").toString() == resintinker::settings::PrinterProfileStore::defaultId()) {
                 c->expect(!m.value("experimental").toBool(), QStringLiteral("Mono 4K is not experimental"));
             }
         }
@@ -895,7 +895,7 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
                           QStringLiteral("round trip keeps %1").arg(QLatin1String(k)));
             }
         }
-        c->expect(printers->profiles().size() == qsizetype(resinforge::core::builtinPrinters().size()) + 2,
+        c->expect(printers->profiles().size() == qsizetype(resintinker::core::builtinPrinters().size()) + 2,
                   QStringLiteral("two user profiles listed"));
         // File version: a supported one is kept, one the format does not have is refused on the field.
         const QVariantMap v516 = printers->save(*tinyId, {{QStringLiteral("formatVersion"), 516}});
@@ -940,7 +940,7 @@ void runPrinterSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         // 5. Deleting the current profile falls back to the built-in one.
         const QVariantMap rm = printers->remove(*tinyId);
         c->expect(rm.value("ok").toBool(), QStringLiteral("delete: %1").arg(rm.value("error").toString()));
-        c->expect(printers->currentId() == resinforge::settings::PrinterProfileStore::defaultId(),
+        c->expect(printers->currentId() == resintinker::settings::PrinterProfileStore::defaultId(),
                   QStringLiteral("current falls back to the built-in printer"));
         c->near(scene->scene().volume().width, 134.4, QStringLiteral("volume back to Mono 4K"));
         c->expect(!outOfVolume(), QStringLiteral("model fits again"));
@@ -981,7 +981,7 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
     auto firstProfileId = [=] {
         return resins->profiles().value(0).toMap().value(QStringLiteral("id")).toString();
     };
-    const QString builtin = resinforge::settings::ResinProfileStore::defaultId();
+    const QString builtin = resintinker::settings::ResinProfileStore::defaultId();
 
     // 1. Slice mode is available without models; edit the built-in resin without saving.
     steps->push_back([=] {
@@ -1040,7 +1040,7 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
         printers->select(dup.value("id").toString());
         c->expect(firstProfileId() == *greyId, QStringLiteral("list re-sorted for the other printer"));
         c->expect(resins->tunedForPrinter(), QStringLiteral("tuned for the other printer"));
-        printers->select(resinforge::settings::PrinterProfileStore::defaultId());
+        printers->select(resintinker::settings::PrinterProfileStore::defaultId());
         // 6. Pending edits are kept per profile and persisted in the settings file.
         resins->setField(QStringLiteral("bottomLayers"), 4);
         resins->select(builtin);
@@ -1048,7 +1048,7 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
         resins->select(*greyId);
         c->expect(resins->modifiedFields() == QStringList{QStringLiteral("bottomLayers")},
                   QStringLiteral("pending edit restored when selected again"));
-        resinforge::settings::SettingsStore file(Preferences::instance()->fileName());
+        resintinker::settings::SettingsStore file(Preferences::instance()->fileName());
         c->expect(file.loadState(QStringLiteral("resin/current")) == *greyId,
                   QStringLiteral("current resin persisted"));
         c->expect(file.loadState(QStringLiteral("resin/pending/") + *greyId)
@@ -1082,7 +1082,7 @@ void runResinSelfTest(QQuickWindow* window, PrinterController* printers, ResinCo
     });
     // Unsupported option on the built-in Photon Mono 4K: shown disabled with a tooltip; supported ones stay enabled.
     steps->push_back([=] {
-        printers->select(resinforge::settings::PrinterProfileStore::defaultId());
+        printers->select(resintinker::settings::PrinterProfileStore::defaultId());
         later(200);
     });
     steps->push_back([=] {
@@ -1213,7 +1213,7 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
     steps->push_back([=] {
         window->setProperty("mode", QStringLiteral("slice"));
         c->expect(scene->count() == 1, QStringLiteral("one model loaded"));
-#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+#if !defined(NDEBUG) || defined(RESINTINKER_SANITIZERS_BUILD)
         // Debug/sanitizer builds are ~20× slower: coarser layers keep the test short (same code paths).
         resins->setField(QStringLiteral("layerHeightMm"), 0.2);
         resins->setField(QStringLiteral("antiAliasing"), 2);
@@ -1277,10 +1277,10 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
         // Time to a layer: matches the timing model; shown in the slider label.
         const int layer10 = std::min(9, slicing->layerCount() - 1);
         // As the printer runs it (the Mono 4K has one light-off delay for all layers).
-        const auto elapsed = resinforge::core::elapsedSeconds(
-            resinforge::core::printerAdjusted(
+        const auto elapsed = resintinker::core::elapsedSeconds(
+            resintinker::core::printerAdjusted(
                 resins->effective(),
-                resinforge::core::formats::effectivePrinter(PrinterController::instance()->current())),
+                resintinker::core::formats::effectivePrinter(PrinterController::instance()->current())),
             slicing->layerCount());
         const QVariantMap info = slicing->layerInfo(layer10);
         c->expect(std::abs(info.value(QStringLiteral("elapsedS")).toDouble() - elapsed[std::size_t(layer10)]) < 1e-6 &&
@@ -1349,7 +1349,7 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                     data.assign(all.begin(), all.end());
                 }
                 std::string err;
-                const auto file = resinforge::core::anycubic::read(data, &err);
+                const auto file = resintinker::core::anycubic::read(data, &err);
                 c->expect(file.has_value(),
                           QStringLiteral("exported file reads back: %1").arg(QString::fromStdString(err)));
                 if (file) {
@@ -1366,7 +1366,7 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                                   .arg(file->normalLift2Height)
                                   .arg(file->normalLift2Speed));
                     const auto img =
-                        resinforge::core::anycubic::decodeLayer(*file, data, file->layers.size() / 2);
+                        resintinker::core::anycubic::decodeLayer(*file, data, file->layers.size() / 2);
                     c->expect(
                         img && std::any_of(img->begin(), img->end(), [](std::uint8_t v) { return v == 255; }),
                         QStringLiteral("middle layer has lit pixels"));
@@ -1408,7 +1408,7 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                     data.assign(all.begin(), all.end());
                 }
                 std::string err;
-                const auto file = resinforge::core::anycubic::read(data, &err);
+                const auto file = resintinker::core::anycubic::read(data, &err);
                 c->expect(file && file->version == 518 && file->machineName == "Photon Mono M5s" &&
                               int(file->layers.size()) == slicing->layerCount() &&
                               file->subLayers.size() == file->layers.size(),
@@ -1444,12 +1444,12 @@ void runSliceSelfTest(QQuickWindow* window, SceneController* scene, TransformCon
                     data.assign(all.begin(), all.end());
                 }
                 std::string err;
-                const auto file = resinforge::core::ctb::read(data, &err);
+                const auto file = resintinker::core::ctb::read(data, &err);
                 c->expect(file && file->version == 3 && file->machineName == "Elegoo Mars 2 Pro" &&
                               int(file->layers.size()) == slicing->layerCount() && file->encryptionKey == 0 &&
-                              resinforge::core::ctb::decodeLayer(*file, data, file->layers.size() / 2).has_value(),
+                              resintinker::core::ctb::decodeLayer(*file, data, file->layers.size() / 2).has_value(),
                           QStringLiteral("ctb reads back as version 3: %1").arg(QString::fromStdString(err)));
-                PrinterController::instance()->select(resinforge::settings::PrinterProfileStore::defaultId());
+                PrinterController::instance()->select(resintinker::settings::PrinterProfileStore::defaultId());
                 slicing->slice();
                 whenIdle(120000);
             });
@@ -1631,9 +1631,9 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
     const QString dir = QFileInfo(screenshot).absolutePath();
     const QString projDir = dir + QStringLiteral("/proj");
     QDir().mkpath(projDir);
-    const QString projectA = projDir + QStringLiteral("/a.rfproj");
-    const QString projectB = projDir + QStringLiteral("/b.rfproj");
-    const QString bundle = dir + QStringLiteral("/bundle.rfproj");
+    const QString projectA = projDir + QStringLiteral("/a.rtproj");
+    const QString projectB = projDir + QStringLiteral("/b.rtproj");
+    const QString bundle = dir + QStringLiteral("/bundle.rtproj");
     auto modelPath = std::make_shared<QString>();
     auto finish = [=](bool crash) {
         const bool saved = window->grabWindow().save(screenshot);
@@ -1704,7 +1704,7 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
         c->expect(o.source && !o.source->sha256.empty() && o.source->size > 0,
                   QStringLiteral("model source hashed"));
         c->expect(project->modified(), QStringLiteral("a loaded model makes the untitled project modified"));
-        resinforge::core::Placement p = o.placement;
+        resintinker::core::Placement p = o.placement;
         p.position = {12.5, -7.0};
         p.rotationDeg = {0, 0, 30};
         scene->setPlacement(o.id, p, {});
@@ -1713,7 +1713,7 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
         await(
             &ProjectController::saved, [=] { project->saveAs(QUrl::fromLocalFile(projectA)); },
             [=](bool ok) {
-                c->expect(ok, QStringLiteral("saved a.rfproj: %1").arg(project->message()));
+                c->expect(ok, QStringLiteral("saved a.rtproj: %1").arg(project->message()));
                 c->expect(!project->modified(), QStringLiteral("not modified after saving"));
                 c->expect(project->filePath() == projectA, QStringLiteral("file path set"));
                 c->expect(
@@ -1725,7 +1725,7 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
     // 2. Modified marker and undo back to the saved state.
     steps->push_back([=] {
         const auto& o = scene->scene().objects()[0];
-        resinforge::core::Placement p = o.placement;
+        resintinker::core::Placement p = o.placement;
         p.position.x += 10;
         scene->setPlacement(o.id, p, {});
         c->expect(project->modified(), QStringLiteral("moving makes the project modified"));
@@ -1752,7 +1752,7 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
         await(
             &ProjectController::opened, [=] { project->open(QUrl::fromLocalFile(projectA)); },
             [=](bool ok) {
-                c->expect(ok, QStringLiteral("reopened a.rfproj: %1").arg(project->message()));
+                c->expect(ok, QStringLiteral("reopened a.rtproj: %1").arg(project->message()));
                 c->expect(scene->scene().objects().size() == 1, QStringLiteral("one model after reopening"));
                 if (!scene->scene().objects().empty()) {
                     c->near(placementOf(0).position.x, 12.5, QStringLiteral("x restored"));
@@ -1837,7 +1837,7 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
         resins->setField(QStringLiteral("bottomExposureS"), 33.0);
         await(
             &ProjectController::saved, [=] { project->saveAs(QUrl::fromLocalFile(projectB)); },
-            [=](bool ok) { c->expect(ok, QStringLiteral("saved b.rfproj")); });
+            [=](bool ok) { c->expect(ok, QStringLiteral("saved b.rtproj")); });
     });
     steps->push_back([=] {
         resins->setField(QStringLiteral("bottomExposureS"), 44.0);
@@ -1846,7 +1846,7 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
         await(
             &ProjectController::opened, [=] { project->open(QUrl::fromLocalFile(projectB)); },
             [=](bool ok) {
-                c->expect(ok, QStringLiteral("reopened b.rfproj"));
+                c->expect(ok, QStringLiteral("reopened b.rtproj"));
                 const QVariantList w = project->profileWarnings();
                 c->expect(w.size() == 1, QStringLiteral("one profile warning (got %1)").arg(w.size()));
                 if (w.size() == 1) {
@@ -1869,7 +1869,7 @@ void runProjectSelfTest(QQuickWindow* window, SceneController* scene, ResinContr
     // 8. Recovery copy, then a simulated crash.
     steps->push_back([=] {
         const auto& o = scene->scene().objects()[0];
-        resinforge::core::Placement p = o.placement;
+        resintinker::core::Placement p = o.placement;
         p.position = {-20, 15};
         scene->setPlacement(o.id, p, {});
         auto conn = std::make_shared<QMetaObject::Connection>();
@@ -1915,7 +1915,7 @@ void runRecoverySelfTest(QQuickWindow* window, SceneController* scene, ProjectCo
                         QStringLiteral("unsaved move restored"));
             }
             c->expect(project->modified(), QStringLiteral("restored work is unsaved"));
-            c->expect(project->filePath().endsWith(QStringLiteral("b.rfproj")),
+            c->expect(project->filePath().endsWith(QStringLiteral("b.rtproj")),
                       QStringLiteral("Save points at the original project (%1)").arg(project->filePath()));
             c->expect(!project->recoveryAvailable(), QStringLiteral("offer gone"));
             QTimer::singleShot(200, window, finish);
@@ -1942,7 +1942,7 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
     auto c = seq.c;
     auto steps = seq.steps;
     auto next = seq.next;
-    const QString projectPath = QFileInfo(screenshot).absolutePath() + QStringLiteral("/supports.rfproj");
+    const QString projectPath = QFileInfo(screenshot).absolutePath() + QStringLiteral("/supports.rtproj");
     auto finish = [=] {
         const bool saved = window->grabWindow().save(screenshot);
         c->expect(saved, QStringLiteral("screenshot saved"));
@@ -1980,7 +1980,7 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         (*poll)();
     };
     // World ray from below the model through plate point (x, y) relative to the model's footprint center.
-    auto center = std::make_shared<resinforge::core::Vec3d>();
+    auto center = std::make_shared<resintinker::core::Vec3d>();
     auto clickUp = [=](double dx, double dy, bool ctrl = false) {
         const auto t0 = std::chrono::steady_clock::now();
         supports->click({center->x + dx, center->y + dy, -50}, {0, 0, 1}, ctrl);
@@ -2088,7 +2088,7 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
     // Tilt marks the model; Z rotation does not.
     steps->push_back([=] {
         const auto& o = scene->scene().objects()[0];
-        resinforge::core::Placement p = o.placement;
+        resintinker::core::Placement p = o.placement;
         p.rotationDeg.z += 90;
         scene->setPlacement(o.id, p, {});
         c->expect(supports->changedModels() == 0, QStringLiteral("Z rotation keeps the supports valid"));
@@ -2098,7 +2098,7 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         scene->undo();
         scene->undo();
         c->expect(supports->changedModels() == 0, QStringLiteral("undo clears the mark"));
-#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+#if !defined(NDEBUG) || defined(RESINTINKER_SANITIZERS_BUILD)
         // Debug/sanitizer builds are ~20× slower: coarser layers keep the test short (same code paths).
         resins->setField(QStringLiteral("layerHeightMm"), 0.2);
         resins->setField(QStringLiteral("antiAliasing"), 2);
@@ -2121,7 +2121,7 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         c->expect(raft > 100, QStringLiteral("raft in the first layers (%1 mm²)").arg(raft));
         c->expect(stems > 0.5 && stems < 30, QStringLiteral("stems above the raft (%1 mm²)").arg(stems));
         const auto& o = scene->scene().objects()[0];
-        resinforge::core::Placement p = o.placement;
+        resintinker::core::Placement p = o.placement;
         p.position.x += 1;
         scene->setPlacement(o.id, p, {});
         scene->undo();
@@ -2175,7 +2175,7 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
     steps->push_back([=] {
         const auto meshes = [=] {
             std::size_t tris = 0;
-            resinforge::core::Aabb box;
+            resintinker::core::Aabb box;
             for (const auto& m : supports->sliceMeshes()) {
                 tris += m->triangleCount();
                 if (m->bounds().valid) {
@@ -2197,7 +2197,7 @@ void runSupportSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContr
         qInfo("self-test-supports: %zu brace diagonals at lift 30", (longTris - shortTris) / 32);
         // Deleting the supports takes their braces with them; undo brings them back.
         const auto& o = scene->scene().objects()[0];
-        std::vector<std::pair<resinforge::core::ObjectId, resinforge::core::SupportId>> rest;
+        std::vector<std::pair<resintinker::core::ObjectId, resintinker::core::SupportId>> rest;
         for (std::size_t k = 1; k < o.supports->supports.size(); ++k) {
             rest.push_back({o.id, o.supports->supports[k].id});
         }
@@ -2245,8 +2245,8 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
                      SupportController* supports, ResinController* resins, SliceController* slicing,
                      const QString& screenshot)
 {
-    using resinforge::core::ViewCategory;
-    using resinforge::core::Visibility;
+    using resintinker::core::ViewCategory;
+    using resintinker::core::Visibility;
     Sequence seq;
     auto c = seq.c;
     auto steps = seq.steps;
@@ -2288,7 +2288,7 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
         };
         (*poll)();
     };
-    auto center = std::make_shared<resinforge::core::Vec3d>();
+    auto center = std::make_shared<resintinker::core::Vec3d>();
     auto clickUp = [=](double dx, double dy) {
         supports->click({center->x + dx, center->y + dy, -50}, {0, 0, 1}, false);
     };
@@ -2326,7 +2326,7 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
         waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
     });
     steps->push_back([=] {
-        c->expect(prefs && prefs->view() == resinforge::core::ViewSettings{},
+        c->expect(prefs && prefs->view() == resintinker::core::ViewSettings{},
                   QStringLiteral("defaults at start"));
         auto* block = window->findChild<QQuickItem*>(QStringLiteral("viewBlock"));
         c->expect(block && block->isVisible(), QStringLiteral("View block shown"));
@@ -2410,7 +2410,7 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
         c->expect(supports->selectedCount() == 1,
                   QStringLiteral("visible again: the click selects a support"));
         supports->clearSelection();
-#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+#if !defined(NDEBUG) || defined(RESINTINKER_SANITIZERS_BUILD)
         resins->setField(QStringLiteral("layerHeightMm"),
                          0.2); // debug builds: coarse layers (same code paths)
         resins->setField(QStringLiteral("antiAliasing"), 2);
@@ -2424,7 +2424,7 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
     steps->push_back([=] {
         c->expect(slicing->hasResult() && !slicing->outdated(), QStringLiteral("slice result current"));
         const auto meshes = supports->sliceMeshes().size();
-        for (int cat = 0; cat < resinforge::core::kViewCategoryCount; ++cat) {
+        for (int cat = 0; cat < resintinker::core::kViewCategoryCount; ++cat) {
             prefs->setViewMode(cat, int(Visibility::Hidden));
         }
         prefs->setViewOpacity(0.6);
@@ -2445,7 +2445,7 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
         prefs->setViewMode(int(ViewCategory::Raft), int(Visibility::Transparent));
         prefs->setViewCollapsed(true);
         prefs->sync();
-        const auto stored = resinforge::settings::SettingsStore(prefs->fileName()).loadView();
+        const auto stored = resintinker::settings::SettingsStore(prefs->fileName()).loadView();
         c->expect(stored == prefs->view(), QStringLiteral("view settings persisted"));
         c->expect(std::abs(stored.opacity - 0.6) < 1e-9 && stored.viewCollapsed,
                   QStringLiteral("opacity and collapse persisted"));
@@ -2454,9 +2454,9 @@ void runViewSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
                       .arg(*uploads)
                       .arg(viewport->vertexUploads()));
         // Final screenshot: semi-transparent model with visible supports.
-        auto v = resinforge::core::ViewSettings{};
+        auto v = resintinker::core::ViewSettings{};
         v.setMode(ViewCategory::Models, Visibility::Transparent);
-        for (int cat = 0; cat < resinforge::core::kViewCategoryCount; ++cat) {
+        for (int cat = 0; cat < resintinker::core::kViewCategoryCount; ++cat) {
             prefs->setViewMode(cat, int(v.modes[std::size_t(cat)]));
         }
         prefs->setViewOpacity(0.35);
@@ -2472,7 +2472,7 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
                                SupportController* supports, ResinController* resins,
                                const QString& screenshot)
 {
-    namespace core = resinforge::core;
+    namespace core = resintinker::core;
     Sequence seq;
     auto c = seq.c;
     auto steps = seq.steps;
@@ -2590,7 +2590,7 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
         waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
     });
     steps->push_back([=] {
-#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+#if !defined(NDEBUG) || defined(RESINTINKER_SANITIZERS_BUILD)
         // Debug/sanitizer builds are ~20× slower: coarser layers keep the test short (same code paths).
         resins->setField(QStringLiteral("layerHeightMm"), 0.2);
         resins->setField(QStringLiteral("antiAliasing"), 2);
@@ -2866,7 +2866,7 @@ void runSupportEditingSelfTest(QQuickWindow* window, ViewportItem* viewport, Sce
 void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                              SupportController* supports, const QString& screenshot)
 {
-    namespace core = resinforge::core;
+    namespace core = resintinker::core;
     using Style = SupportController::DisplayItem::Style;
     Sequence seq;
     auto c = seq.c;
@@ -3238,7 +3238,7 @@ void runTreeSupportsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scene
 void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinController* resins,
                        SliceController* slicing, ProjectController* project, const QString& screenshot)
 {
-    namespace core = resinforge::core;
+    namespace core = resintinker::core;
     Sequence seq;
     auto c = seq.c;
     auto steps = seq.steps;
@@ -3304,14 +3304,14 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     };
     auto checkStart = std::make_shared<QElapsedTimer>();
     auto saved = std::make_shared<core::HollowState>();
-    const QString projectPath = QFileInfo(screenshot).absolutePath() + QStringLiteral("/hollow.rfproj");
+    const QString projectPath = QFileInfo(screenshot).absolutePath() + QStringLiteral("/hollow.rtproj");
     auto ringArea = std::make_shared<double>(0);
 
     steps->push_back([=] {
         waitFor([=] { return scene->scene().objects().size() == 1; }, 20000, QStringLiteral("model loaded"));
     });
     steps->push_back([=] {
-#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+#if !defined(NDEBUG) || defined(RESINTINKER_SANITIZERS_BUILD)
         resins->setField(QStringLiteral("layerHeightMm"), 0.2);
         resins->setField(QStringLiteral("antiAliasing"), 1);
 #else
@@ -3711,12 +3711,12 @@ void runHollowSelfTest(QQuickWindow* window, SceneController* scene, ResinContro
     (*next)();
 }
 
-#include "resinforge/core/contours.hpp"
+#include "resintinker/core/contours.hpp"
 
 void runViewportToolsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneController* scene,
                               SupportController* supports, const QString& model, const QString& screenshot)
 {
-    namespace core = resinforge::core;
+    namespace core = resintinker::core;
     Sequence seq;
     auto c = seq.c;
     auto steps = seq.steps;
@@ -3870,7 +3870,7 @@ void runViewportToolsSelfTest(QQuickWindow* window, ViewportItem* viewport, Scen
                   QStringLiteral("section area %1 = layer area %2").arg(viewport->sectionArea()).arg(*area));
         c->expect(!viewport->sectionText().isEmpty(), QStringLiteral("section label text"));
         // Speed budget (local release runs only).
-#if defined(NDEBUG) && !defined(RESINFORGE_SANITIZERS_BUILD)
+#if defined(NDEBUG) && !defined(RESINTINKER_SANITIZERS_BUILD)
         if (!onCi()) {
             c->expect(ms < 50.0, QStringLiteral("section within 50 ms (%1 ms)").arg(ms));
         }
@@ -4057,7 +4057,7 @@ void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContro
         c->expect(viewport->width() > *width0 + 200,
                   QStringLiteral("viewport grows on the right (%1 → %2)").arg(*width0).arg(viewport->width()));
         prefs->sync();
-        const auto stored = resinforge::settings::SettingsStore(prefs->fileName()).loadView();
+        const auto stored = resintinker::settings::SettingsStore(prefs->fileName()).loadView();
         c->expect(stored.rightPanelCollapsed && !stored.leftPanelCollapsed, QStringLiteral("collapse state persisted"));
         key(Qt::Key_BracketRight, Qt::ControlModifier, QStringLiteral("]"));
         c->expect(!prefs->rightPanelCollapsed(), QStringLiteral("Ctrl+] expands again"));
@@ -4065,7 +4065,7 @@ void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContro
                   QStringLiteral("no vertex upload for panel changes (%1 → %2)")
                       .arg(*uploads)
                       .arg(viewport->vertexUploads()));
-#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+#if !defined(NDEBUG) || defined(RESINTINKER_SANITIZERS_BUILD)
         resins->setField(QStringLiteral("layerHeightMm"), 0.2);
         resins->setField(QStringLiteral("antiAliasing"), 2);
 #else
@@ -4168,7 +4168,7 @@ void runPanelsSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneContro
         auto* notices = find(content, QStringLiteral("aboutNotices"));
         const QString text = version ? version->property("text").toString() : QString();
         c->expect(about && about->property("opened").toBool(), QStringLiteral("About opens"));
-        c->expect(text == QStringLiteral("ResinForge ") + QCoreApplication::applicationVersion(),
+        c->expect(text == QStringLiteral("ResinTinker ") + QCoreApplication::applicationVersion(),
                   QStringLiteral("About shows the version (%1)").arg(text));
         const QString n = notices ? notices->property("text").toString() : QString();
         c->expect(n.contains(QStringLiteral("LGPL")) && n.contains(QStringLiteral("miniz")),
@@ -4234,7 +4234,7 @@ void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinCon
     auto jobs = std::make_shared<int>(0);
     auto reused = std::make_shared<int>(0);
     IslandController* islands = IslandController::instance();
-#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+#if !defined(NDEBUG) || defined(RESINTINKER_SANITIZERS_BUILD)
     const double h1 = 0.2, h2 = 0.25, h3 = 0.3; // debug builds: coarse layers (same code paths)
 #else
     const double h1 = 0.05, h2 = 0.1, h3 = 0.08;
@@ -4247,7 +4247,7 @@ void runAutoSliceSelfTest(QQuickWindow* window, SceneController* scene, ResinCon
     steps->push_back([=] {
         activateAndWait(window);
         resins->setField(QStringLiteral("layerHeightMm"), h1);
-#if !defined(NDEBUG) || defined(RESINFORGE_SANITIZERS_BUILD)
+#if !defined(NDEBUG) || defined(RESINTINKER_SANITIZERS_BUILD)
         resins->setField(QStringLiteral("antiAliasing"), 2);
 #endif
         c->expect(!slicing->hasResult() && slicing->jobsStarted() == 0, QStringLiteral("nothing sliced outside the mode"));
@@ -4666,7 +4666,7 @@ void runHomeSelfTest(QQuickWindow* window, ViewportItem* viewport, SceneControll
     const QString dir = QFileInfo(screenshot).absolutePath();
     const QString sphere = dir + QStringLiteral("/sphere.stl");
     const QString handle = dir + QStringLiteral("/handle.stl");
-    const QString projectFile = dir + QStringLiteral("/home-test.rfproj");
+    const QString projectFile = dir + QStringLiteral("/home-test.rtproj");
     home->setCacheDir(dir + QStringLiteral("/home-cache"));
     auto finish = [=] {
         const bool saved = window->grabWindow().save(screenshot);

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "resinforge/core/placement.hpp"
-#include "resinforge/core/scene.hpp"
+#include "resintinker/core/placement.hpp"
+#include "resintinker/core/scene.hpp"
 
 #include <QObject>
 #include <QString>
@@ -62,12 +62,12 @@ public:
     bool hasModel() const { return m_id != 0; }
     QString hint() const;
     // Placement of the edited (single selected) model; defaults when none.
-    const resinforge::core::Placement& placement() const { return m_placement; }
+    const resintinker::core::Placement& placement() const { return m_placement; }
     // World-space bounds of the edited model.
-    const resinforge::core::Boundsd& worldBounds() const { return m_world.bounds; }
+    const resintinker::core::Boundsd& worldBounds() const { return m_world.bounds; }
     // Gizmo anchor: a fixed point of the model (its mesh's own bounding-box center) in world space. It moves
     // with the model but not when the model turns, so the gizmo does not wander with the bounding box.
-    resinforge::core::Vec3d gizmoAnchor() const { return m_world.linear * m_anchorLocal + m_world.translation; }
+    resintinker::core::Vec3d gizmoAnchor() const { return m_world.linear * m_anchorLocal + m_world.translation; }
 
     double posX() const { return placement().position.x; }
     double posY() const { return placement().position.y; }
@@ -84,7 +84,7 @@ public:
     double sizeZ() const { return worldSize(2); }
     int unit() const { return static_cast<int>(placement().unit); }
     bool canApply() const { return hasModel() && placement().hasDelta(); }
-    bool outOfVolume() const { return m_violations != resinforge::core::kInsideVolume; }
+    bool outOfVolume() const { return m_violations != resintinker::core::kInsideVolume; }
     QString volumeWarning() const;
     bool proportional() const { return m_proportional; }
     void setProportional(bool v);
@@ -110,8 +110,8 @@ public:
     // Gizmo drags: values are relative to the placement at beginDrag(); one drag is one undo step.
     bool beginDrag();
     bool dragging() const { return m_dragging; }
-    void dragMove(resinforge::core::Vec3d deltaMm);
-    void dragRotate(resinforge::core::Vec3d worldAxis, double degrees);
+    void dragMove(resintinker::core::Vec3d deltaMm);
+    void dragRotate(resintinker::core::Vec3d worldAxis, double degrees);
     // axis 0..2, or -1 for uniform; with the proportional lock every axis scales.
     void dragScale(int axis, double ratio);
     void endDrag();
@@ -128,7 +128,7 @@ signals:
 
 private:
     // Sends `next` to the scene as one (mergeable) history step.
-    void commit(resinforge::core::Placement next, const std::string& mergeKey = {});
+    void commit(resintinker::core::Placement next, const std::string& mergeKey = {});
     // Re-reads the selected object's placement and bounds from the scene.
     void refresh();
     double worldSize(int axis) const;
@@ -136,17 +136,17 @@ private:
     // proportional lock all axes get it, limited so that no axis leaves the valid range.
     void scaleBy(int axis, double factor, const std::string& mergeKey);
 
-    resinforge::core::ObjectId m_id = 0;
-    resinforge::core::Placement m_placement;
-    resinforge::core::WorldTransform m_world;
-    resinforge::core::Vec3d m_anchorLocal{};
-    unsigned m_violations = resinforge::core::kInsideVolume;
+    resintinker::core::ObjectId m_id = 0;
+    resintinker::core::Placement m_placement;
+    resintinker::core::WorldTransform m_world;
+    resintinker::core::Vec3d m_anchorLocal{};
+    unsigned m_violations = resintinker::core::kInsideVolume;
     bool m_proportional = true;
     double m_rotationStep = 90.0;
     int m_gizmoMode = 0;
     bool m_dragging = false;
-    resinforge::core::Placement m_dragStart;
-    resinforge::core::Vec3d m_dragStartAnchor{};
+    resintinker::core::Placement m_dragStart;
+    resintinker::core::Vec3d m_dragStartAnchor{};
     std::string m_dragKey;
     unsigned m_dragCounter = 0;
 };

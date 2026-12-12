@@ -1,6 +1,6 @@
-# ResinForge
+# ResinTinker
 
-[![CI](https://github.com/ResinForge/ResinForge/actions/workflows/ci.yml/badge.svg)](https://github.com/ResinForge/ResinForge/actions/workflows/ci.yml)
+[![CI](https://github.com/deepfoundry/ResinTinker/actions/workflows/ci.yml/badge.svg)](https://github.com/deepfoundry/ResinTinker/actions/workflows/ci.yml)
 
 A fast, no-nonsense, open-source slicer for MSLA resin 3D printers.
 
@@ -26,13 +26,13 @@ more output formats will follow.
 
 ## Download
 
-Pre-release builds are on the [Releases](https://github.com/ResinForge/ResinForge/releases) page:
+Pre-release builds are on the [Releases](https://github.com/deepfoundry/ResinTinker/releases) page:
 
-- **Linux (x86_64):** `ResinForge-<version>-x86_64.AppImage` — make it executable (`chmod +x`) and run it. Needs
+- **Linux (x86_64):** `ResinTinker-<version>-x86_64.AppImage` — make it executable (`chmod +x`) and run it. Needs
   glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or newer, current Arch); runs natively on Wayland and on
   X11. For the SpaceMouse, `spacenavd` must be running. Arch users can build `packaging/arch/PKGBUILD`.
-- **Windows 10/11 (x64):** the `-setup.exe` installer (per user, no administrator rights needed; `.rfproj` files open
-  in ResinForge) or the portable ZIP. The files are not signed yet, so SmartScreen asks once (*More info → Run
+- **Windows 10/11 (x64):** the `-setup.exe` installer (per user, no administrator rights needed; `.rtproj` files open
+  in ResinTinker) or the portable ZIP. The files are not signed yet, so SmartScreen asks once (*More info → Run
   anyway*).
 - `SHA256SUMS` lists the checksums of the files.
 
@@ -45,7 +45,7 @@ on Linux, Qt Wayland). Optional: libspnav + spacenavd for SpaceMouse support on 
 cmake --preset release
 cmake --build --preset release
 ctest --preset release
-build/release/src/app/resinforge path/to/model.stl
+build/release/src/app/resintinker path/to/model.stl
 ```
 
 On Arch Linux: `pacman -S cmake ninja qt6-base qt6-declarative qt6-shadertools qt6-wayland gtest libspnav spacenavd`.
@@ -163,14 +163,14 @@ panel shows them disabled with a tooltip and the print time counts the replaceme
 light-off delay for all layers, and comes back the way it went up, so "Retract height 2" follows the first lift
 height). Lifts have two stages per group (bottom/normal): lift height and speed (slow), then Lift height 2 and speed 2
 (fast; 0 = one stage); coming back, the rest of the lift at the retract speed, then Retract height 2 at Retract speed 2. Your profiles are JSON
-files in `~/.local/share/ResinForge/profiles/printers/` (macOS: `~/Library/Application Support/ResinForge/…`,
-Windows: `%APPDATA%\ResinForge\…`).
+files in `~/.local/share/ResinTinker/profiles/printers/` (macOS: `~/Library/Application Support/ResinTinker/…`,
+Windows: `%APPDATA%\ResinTinker\…`).
 
 **PrusaSlicer:** *Import PrusaSlicer…* reads an exported configuration (`.ini`) or a configuration bundle with
 SLA printers (for example PrusaSlicer's own `AnycubicSLA.ini`) and tells you which values were missing;
 *Export PrusaSlicer…* writes a profile PrusaSlicer can load as an SLA printer. UVtools' printer profiles name
 their file format and version in the notes (`FILEFORMAT_PM3N`, `FILEVERSION_517`): the import takes both. Fields PrusaSlicer has no
-place for travel as `; resinforge.…` comment lines, so a round trip keeps everything.
+place for travel as `; resintinker.…` comment lines, so a round trip keeps everything.
 
 ## Side panels
 
@@ -272,7 +272,7 @@ panel; click a row to fly to the island. Turn it off or change the minimum size 
 
 ## Projects
 
-*File → Save* (Ctrl+S) stores the plate as a `.rfproj` project: models and their placement, the printer and
+*File → Save* (Ctrl+S) stores the plate as a `.rtproj` project: models and their placement, the printer and
 resin values in use (including unsaved resin edits) and the camera view. Models opened from files stay
 **linked** (the project refers to the file, so several projects can use one model); right-click a model and
 choose *Embed in project* to store it inside the project, or use *Save As Bundle…* for a self-contained copy
@@ -280,14 +280,14 @@ with every model embedded. Linked files are found next to the project first (mov
 then by their original path; a missing file keeps its place in the list (⚠, *Locate file…*), a changed one is
 reported. If the printer or resin profile changed since the project was saved (or is not installed), you
 choose between the project's values and your own. The title shows `•` while there are unsaved changes; after
-an unexpected exit ResinForge offers to restore the last recovery copy (*Preferences → Project*). Format:
+an unexpected exit ResinTinker offers to restore the last recovery copy (*Preferences → Project*). Format:
 `docs/formats/project.md`.
 
 ## Settings
 
 Changes are previewed immediately; OK or Apply saves them (Cancel reverts) to the platform's standard location
-(Linux: `~/.config/ResinForge/ResinForge.conf`, macOS: `~/Library/Preferences/`, Windows: the
-registry under `HKEY_CURRENT_USER\Software\ResinForge`). Use `--config <file>` to work with a separate
+(Linux: `~/.config/ResinTinker/ResinTinker.conf`, macOS: `~/Library/Preferences/`, Windows: the
+registry under `HKEY_CURRENT_USER\Software\ResinTinker`). Use `--config <file>` to work with a separate
 settings file instead. Invalid values fall back to defaults; settings never leave your machine.
 The *Units* section chooses how lengths (millimeters or inches) and speeds (mm/s or mm/min) are shown and typed:
 model, plate, support and hollowing lengths and the rulers follow it, while layer height, lift/retract heights,

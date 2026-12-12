@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.deepfoundry.ResinTinker</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-or-later</project_license>
+  <name>ResinTinker</name>
+  <summary>Fast, no-nonsense slicer for MSLA resin 3D printers</summary>
+  <description>
+    <p>
+      ResinTinker prepares models for MSLA resin printers: placement and transforms, manual and tree supports with
+      a raft, hollowing with drain holes and infill, slicing with anti-aliasing and size compensation, and export
+      for the printer. It works fully offline, without accounts or ads, and supports 3D mice (SpaceMouse).
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.deepfoundry.ResinTinker.desktop</launchable>
+  <url type="homepage">https://github.com/deepfoundry/ResinTinker</url>
+  <url type="bugtracker">https://github.com/deepfoundry/ResinTinker/issues</url>
+  <developer id="io.github.resintinker">
+    <name>ResinTinker contributors</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>resintinker</binary>
+    <mediatype>application/x-resintinker-project</mediatype>
+  </provides>
+  <releases>
+    <release version="0.1.0-alpha.5" date="2026-12-12" type="development">
+      <description>
+        <p>Chitu CTB files (versions 2-4, experimental) and a built-in Elegoo Mars 2 Pro profile; options a file version cannot store are greyed out.</p>
+      </description>
+    </release>
+    <release version="0.1.0-alpha.4" date="2026-12-11" type="development">
+      <description>
+        <p>Anycubic binary family: 18 more Anycubic printers (experimental) with file versions 515-518, printer list grouped by vendor, resizable printer manager list; empty sub-pixel top layers are no longer written.</p>
+      </description>
+    </release>
+    <release version="0.1.0-alpha.3" date="2026-12-11" type="development">
+      <description>
+        <p>Fixes the Windows build of 0.1.0-alpha.2 (which was not published); same features: cross braces, raft height and a signed raft chamfer, collapsible support profile sections.</p>
+      </description>
+    </release>
+    <release version="0.1.0-alpha.2" date="2026-12-10" type="development">
+      <description>
+        <p>Cross braces between long support trunks, raft height and a signed raft chamfer, collapsible support profile sections.</p>
+      </description>
+    </release>
+    <release version="0.1.0-alpha.1" date="2026-12-10" type="development">
+      <description>
+        <p>First alpha: Anycubic Photon Mono 4K (.pwma), supports, hollowing, slicing and export.</p>
+      </description>
+    </release>
+  </releases>
+</component>

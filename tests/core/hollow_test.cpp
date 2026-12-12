@@ -1,10 +1,10 @@
 #include "mesh_generators.hpp"
-#include "resinforge/core/bvh.hpp"
-#include "resinforge/core/hollow.hpp"
-#include "resinforge/core/islands.hpp"
-#include "resinforge/core/printstats.hpp"
-#include "resinforge/core/scene.hpp"
-#include "resinforge/core/slicer.hpp"
+#include "resintinker/core/bvh.hpp"
+#include "resintinker/core/hollow.hpp"
+#include "resintinker/core/islands.hpp"
+#include "resintinker/core/printstats.hpp"
+#include "resintinker/core/scene.hpp"
+#include "resintinker/core/slicer.hpp"
 
 #include <cmath>
 #include <numbers>
@@ -16,14 +16,14 @@
 #include <optional>
 #include <thread>
 
-using namespace resinforge;
+using namespace resintinker;
 using core::Mat3d;
 using core::SliceInput;
 using core::Vec3d;
 
 namespace {
 
-using resinforge::test::onCi;
+using resintinker::test::onCi;
 
 std::shared_ptr<const core::Mesh> share(core::Mesh m)
 {

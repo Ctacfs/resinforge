@@ -2,9 +2,9 @@
 
 ## 1. Rename
 
-- [ ] 1.1 Script the mechanical rename (spellings from the design table; `git mv` of include directories, icons,
+- [x] 1.1 Script the mechanical rename (spellings from the design table; `git mv` of include directories, icons,
       packaging files); exclude archived changes and old metainfo release entries; build both presets.
-- [ ] 1.2 Check `git grep -i resinforge` lists only what decision 1 allows; fix leftovers (docs, workflows, CLAUDE.md,
+- [x] 1.2 Check `git grep -i resinforge` lists only what decision 1 allows; fix leftovers (docs, workflows, CLAUDE.md,
       README, `openspec/config.yaml`).
 
 ## 2. Compatibility

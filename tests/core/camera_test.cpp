@@ -1,10 +1,10 @@
-#include "resinforge/core/camera.hpp"
+#include "resintinker/core/camera.hpp"
 
 #include <gtest/gtest.h>
 
 #include <cmath>
 
-using namespace resinforge::core;
+using namespace resintinker::core;
 
 namespace {
 constexpr float kEps = 1e-3f;
@@ -309,25 +309,25 @@ TEST(OrbitCamera, StateRoundTrip)
 
 TEST(OrbitCamera, TurnToKeepsTheOrbitCenterAndDistance)
 {
-    resinforge::core::OrbitCamera cam;
+    resintinker::core::OrbitCamera cam;
     cam.setTarget({10, 5, 3});
     cam.setDistance(120);
     // Front: looking along +Y (the eye on -Y).
-    const resinforge::core::Quat front = resinforge::core::OrbitCamera::orientationFor({0, -1, 0});
+    const resintinker::core::Quat front = resintinker::core::OrbitCamera::orientationFor({0, -1, 0});
     for (float t : {0.25f, 0.5f, 1.0f}) {
-        cam.turnTo(resinforge::core::slerp(cam.orientation(), front, t));
+        cam.turnTo(resintinker::core::slerp(cam.orientation(), front, t));
     }
     EXPECT_NEAR(cam.forward().y, 1.0f, 1e-4f);
     EXPECT_NEAR(cam.target().x, 10.0f, 1e-4f);
     EXPECT_NEAR(cam.distance(), 120.0f, 1e-3f);
     // Top: straight down with +Y up on the screen.
-    cam.turnTo(resinforge::core::OrbitCamera::orientationFor({0, 0, 1}));
+    cam.turnTo(resintinker::core::OrbitCamera::orientationFor({0, 0, 1}));
     EXPECT_NEAR(cam.forward().z, -1.0f, 1e-5f);
     EXPECT_NEAR(cam.up().y, 1.0f, 1e-5f);
     // With a pivot the eye turns around it.
     cam.setPivot({0, 0, 0});
-    const resinforge::core::Vec3 before = cam.eye();
-    const float r = resinforge::core::length(before - resinforge::core::Vec3{0, 0, 0});
-    cam.turnTo(resinforge::core::OrbitCamera::orientationFor({1, 0, 0}));
-    EXPECT_NEAR(resinforge::core::length(cam.eye()), r, 1e-2f);
+    const resintinker::core::Vec3 before = cam.eye();
+    const float r = resintinker::core::length(before - resintinker::core::Vec3{0, 0, 0});
+    cam.turnTo(resintinker::core::OrbitCamera::orientationFor({1, 0, 0}));
+    EXPECT_NEAR(resintinker::core::length(cam.eye()), r, 1e-2f);
 }

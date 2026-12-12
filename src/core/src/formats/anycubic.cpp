@@ -1,7 +1,7 @@
 // Anycubic Photon Workshop file writer/reader. Ported from UVtools' AnycubicFile.cs (AGPL-3.0-or-later);
 // see the header for the reference and the image convention.
 
-#include "resinforge/core/formats/anycubic.hpp"
+#include "resintinker/core/formats/anycubic.hpp"
 
 #include "exportwalk.hpp"
 
@@ -13,7 +13,7 @@
 #include <limits>
 #include <thread>
 
-namespace resinforge::core::anycubic {
+namespace resintinker::core::anycubic {
 namespace {
 
 static_assert(std::numeric_limits<float>::is_iec559, "IEEE-754 floats required");
@@ -563,7 +563,7 @@ std::optional<std::string> write(const ExportInput& in, std::vector<std::uint8_t
         if (v517) {
             // Software (its own layout: 32-byte name, table length 164 including everything).
             w.patchU32(aSoftware, std::uint32_t(w.pos()));
-            w.str("ResinForge", 32);
+            w.str("ResinTinker", 32);
             w.u32(164);
             w.str(in.softwareVersion, 32);
 #if defined(_WIN32)
@@ -911,4 +911,4 @@ std::optional<std::vector<std::uint8_t>> decodeLayer(const File& file, const std
     return image;
 }
 
-} // namespace resinforge::core::anycubic
+} // namespace resintinker::core::anycubic

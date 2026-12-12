@@ -1,9 +1,9 @@
-#include "resinforge/core/markers.hpp"
+#include "resintinker/core/markers.hpp"
 
 #include <algorithm>
 #include <limits>
 
-namespace resinforge::core {
+namespace resintinker::core {
 
 namespace {
 
@@ -46,4 +46,4 @@ Vec3d markerWorld(const AnchoredMarker& marker, const WorldTransform& current)
     return current.linear * marker.local + current.translation;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

@@ -1,10 +1,10 @@
-#include "resinforge/core/thumbnail.hpp"
+#include "resintinker/core/thumbnail.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 
 Vec3 apply(const std::array<float, 12>& m, const float* p)
@@ -157,4 +157,4 @@ RgbaImage renderThumbnail(std::span<const ThumbnailPart> parts, const ThumbnailO
     return out;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core

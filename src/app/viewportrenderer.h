@@ -1,9 +1,9 @@
 #pragma once
 
-#include "resinforge/core/gizmo.hpp"
-#include "resinforge/core/mesh.hpp"
-#include "resinforge/core/placement.hpp"
-#include "resinforge/core/viewsettings.hpp"
+#include "resintinker/core/gizmo.hpp"
+#include "resintinker/core/mesh.hpp"
+#include "resintinker/core/placement.hpp"
+#include "resintinker/core/viewsettings.hpp"
 
 #include <QMatrix4x4>
 #include <QPointer>
@@ -50,7 +50,7 @@ private:
     double m_gpuTimeMs = 0.0; // GPU time of the last completed frame (0 without timestamps)
     int m_plateLineVertices = 0;
     bool m_plateUploaded = false;
-    resinforge::core::BuildVolume m_plateVolume{134.4, 84.0, 165.0};
+    resintinker::core::BuildVolume m_plateVolume{134.4, 84.0, 165.0};
     quint64 m_plateGeneration = 0;
     std::unique_ptr<QRhiBuffer> m_flatUbuf;
     std::unique_ptr<QRhiShaderResourceBindings> m_flatSrb;
@@ -61,18 +61,18 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_lineBlendPipeline;
     std::unique_ptr<QRhiBuffer> m_plateUbuf;
     std::unique_ptr<QRhiShaderResourceBindings> m_plateSrb;
-    resinforge::core::ViewSettings m_viewSettings;
+    resintinker::core::ViewSettings m_viewSettings;
     bool m_overhangs = false;
 
     // Models.
     struct GpuMesh
     {
-        std::shared_ptr<const resinforge::core::Mesh> mesh;
+        std::shared_ptr<const resintinker::core::Mesh> mesh;
         std::unique_ptr<QRhiBuffer> vbuf;
         quint32 vertexCount = 0;
         bool uploaded = false;
     };
-    std::unordered_map<const resinforge::core::Mesh*, GpuMesh> m_gpuMeshes;
+    std::unordered_map<const resintinker::core::Mesh*, GpuMesh> m_gpuMeshes;
     std::vector<RenderItem> m_items;
     quint64 m_itemsGeneration = 0;
     std::unique_ptr<QRhiBuffer> m_meshUbuf; // one slot per model
@@ -87,7 +87,7 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_gizmoPipeline;
     std::unique_ptr<QRhiBuffer> m_gizmoVbuf;
     quint32 m_gizmoCapacity = 0;                                // vertices
-    std::vector<resinforge::core::GizmoVertex> m_gizmoVertices; // gizmo, then island markers
+    std::vector<resintinker::core::GizmoVertex> m_gizmoVertices; // gizmo, then island markers
     std::size_t m_markerFirst = 0;
     // Section under the cursor: lines on top (no depth test), after the gizmo vertices in the same buffer.
     std::unique_ptr<QRhiGraphicsPipeline> m_overlayLinePipeline;

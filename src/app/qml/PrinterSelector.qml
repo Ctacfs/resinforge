@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import ResinForge
+import ResinTinker
 
 // Top-bar printer list: the button shows the full name; the list groups the profiles by vendor (vendor heading,
 // then the profile names without the vendor), then "Manage printers…". The list is as wide as its longest entry. Switching applies at once.

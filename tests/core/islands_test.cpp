@@ -1,12 +1,12 @@
 #include "mesh_generators.hpp"
 #include "test_env.hpp"
-#include "resinforge/core/islands.hpp"
+#include "resintinker/core/islands.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <gtest/gtest.h>
 
-using namespace resinforge;
+using namespace resintinker;
 using core::Vec3d;
 
 namespace {
@@ -146,7 +146,7 @@ TEST(Islands, PerfThousandLayers)
     EXPECT_TRUE(islands.empty()); // a sphere on the plate grows from its first layer
 #ifdef NDEBUG
     // Detection runs in every slice job (checks before export): at most 0.5 s on top of slicing.
-    if (!resinforge::test::onCi()) {
+    if (!resintinker::test::onCi()) {
         EXPECT_LE(islandMs, 500.0);
     }
 #endif

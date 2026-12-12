@@ -39,7 +39,7 @@ jobs:
           xorg-server-xvfb xorg-xauth mesa ttf-dejavu
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Configure
-        run: cmake --preset dev -DRESINFORGE_WARNINGS_AS_ERRORS=ON -DRESINFORGE_GUI_TESTS=ON
+        run: cmake --preset dev -DRESINTINKER_WARNINGS_AS_ERRORS=ON -DRESINTINKER_GUI_TESTS=ON
       - name: Build
         run: cmake --build --preset dev
       - name: Unit tests
@@ -79,7 +79,7 @@ jobs:
           modules: qtshadertools
           cache: true
       - name: Configure
-        run: cmake --preset release -DRESINFORGE_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset release -DRESINTINKER_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build --preset release
       - name: Unit tests
@@ -108,7 +108,7 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
           if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
-          cmake --preset release -DRESINFORGE_WARNINGS_AS_ERRORS=ON
+          cmake --preset release -DRESINTINKER_WARNINGS_AS_ERRORS=ON
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build --preset release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -137,7 +137,7 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
       - name: Configure
-        run: cmake --preset release -DRESINFORGE_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset release -DRESINTINKER_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build --preset release
       - name: Unit tests

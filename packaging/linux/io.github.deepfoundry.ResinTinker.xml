@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-resintinker-project">
+    <comment>ResinTinker project</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.rtproj"/>
+    <icon name="io.github.deepfoundry.ResinTinker"/>
+  </mime-type>
+</mime-info>

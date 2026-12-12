@@ -1,9 +1,9 @@
-#include "resinforge/settings/settingsstore.hpp"
+#include "resintinker/settings/settingsstore.hpp"
 
 #include <QSettings>
 #include <array>
 
-namespace resinforge::settings {
+namespace resintinker::settings {
 namespace {
 
 constexpr std::array<const char*, core::kAxisCount> kAxisKeys = {"tx", "ty", "tz", "rx", "ry", "rz"};
@@ -42,7 +42,7 @@ QString readString(const QSettings& s, const QString& key)
 
 SettingsStore::SettingsStore()
     : m_settings(std::make_unique<QSettings>(QSettings::NativeFormat, QSettings::UserScope,
-                                             QStringLiteral("ResinForge"), QStringLiteral("ResinForge")))
+                                             QStringLiteral("ResinTinker"), QStringLiteral("ResinTinker")))
 {
 }
 
@@ -341,4 +341,4 @@ QString SettingsStore::fileName() const
     return m_settings->fileName();
 }
 
-} // namespace resinforge::settings
+} // namespace resintinker::settings

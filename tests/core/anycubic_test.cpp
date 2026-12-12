@@ -1,9 +1,9 @@
 #include "mesh_generators.hpp"
 #include "test_env.hpp"
-#include "resinforge/core/formats/anycubic.hpp"
-#include "resinforge/core/formats/registry.hpp"
-#include "resinforge/core/printstats.hpp"
-#include "resinforge/core/slicer.hpp"
+#include "resintinker/core/formats/anycubic.hpp"
+#include "resintinker/core/formats/registry.hpp"
+#include "resintinker/core/printstats.hpp"
+#include "resintinker/core/slicer.hpp"
 
 #include <set>
 #include <stdexcept>
@@ -14,7 +14,7 @@
 #include <cstdio>
 #include <gtest/gtest.h>
 
-using namespace resinforge;
+using namespace resintinker;
 namespace ac = core::anycubic;
 
 namespace {
@@ -334,7 +334,7 @@ TEST(Anycubic, EveryFormatAndVersionRoundTrips)
                 EXPECT_FLOAT_EQ(f->machineZ, float(s.printer.buildHeightMm));
             }
             EXPECT_EQ(f->hasModel, v >= 517);
-            EXPECT_EQ(f->softwareName, v >= 517 ? "ResinForge" : "");
+            EXPECT_EQ(f->softwareName, v >= 517 ? "ResinTinker" : "");
             const std::size_t mid = f->layers.size() / 2;
             const auto img = ac::decodeLayer(*f, file, mid);
             ASSERT_TRUE(img);
@@ -468,11 +468,11 @@ TEST(AnycubicPerf, ThousandM5sLayers)
     }
 }
 
-// Writes one file per format and version to <temp>/resinforge-formats for checks in UVtools; run with
+// Writes one file per format and version to <temp>/resintinker-formats for checks in UVtools; run with
 // --gtest_also_run_disabled_tests --gtest_filter=Anycubic.DISABLED_DumpFiles.
 TEST(Anycubic, DISABLED_DumpFiles)
 {
-    const auto dir = std::filesystem::temp_directory_path() / "resinforge-formats";
+    const auto dir = std::filesystem::temp_directory_path() / "resintinker-formats";
     std::filesystem::create_directories(dir);
     for (const auto& m : ac::machines()) {
         Sliced s = sliceHandle(0.05, 4, builtinFor(m.extension));

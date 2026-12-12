@@ -1,11 +1,11 @@
-#include "resinforge/core/gizmo.hpp"
+#include "resintinker/core/gizmo.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
 
-namespace resinforge::core {
+namespace resintinker::core {
 namespace {
 
 constexpr int kRingSegments = 64;
@@ -466,4 +466,4 @@ float snapTo(float value, float step)
     return step > 0.0f ? std::round(value / step) * step : value;
 }
 
-} // namespace resinforge::core
+} // namespace resintinker::core
